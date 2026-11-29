@@ -112,9 +112,9 @@ public sealed class ProcessadorMensagemRecebida(
 
             // Número sem autorização operacional, com envio desligado ou conta desconectada (decisão 36): a mensagem fica
             // registrada para auditoria e supervisão, mas a IA não a processa e nada é gerado nem enviado.
-            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, t).ConfigureAwait(false))
+            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, msg.RecebidaEm, t).ConfigureAwait(false))
             {
-                await RegistrarNumeroInativoAsync(c, tx, msg.TenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
+                await RepositorioNucleo.MarcarForaDeOperacaoAsync(c, tx, msg.TenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
                 return (ResultadoProcessamento.SemAcaoDaIa, (Guid?)null);
             }
 
@@ -169,11 +169,13 @@ public sealed class ProcessadorMensagemRecebida(
                 return Preparo.SemAcao;
             }
 
-            // O número deixou de estar operacional depois do registro (decisão 36): sai da fila sem ir ao motor.
-            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, t).ConfigureAwait(false))
+            // O número deixou de estar operacional depois do registro (decisão 36): sai da fila sem ir ao motor. O marco de
+            // reativação (decisão 40) foi conferido no registro: mensagem na fila foi recebida em operação. Se ficou parada
+            // durante uma pausa, o limite de atraso da política a leva a um humano (revisão da M1c, G2).
+            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, null, t).ConfigureAwait(false))
             {
                 await TirarDaFilaAsync(c, tx, mensagemId, t).ConfigureAwait(false);
-                await RegistrarNumeroInativoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
+                await RepositorioNucleo.MarcarForaDeOperacaoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
                 return Preparo.SemAcao;
             }
 
@@ -276,9 +278,9 @@ public sealed class ProcessadorMensagemRecebida(
 
             // O número deixou de estar operacional durante a geração (decisão 36; revisão da M1b, S4): o rascunho é
             // descartado sem validação, sem fila de envio e sem transferência (nem aviso ao cliente).
-            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, t).ConfigureAwait(false))
+            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, null, t).ConfigureAwait(false))
             {
-                await RegistrarNumeroInativoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
+                await RepositorioNucleo.MarcarForaDeOperacaoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
                 return ResultadoProcessamento.SemAcaoDaIa;
             }
 
@@ -325,9 +327,6 @@ public sealed class ProcessadorMensagemRecebida(
         }, ct).ConfigureAwait(false);
     }
 
-    private static Task RegistrarNumeroInativoAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, Guid conversaId, Guid mensagemId, CancellationToken ct) =>
-        RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversaId, "mensagem_em_numero_inativo", new { mensagem = mensagemId }, ct);
-
     /// <summary>
     /// Mensagem que não é texto (mídia, áudio, localização, reação...). Padrão do plano (lacuna funcional): a IA não
     /// trata; a mensagem fica registrada (só o tipo, nunca o conteúdo) e a conversa vai para supervisão.
@@ -356,13 +355,13 @@ public sealed class ProcessadorMensagemRecebida(
             await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "mensagem_recebida", new { mensagem = mensagemId, tipo = tipoSeguro }, t).ConfigureAwait(false);
 
             // Número inativo (decisão 36): só registro, sem transferência nem aviso automático ao cliente.
-            var numeroInativo = !await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, t).ConfigureAwait(false);
+            var numeroInativo = !await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, recebidaEm, t).ConfigureAwait(false);
             if (numeroInativo || conversa.Estado != Dominio.Conversas.EstadoConversa.Automatico)
             {
                 await RepositorioNucleo.SalvarConversaAsync(c, tx, conversa, t).ConfigureAwait(false);
                 if (numeroInativo)
                 {
-                    await RegistrarNumeroInativoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
+                    await RepositorioNucleo.MarcarForaDeOperacaoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
                 }
 
                 return ResultadoProcessamento.SemAcaoDaIa;
@@ -514,6 +513,7 @@ public sealed class ProcessadorMensagemRecebida(
             select (select n.id from mensagens n join mensagens m on m.id = @m
                      where n.conversa_id = @c and n.direcao = 'entrada' and n.id <> m.id and n.texto_mascarado <> @reacao
                        and (n.ocorrida_em, n.criada_em) > (m.ocorrida_em, m.criada_em)
+                       and not exists (select 1 from mensagens_fora_de_operacao x where x.mensagem_id = n.id and x.tenant_id = n.tenant_id)
                      order by n.ocorrida_em desc, n.criada_em desc limit 1),
                    exists (select 1 from mensagens n join mensagens m on m.id = @m join fila_ia f on f.mensagem_id = n.id
                             where n.conversa_id = @c and n.direcao = 'entrada' and n.id <> m.id

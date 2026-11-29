@@ -42,7 +42,7 @@ Propriedades **independentes** entre si:
 |---|---|
 | Classificação | PUB, INT, TMP, CLI, NEG, EXC, RES (podem coexistir) |
 | Status | REV (pendente de revisão), aprovado, rejeitado, revogado |
-| Escopo | empresa, cliente, proposta ou atendimento |
+| Escopo | empresa, cliente, proposta ou atendimento. O escopo de cliente vale para a empresa, o contato e o número do WhatsApp (decisão 39) |
 | Validade | data de expiração. Obrigatória para conhecimento não público; a política define prazos máximos por classificação (decisão do Victor, 2026-11-25), aplicados na aprovação e também ao que já foi aprovado: quando a política reduz o prazo, o conhecimento que passa do novo prazo deixa de ser usado e vai para reavaliação humana, com registro, sem exclusão silenciosa (decisão do Victor, 2026-11-25). PUB pode ter validade indefinida, mas continua sujeita a revisão e revogação |
 | Autorização / permissões | quem pode usar e em que condições; restrições de reprodução |
 | Origem | conversa, intervenção ou fonte de onde veio |
@@ -63,6 +63,7 @@ REV é status, não classificação.
 ### Regras específicas
 
 - **Exceções (EXC)** só são reutilizadas dentro do escopo expressamente autorizado.
+- **Conhecimento específico do cliente** (decisão do Victor, 2026-11-29, decisão 39) fica isolado por empresa, contato e número do WhatsApp: não é compartilhado automaticamente entre os números da empresa. Conhecimento geral da empresa continua compartilhado, conforme as regras de aprovação. Trocar o número de um conhecimento que veio de um cliente é trocar o escopo: só o administrador.
 - **Negociações individuais (NEG)** não viram condição comercial geral.
 - **PUB** pode não ter expiração, mas sempre pode ser revisada e revogada.
 - Informação **confidencial** (INT, CLI, NEG, RES) não é reproduzida fora das permissões definidas.
@@ -83,7 +84,7 @@ Decisão do Victor (2026-11-25). Toda autorização é validada pelo backend; o 
 
 Decisão do Victor (2026-11-25): cada papel vê só o que precisa. Detalhamento técnico, a confirmar pelo Victor:
 
-- **Atendente:** conhecimento aprovado PUB e TMP de escopo da empresa ou de cliente/atendimento de conversa atribuída a ele, e as sugestões que ele mesmo registrou. Não vê INT, CLI, NEG, EXC nem RES, nem sugestões ou edições pendentes de outros usuários.
+- **Atendente:** conhecimento aprovado PUB e TMP de escopo da empresa ou de cliente/atendimento de conversa atribuída a ele (no escopo de cliente, a conversa daquele cliente naquele número, decisão 39), e as sugestões que ele mesmo registrou. Não vê INT, CLI, NEG, EXC nem RES, nem sugestões ou edições pendentes de outros usuários.
 - **Supervisor:** conhecimento aprovado PUB, INT, TMP e CLI e todas as sugestões e edições pendentes (é quem revisa). Conhecimento aprovado como NEG, EXC ou RES só o administrador vê.
 - **Administrador:** todo o conhecimento da empresa.
 - Um item é visto só se **todas** as versões aprovadas dele estiverem dentro do que o papel pode ver. A classificação sugerida numa proposta não esconde nem libera nada: vale a que foi aprovada.

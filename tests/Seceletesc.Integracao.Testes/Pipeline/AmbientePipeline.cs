@@ -223,6 +223,56 @@ internal sealed class AmbientePipeline : IAsyncDisposable
     /// <summary>Número da empresa usado por <see cref="Mensagem"/> (conversa por número, decisão 35); nulo = conversa sem número.</summary>
     public string? NumeroPadrao { get; set; }
 
+    /// <summary>
+    /// Registra um número da empresa como o operador faria (conta, credencial falsa, autorização e envio ligados) ou,
+    /// com <paramref name="operacional"/> falso, só o número. O primeiro vira o <see cref="NumeroPadrao"/>. Nada fala com a Meta.
+    /// </summary>
+    /// <summary>
+    /// O marco de reativação do número (decisão 40) usa o relógio do banco; o relógio falso dos testes começa antes
+    /// (<see cref="Inicio"/>). Depois de ligar o envio pela operação da plataforma, alinhe para as mensagens novas serem
+    /// posteriores ao marco, como na realidade.
+    /// </summary>
+    public async Task AlinharRelogioAoBancoAsync()
+    {
+        var agoraBanco = await AgoraDoBancoAsync();
+        if (agoraBanco > Relogio.Agora)
+        {
+            Relogio.Agora = agoraBanco;
+        }
+    }
+
+    public async Task<DateTimeOffset> AgoraDoBancoAsync()
+    {
+        await using var c = new NpgsqlConnection(_banco.ConnectionStringAdmin);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand("select clock_timestamp()", c);
+        return new DateTimeOffset(DateTime.SpecifyKind((DateTime)(await cmd.ExecuteScalarAsync())!, DateTimeKind.Utc));
+    }
+
+    public async Task<string> NumeroAsync(bool operacional = true)
+    {
+        var numero = "pnid-" + Guid.NewGuid().ToString("N");
+        var waba = "demo-" + Guid.NewGuid().ToString("N")[..12];
+        await using var c = new NpgsqlConnection(_banco.ConnectionStringAdmin);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(operacional
+            ? """
+              insert into contas_whatsapp (waba_id, tenant_id) values (@w, @t);
+              insert into credenciais_whatsapp (id, tenant_id, waba_id, token_cifrado, chave_id) values (gen_random_uuid(), @t, @w, decode(repeat('ab', 40), 'hex'), '0123456789abcdef');
+              insert into tenant_numeros_whatsapp (phone_number_id, tenant_id, waba_id, operacao_autorizada_em, operacao_autorizada_por, operacao_motivo,
+                                                   envio_habilitado, envio_alterado_em, envio_alterado_por, envio_motivo)
+              values (@p, @t, @w, now(), 'teste', 'teste', true, now(), 'teste', 'teste');
+              """
+            : "insert into tenant_numeros_whatsapp (phone_number_id, tenant_id) values (@p, @t)", c);
+        cmd.Parameters.AddWithValue("p", numero);
+        cmd.Parameters.AddWithValue("t", TenantId);
+        cmd.Parameters.AddWithValue("w", waba);
+        await cmd.ExecuteNonQueryAsync();
+        // Mensagens montadas pelo ambiente (Mensagem) caem na conversa deste número (decisão 35).
+        NumeroPadrao ??= numero;
+        return numero;
+    }
+
     public MensagemRecebida Mensagem(string texto, string? wamid = null, DateTimeOffset? em = null) =>
         new(TenantId, WaCliente, texto, wamid ?? "wamid.entrada." + Guid.NewGuid(), em ?? Relogio.Agora, NumeroPadrao);
 
@@ -232,10 +282,16 @@ internal sealed class AmbientePipeline : IAsyncDisposable
     /// </summary>
     public async Task<ChaveFonte> ConhecimentoAsync(
         string assunto, string conteudo, Classificacao[]? classificacoes = null, TipoEscopo escopo = TipoEscopo.Empresa,
-        Guid? escopoRef = null, DateTimeOffset? validoAte = null, string status = "Aprovado", Guid? tenant = null)
+        Guid? escopoRef = null, DateTimeOffset? validoAte = null, string status = "Aprovado", Guid? tenant = null, string? escopoNumero = null)
     {
         var itemId = Guid.NewGuid();
         var t = tenant ?? TenantId;
+        // Escopo de cliente leva o número da empresa (decisão 39): por padrão, o número das mensagens do ambiente.
+        if (escopo == TipoEscopo.Cliente && escopoNumero is null && t == TenantId)
+        {
+            escopoNumero = NumeroPadrao ?? await NumeroAsync();
+        }
+
         await using var c = new NpgsqlConnection(_banco.ConnectionStringAdmin);
         await c.OpenAsync();
         await DefinirTenantNaSessaoAsync(c, t);
@@ -253,6 +309,7 @@ internal sealed class AmbientePipeline : IAsyncDisposable
             cmd.Parameters.Add(new NpgsqlParameter("cl", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = (classificacoes ?? [Classificacao.Publico]).Select(x => x.ToString()).ToArray() });
             cmd.Parameters.AddWithValue("e", escopo.ToString());
             cmd.Parameters.AddWithValue("er", (object?)escopoRef ?? DBNull.Value);
+            cmd.Parameters.Add(new NpgsqlParameter("en", NpgsqlDbType.Text) { Value = (object?)escopoNumero ?? DBNull.Value });
             cmd.Parameters.AddWithValue("v", (object?)validoAte ?? DBNull.Value);
             cmd.Parameters.AddWithValue("u", aprovador);
             cmd.Parameters.AddWithValue("ver", versao);
@@ -261,8 +318,8 @@ internal sealed class AmbientePipeline : IAsyncDisposable
 
         await Executar("""
             insert into itens_conhecimento (id, tenant_id, assunto, status, versao_vigente) values (@i, @t, @a, 'Rev', 1);
-            insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, valido_ate, origem)
-            values (@i, 1, @t, @c, @cl, @e, @er, @v, 'teste');
+            insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, escopo_numero, valido_ate, origem)
+            values (@i, 1, @t, @c, @cl, @e, @er, @en, @v, 'teste');
             """, 1);
         if (status == "Rev")
         {
@@ -278,8 +335,8 @@ internal sealed class AmbientePipeline : IAsyncDisposable
         }
 
         await Executar("""
-            insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, valido_ate, origem, aprovada_por, aprovada_em)
-            values (@i, @ver, @t, @c, @cl, @e, @er, @v, 'teste', @u, now());
+            insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, escopo_numero, valido_ate, origem, aprovada_por, aprovada_em)
+            values (@i, @ver, @t, @c, @cl, @e, @er, @en, @v, 'teste', @u, now());
             update itens_conhecimento set status = 'Aprovado', versao_vigente = @ver, alterado_por = @u where id = @i;
             """, 2);
         if (status == "Revogado")

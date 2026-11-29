@@ -512,6 +512,269 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         Assert.Equal(1L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'mensagem_em_numero_inativo'"));
     }
 
+    // ------------------------------------------------------------------ reativação (decisão 40)
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-15")]
+    public async Task Mensagens_da_inatividade_ficam_no_historico_mas_nao_entram_no_contexto_da_IA_depois_da_reativacao()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        var motor = new MotorFalso(_ => Task.FromResult("{}"));
+        var orquestrador = amb.Orquestrador(motor);
+        Assert.Equal(ResultadoProcessamento.SemAcaoDaIa,
+            await orquestrador.ProcessarAsync(amb.Mensagem("Mensagem durante a pausa") with { NumeroEmpresa = numero }));
+
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "retomada", true);
+        await amb.AlinharRelogioAoBancoAsync();
+        await orquestrador.ProcessarAsync(amb.Mensagem("Mensagem depois da reativação") with { NumeroEmpresa = numero });
+
+        var contexto = Assert.Single(motor.Contextos);
+        Assert.Equal("Mensagem depois da reativação", contexto.MensagemAResponder);
+        Assert.DoesNotContain(contexto.Historico, m => m.TextoMascarado.Contains("durante a pausa", StringComparison.Ordinal));
+        // Continua no histórico e na auditoria, com o marco de reativação registrado.
+        Assert.Equal(1L, await amb.ContarAsync("mensagens where tenant_id = @tenant and texto_mascarado = 'Mensagem durante a pausa'"));
+        Assert.Equal(1L, await amb.ContarAsync("mensagens_fora_de_operacao where tenant_id = @tenant"));
+        Assert.Equal(1L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'mensagem_em_numero_inativo'"));
+        Assert.True(await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'numero_whatsapp_reativado'") >= 2);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task Mensagem_da_inatividade_que_chega_depois_da_reativacao_nao_e_processada()
+    {
+        // Webhook atrasado: a mensagem foi enviada pelo cliente durante a inatividade, mas chega depois da reativação.
+        // Nada recebido antes do marco é processado (decisão 40), nem gera transferência ou aviso.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        var motor = new MotorFalso(_ => Task.FromResult("{}"));
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        var enviadaNaPausa = await amb.AgoraDoBancoAsync();
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "retomada", true);
+
+        var r = await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Enviada na pausa, entregue depois", em: enviadaNaPausa) with { NumeroEmpresa = numero });
+
+        Assert.Equal(ResultadoProcessamento.SemAcaoDaIa, r);
+        Assert.Empty(motor.Contextos);
+        Assert.Equal(1L, await amb.ContarAsync("mensagens_fora_de_operacao where tenant_id = @tenant"));
+        Assert.Equal(1L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'mensagem_em_numero_inativo' and dados->>'motivo' = 'anterior_a_reativacao'"));
+        Assert.Equal(0L, await amb.ContarAsync("fila_ia where tenant_id = @tenant"));
+        Assert.Equal(0L, await amb.ContarAsync("outbox where tenant_id = @tenant"));
+        Assert.Equal("Automatico", await amb.EstadoConversaAsync());
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-3")]
+    public async Task Mensagem_recebida_em_operacao_e_parada_na_fila_durante_a_pausa_nao_some_depois_da_reativacao()
+    {
+        // Revisão da M1c, G2: a decisão 40 vale para o que foi RECEBIDO durante a inatividade. A mensagem recebida com o
+        // número operacional, que ficou na fila durante a pausa, não é descartada em silêncio depois da reativação: segue
+        // o fluxo normal (aqui, o rascunho inválido interrompe a automação e aciona a supervisão).
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        var motor = new MotorFalso(_ => Task.FromResult("{}"));
+        var orquestrador = amb.Orquestrador(motor);
+        var (_, naFila) = await orquestrador.RegistrarAsync(amb.Mensagem("Registrada antes da pausa") with { NumeroEmpresa = numero });
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "retomada", true);
+
+        var r = await orquestrador.TratarAsync(amb.TenantId, naFila!.Value);
+
+        Assert.Equal(ResultadoProcessamento.Transferida, r);
+        Assert.Single(motor.Contextos);
+        Assert.Equal(0L, await amb.ContarAsync("mensagens_fora_de_operacao where tenant_id = @tenant"));
+        Assert.Equal("TransferenciaPendente", await amb.EstadoConversaAsync());
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-15")]
+    public async Task Marco_de_reativacao_so_muda_ao_ligar_o_envio_e_a_marca_e_imutavel()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb, habilitar: false);
+        await amb.Orquestrador(new MotorFalso(_ => Task.FromResult("{}"))).ProcessarAsync(amb.Mensagem("Oi") with { NumeroEmpresa = numero });
+
+        await using var dono = new NpgsqlConnection(banco.ConnectionStringDono);
+        await dono.OpenAsync();
+        await using var recuar = new NpgsqlCommand("update tenant_numeros_whatsapp set operacional_desde = now() - interval '30 days' where phone_number_id = @p", dono);
+        recuar.Parameters.AddWithValue("p", numero);
+        var erroMarco = await Assert.ThrowsAsync<PostgresException>(() => recuar.ExecuteNonQueryAsync());
+        var erroMarca = await Assert.ThrowsAsync<PostgresException>(() => new ExecutorTenant(amb.App).ExecutarAsync(amb.TenantId, async (c, tx, ct) =>
+        {
+            await using var cmd = new NpgsqlCommand("delete from mensagens_fora_de_operacao", c, tx);
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }));
+
+        Assert.Equal("P0001", erroMarco.SqlState);
+        Assert.Equal("42501", erroMarca.SqlState);
+        Assert.Equal(1L, await amb.ContarAsync("mensagens_fora_de_operacao where tenant_id = @tenant"));
+    }
+
+    // ------------------------------------------------------------------ sinal no painel (decisão 41)
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-26")]
+    public async Task Painel_sinaliza_mensagem_em_numero_inativo_sem_transferir_responder_nem_acionar_a_IA()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, inativo) = await NumeroProntoAsync(amb, habilitar: false);
+        var (_, ativo) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", SupervisaoApiTestes.Horario);
+        var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, SupervisaoApiTestes.Horario, "horario")));
+        await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Pelo número inativo") with { NumeroEmpresa = inativo });
+        await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = ativo });
+        var conversaInativa = await amb.ConsultarAsync<Guid>($"select id from conversas where tenant_id = @tenant and numero_empresa = '{inativo}'");
+        await using var api = amb.Api();
+        var admin = api.Cliente(amb.ChaveSupervisor);
+        var (_, chaveAtendente) = await amb.CriarUsuarioAsync(PapelSupervisao.Atendente);
+
+        var sinalizadas = await (await admin.GetAsync(new Uri("/supervisao/conversas?foraDeOperacao=true", UriKind.Relative))).JsonAsync();
+        var todas = await (await admin.GetAsync(new Uri("/supervisao/conversas", UriKind.Relative))).JsonAsync();
+        var detalhe = await (await admin.GetAsync(new Uri($"/supervisao/conversas/{conversaInativa}", UriKind.Relative))).JsonAsync();
+        var doAtendente = await (await api.Cliente(chaveAtendente).GetAsync(new Uri("/supervisao/conversas?foraDeOperacao=true", UriKind.Relative))).JsonAsync();
+
+        var sinal = Assert.Single(sinalizadas.EnumerateArray());
+        Assert.Equal(conversaInativa, sinal.GetProperty("id").GetGuid());
+        Assert.Equal(1, sinal.GetProperty("mensagensForaDeOperacao").GetInt32());
+        Assert.True(sinal.GetProperty("temMensagemForaDeOperacao").GetBoolean());
+        Assert.Equal("Automatico", sinal.GetProperty("estado").GetString());
+        Assert.False(sinal.GetProperty("naFila").GetBoolean());
+        Assert.Equal(2, todas.GetArrayLength());
+        Assert.Contains(todas.EnumerateArray(), c => !c.GetProperty("temMensagemForaDeOperacao").GetBoolean());
+        // Consulta humana preservada: a mensagem aparece no detalhe, marcada.
+        var mensagem = Assert.Single(detalhe.GetProperty("mensagens").EnumerateArray());
+        Assert.Equal("Pelo número inativo", mensagem.GetProperty("texto").GetString());
+        Assert.True(mensagem.GetProperty("foraDeOperacao").GetBoolean());
+        // Sem resposta, transferência nem IA na conversa do número inativo; o atendente segue o menor privilégio
+        // (vê só as atribuídas a ele e a fila, e a conversa não entra na fila).
+        Assert.Single(motor.Contextos);
+        Assert.Equal(0L, await amb.ContarAsync($"outbox where tenant_id = @tenant and conversa_id = '{conversaInativa}'"));
+        Assert.Equal(0, doAtendente.GetArrayLength());
+    }
+
+    // ------------------------------------------------------------------ conhecimento do cliente por número (decisão 39)
+
+    [Theory]
+    [Trait("Regra", "INV-10")]
+    [Trait("Regra", "INV-17")]
+    [InlineData("cliente_sem_numero")]
+    [InlineData("empresa_com_numero")]
+    [InlineData("numero_de_outra_empresa")]
+    public async Task Banco_exige_o_numero_da_empresa_no_escopo_de_cliente_e_so_nele(string caso)
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        await using var outra = await AmbientePipeline.CriarAsync(banco);
+        var numero = caso == "numero_de_outra_empresa" ? await outra.NumeroAsync() : await amb.NumeroAsync();
+        await amb.ConversaAtendidaPelaIaAsync(SupervisaoApiTestes.Horario);
+        var cliente = await amb.ConsultarAsync<Guid>("select id from clientes where tenant_id = @tenant");
+        var (escopo, refEscopo, numeroEscopo) = caso switch
+        {
+            "cliente_sem_numero" => ("Cliente", (Guid?)cliente, (string?)null),
+            "empresa_com_numero" => ("Empresa", null, numero),
+            _ => ("Cliente", cliente, numero),
+        };
+
+        var erro = await Assert.ThrowsAsync<PostgresException>(() => AmbientePipeline.ExecutarComPapelAsync(amb.SupervisaoDs, amb.TenantId, amb.Supervisor.Id, async (c, tx, ct) =>
+        {
+            await using var cmd = new NpgsqlCommand("""
+                insert into itens_conhecimento (id, tenant_id, assunto, status, versao_vigente) values (@i, @t, 'agenda', 'Rev', 1);
+                insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, escopo_numero, origem, proposta_por)
+                values (@i, 1, @t, 'Retorno na terça.', '{}', @e, @er, @en, 'contornando a API', @u)
+                """, c, tx);
+            cmd.Parameters.AddWithValue("i", Guid.NewGuid());
+            cmd.Parameters.AddWithValue("t", amb.TenantId);
+            cmd.Parameters.AddWithValue("e", escopo);
+            cmd.Parameters.AddWithValue("er", (object?)refEscopo ?? DBNull.Value);
+            cmd.Parameters.Add(new NpgsqlParameter("en", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)numeroEscopo ?? DBNull.Value });
+            cmd.Parameters.AddWithValue("u", amb.Supervisor.Id);
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }));
+
+        Assert.Equal(caso == "numero_de_outra_empresa" ? "23503" : "P0001", erro.SqlState);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-10")]
+    [Trait("Regra", "INV-17")]
+    [Trait("Regra", "INV-21")]
+    public async Task Conhecimento_vindo_de_um_cliente_nao_passa_para_outro_numero_sem_o_administrador()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero1 = await amb.NumeroAsync();
+        var numero2 = await amb.NumeroAsync();
+        await amb.ConversaAtendidaPelaIaAsync(SupervisaoApiTestes.Horario);
+        var conversa = await amb.ConsultarAsync<Guid>("select id from conversas where tenant_id = @tenant");
+        var cliente = await amb.ConsultarAsync<Guid>("select id from clientes where tenant_id = @tenant");
+        var (supervisor, _) = await amb.CriarUsuarioAsync(PapelSupervisao.Supervisor);
+
+        var deOutroNumero = await amb.Conhecimento.SugerirAsync(amb.Supervisor, "agenda", "Prefere ser atendido à tarde.",
+            new PermissoesConhecimento(null, "Cliente", cliente, null, numero2), conversa);
+        var semNumero = await amb.Conhecimento.SugerirAsync(amb.Supervisor, "agenda", "Prefere ser atendido à tarde.",
+            new PermissoesConhecimento(null, "Cliente", cliente, null), null);
+        var item = (await amb.Conhecimento.SugerirAsync(amb.Supervisor, "agenda", "Prefere ser atendido à tarde.",
+            new PermissoesConhecimento(null, "Cliente", cliente, null, numero1), conversa)).Id!.Value;
+        var supervisorTroca = await amb.Conhecimento.AprovarAsync(supervisor, item, 1, new PermissoesConhecimento(["Publico"], "Cliente", cliente, null, numero2));
+        var direto = await Assert.ThrowsAsync<PostgresException>(() => AmbientePipeline.ExecutarComPapelAsync(amb.SupervisaoDs, amb.TenantId, supervisor.Id, async (c, tx, ct) =>
+        {
+            await using var cmd = new NpgsqlCommand("""
+                insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, escopo_numero, origem, aprovada_por, aprovada_em)
+                values (@i, 2, @t, 'Prefere ser atendido à tarde.', '{Publico}', 'Cliente', @cl, @n, 'contornando a API', @u, now())
+                """, c, tx);
+            cmd.Parameters.AddWithValue("i", item);
+            cmd.Parameters.AddWithValue("t", amb.TenantId);
+            cmd.Parameters.AddWithValue("cl", cliente);
+            cmd.Parameters.AddWithValue("n", numero2);
+            cmd.Parameters.AddWithValue("u", supervisor.Id);
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }));
+        var supervisorMantem = await amb.Conhecimento.AprovarAsync(supervisor, item, 1, new PermissoesConhecimento(["Publico"], "Cliente", cliente, null, numero1));
+
+        Assert.Equal(SituacaoOperacao.Invalida, deOutroNumero.Situacao);
+        Assert.Equal(SituacaoOperacao.Invalida, semNumero.Situacao);
+        Assert.Equal(SituacaoOperacao.Proibida, supervisorTroca.Situacao);
+        Assert.Equal("P0001", direto.SqlState);
+        Assert.Equal(SituacaoOperacao.Ok, supervisorMantem.Situacao);
+        Assert.Equal(numero1, await amb.ConsultarAsync<string>($"select escopo_numero from versoes_conhecimento where item_id = '{item}' and versao = 2"));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-20")]
+    public async Task Conhecimento_de_cliente_aprovado_sem_numero_nao_e_usado_e_vai_para_reavaliacao()
+    {
+        // Versões anteriores à decisão 39 (sem número) continuam no histórico, sem exclusão silenciosa: não são usadas e
+        // aparecem na lista de reavaliação da supervisão.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero = await amb.NumeroAsync();
+        await amb.ConversaAtendidaPelaIaAsync(SupervisaoApiTestes.Horario);
+        var cliente = await amb.ConsultarAsync<Guid>("select id from clientes where tenant_id = @tenant");
+        var item = await amb.ConhecimentoAsync("agenda", "Retorno na terça.", escopo: Dominio.Conhecimento.TipoEscopo.Cliente, escopoRef: cliente, escopoNumero: numero);
+        await using (var dono = new NpgsqlConnection(banco.ConnectionStringAdmin))
+        {
+            // Simula o dado antigo: a migração 0010 não reescreve versões (imutáveis); aqui, só para o teste, o número sai.
+            await dono.OpenAsync();
+            await using var cmd = new NpgsqlCommand("""
+                alter table versoes_conhecimento disable trigger tg_versoes_imutaveis;
+                update versoes_conhecimento set escopo_numero = null where item_id = @i;
+                alter table versoes_conhecimento enable trigger tg_versoes_imutaveis;
+                """, dono);
+            cmd.Parameters.AddWithValue("i", item.ItemId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var motor = new MotorFalso(_ => Task.FromResult("{}"));
+        await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Quando é meu retorno?"));
+        var reavaliar = await amb.Conhecimento.ListarAsync(amb.Supervisor, null, soReavaliacao: true);
+
+        Assert.Equal(numero, await amb.ConsultarAsync<string>("select numero_empresa from conversas where tenant_id = @tenant")); // revisão da M1c, S7
+        Assert.DoesNotContain(Assert.Single(motor.Contextos).Conhecimentos, k => k.ItemId == item.ItemId);
+        Assert.Contains(reavaliar, i => i.Id == item.ItemId);
+    }
+
     [Fact]
     [Trait("Regra", "INV-26")]
     public async Task Supervisao_nao_ve_as_contas_do_WhatsApp()
@@ -656,6 +919,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         if (habilitar)
         {
             await OperacoesPlataforma.AlterarEnvioAsync(dono, amb.TenantId, numero, Operador, "autorizado para teste", true);
+            await amb.AlinharRelogioAoBancoAsync();
         }
 
         return (waba, numero);

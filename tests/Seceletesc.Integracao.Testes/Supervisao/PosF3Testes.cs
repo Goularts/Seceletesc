@@ -581,7 +581,7 @@ public sealed class PosF3Testes(BancoFixture banco)
 
         var avulsa = await admin.PostAsJsonAsync("/supervisao/conhecimento", new { assunto = "endereco", conteudo = "Rua das Flores, CEP 88015-200" });
         var comEscopoDeCliente = await admin.PostAsJsonAsync("/supervisao/conhecimento",
-            new { assunto = "endereco", conteudo = "Entrega no CEP 88015-200", sugeridas = new { escopoTipo = "Cliente", escopoRef = cliente } });
+            new { assunto = "endereco", conteudo = "Entrega no CEP 88015-200", sugeridas = new { escopoTipo = "Cliente", escopoRef = cliente, escopoNumero = amb.NumeroPadrao } });
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, avulsa.StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, comEscopoDeCliente.StatusCode);
@@ -748,6 +748,11 @@ public sealed class PosF3Testes(BancoFixture banco)
 
     private static async Task<Guid> ClienteAsync(AmbientePipeline amb)
     {
+        if (amb.NumeroPadrao is null)
+        {
+            await amb.NumeroAsync();
+        }
+
         await amb.ConversaAtendidaPelaIaAsync(Horario);
         return (await amb.ConsultarAsync<Guid?>("select id from clientes where tenant_id = @tenant"))!.Value;
     }

@@ -72,7 +72,7 @@ async function main() {
 
   rodar('dotnet', ['build', 'src/Seceletesc.Api', '-v', 'q']);
   cli('migrar');
-  passo('Migrações aplicadas', '0001 a 0009');
+  passo('Migrações aplicadas', '0001 a 0011');
 
   const tenant = cli('criar-tenant', '--nome', 'Empresa de demonstração').trim().split('\n').pop().trim();
   const saidaAdmin = cli('criar-supervisor', '--tenant', tenant, '--nome', 'Administrador da demo', '--papel', 'Administrador');

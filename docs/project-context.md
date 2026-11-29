@@ -63,6 +63,9 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
 36. Número inativo (2026-11-28): mensagem recebida em número sem autorização operacional, com envio desligado ou com a conta desconectada é registrada (auditoria e supervisão), mas não é processada pela IA e não gera resposta automática.
 37. Desconexão da WABA (2026-11-28): revoga a autorização operacional e desliga o envio dos números; a reconexão exige de novo a autorização e a ativação.
 38. Operador autenticado (2026-11-28): login autenticado do operador da plataforma é obrigatório antes de conectar qualquer número real. Nenhuma ação administrativa sensível depende só de um nome informado manualmente.
+39. Conhecimento do cliente por número (2026-11-29): o conhecimento específico do cliente fica isolado por empresa, contato e número do WhatsApp. O conhecimento geral da empresa continua compartilhado conforme a aprovação. Nada específico é compartilhado automaticamente entre números.
+40. Reativação do número (2026-11-29): mensagens recebidas durante a inatividade ficam no histórico e na auditoria, mas não entram automaticamente no contexto da IA depois da reativação. A reativação é registrada como marco, e nada anterior a ele é processado retroativamente.
+41. Sinal de número inativo (2026-11-29): o painel sinaliza as mensagens recebidas em números inativos, sem transferência automática, sem resposta ao cliente e sem acionar a IA. A consulta humana fica preservada.
 
 ## Etapa atual
 
@@ -86,7 +89,7 @@ Não presumir. Decisões puramente técnicas (estrutura da solução, estratégi
 - Cliente identificado pelo telefone: como tratar número compartilhado ou reciclado?
 - Categorias de dados protegidos (criptografados e ocultos da IA). Padrão técnico inicial: CPF, CNPJ, RG, cartão de pagamento, e-mail, CEP/endereço. O Victor pode ampliar.
 - Quem pode ver dados protegidos no painel.
-- Conhecimento com escopo "cliente" (CLI) e conversa por número (revisão da M1b, S1): hoje o CLI vale para o contato em todos os números da empresa (contexto da IA e visibilidade do atendente). Deve valer por contato ou por contato e número?
-- Mensagens recebidas com o número inativo (decisão 36) ficam no histórico; quando o número volta a operar, a IA as vê no contexto da próxima resposta (até 20 mensagens). Cortar o contexto na reativação, como na liberação? (revisão da M1b, S2)
-- Aviso à supervisão de mensagem em número inativo (revisão da M1b, S3/G2): hoje fica só o evento no histórico, e a conversa não entra na fila (não há transferência, decisão 32). Basta, ou o painel deve sinalizar (sem transferir nem avisar o cliente)?
+- Sinal de número inativo para o atendente (revisão da M1c, G1): hoje só supervisor e administrador veem as conversas sinalizadas (o atendente vê as atribuídas a ele e a fila, e elas não entram na fila, decisões 27 e 41). O atendente também deve vê-las?
+- Sinal "visto/tratado" (revisão da M1c, G4): a marca de mensagem fora de operação é permanente e o filtro do painel acumula conversas antigas. Basta, ou o humano deve poder marcar como vista?
+- Mensagem enviada logo depois da reativação (revisão da M1c, G5): o marco usa o relógio do banco e a mensagem, o horário do WhatsApp (precisão de segundos); uma mensagem desses primeiros segundos pode ficar só sinalizada, sem resposta automática. Aceitar a margem ou tolerar alguns segundos?
 - Finalidade para dados de identificação (CPF etc.): qual fluxo definirá finalidade, autorização, acesso e retenção? Até lá, bloqueados (decisão 26).

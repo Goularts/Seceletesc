@@ -42,8 +42,12 @@ public enum TipoEscopo
     Atendimento,
 }
 
-/// <summary>Escopo de uso. <see cref="ReferenciaId"/> é o cliente, a proposta ou a conversa; nulo para Empresa.</summary>
-public sealed record EscopoConhecimento(TipoEscopo Tipo, Guid? ReferenciaId)
+/// <summary>
+/// Escopo de uso. <see cref="ReferenciaId"/> é o cliente, a proposta ou a conversa; nulo para Empresa.
+/// <see cref="NumeroEmpresa"/>: no escopo de cliente, o número da empresa (phone_number_id) em que o conhecimento vale
+/// (decisão 39: empresa, contato e número). Obrigatório nesse escopo e ausente nos demais.
+/// </summary>
+public sealed record EscopoConhecimento(TipoEscopo Tipo, Guid? ReferenciaId, string? NumeroEmpresa = null)
 {
     public static EscopoConhecimento Empresa { get; } = new(TipoEscopo.Empresa, null);
 }

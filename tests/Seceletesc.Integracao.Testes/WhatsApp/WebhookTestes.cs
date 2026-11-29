@@ -810,29 +810,7 @@ public sealed class WebhookTestes(BancoFixture banco)
     /// decifrada aqui), autorização operacional e envio habilitado, para a IA processar (decisão 36). Sem isso, só
     /// cadastrado: a mensagem é registrada e a IA não a processa.
     /// </summary>
-    internal static async Task<string> NumeroAsync(AmbientePipeline amb, bool operacional = true)
-    {
-        var numero = "pnid-" + Guid.NewGuid().ToString("N");
-        var waba = "demo-" + Guid.NewGuid().ToString("N")[..12];
-        await using var c = new NpgsqlConnection(amb.Banco.ConnectionStringAdmin);
-        await c.OpenAsync();
-        await using var cmd = new NpgsqlCommand(operacional
-            ? """
-              insert into contas_whatsapp (waba_id, tenant_id) values (@w, @t);
-              insert into credenciais_whatsapp (id, tenant_id, waba_id, token_cifrado, chave_id) values (gen_random_uuid(), @t, @w, decode(repeat('ab', 40), 'hex'), '0123456789abcdef');
-              insert into tenant_numeros_whatsapp (phone_number_id, tenant_id, waba_id, operacao_autorizada_em, operacao_autorizada_por, operacao_motivo,
-                                                   envio_habilitado, envio_alterado_em, envio_alterado_por, envio_motivo)
-              values (@p, @t, @w, now(), 'teste', 'teste', true, now(), 'teste', 'teste');
-              """
-            : "insert into tenant_numeros_whatsapp (phone_number_id, tenant_id) values (@p, @t)", c);
-        cmd.Parameters.AddWithValue("p", numero);
-        cmd.Parameters.AddWithValue("t", amb.TenantId);
-        cmd.Parameters.AddWithValue("w", waba);
-        await cmd.ExecuteNonQueryAsync();
-        // Mensagens montadas pelo ambiente (amb.Mensagem) caem na conversa deste número (decisão 35).
-        amb.NumeroPadrao ??= numero;
-        return numero;
-    }
+    internal static Task<string> NumeroAsync(AmbientePipeline amb, bool operacional = true) => amb.NumeroAsync(operacional);
 
     private static Task<HttpResponseMessage> PostarAssinadoAsync(ApiWhatsApp api, string corpo) =>
         PostarAsync(api, corpo, AssinaturaWebhook.Calcular(Encoding.UTF8.GetBytes(corpo), Segredo));
