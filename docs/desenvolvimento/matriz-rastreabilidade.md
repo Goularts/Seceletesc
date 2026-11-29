@@ -91,3 +91,12 @@ Todo bloqueio sem permissão de esclarecimento segue para `SUPERVISÃO`. Nunca h
 | Supervisor aprova comum, não aprova NEG/EXC/RES/CLI, não revoga, não publica política | `ConhecimentoApiTestes.Supervisor_*`, `So_administrador_publica_politica` |
 | Administrador não dispensa as travas: NEG/EXC exigem cliente e validade mesmo para ele | `ConhecimentoApiTestes.Mesmo_o_administrador_*` |
 | Papel validado pelo banco a partir do usuário gravado; funções de papel só pela empresa da transação | `ConhecimentoTravasTestes`, `RevisaoF3Testes.S12_*` |
+
+## Contas do WhatsApp e números (decisões 34 a 37)
+
+| Regra | Teste |
+|---|---|
+| 34: credencial só com as três etapas; envio desligado por padrão; isolamento entre empresas | `ContasWhatsAppTestes.Credencial_*`, `Numero_novo_comeca_com_envio_desligado`, `Habilitar_envio_*` |
+| 35: conversa por empresa, contato e número; número da conversa imutável; resposta pelo número da conversa | `ContasWhatsAppTestes.Cada_numero_da_empresa_tem_a_sua_conversa_com_o_contato`, `Eco_do_app_poe_sob_controle_humano_so_a_conversa_daquele_numero`, `Numero_da_conversa_nunca_muda_nem_pela_aplicacao`, `Supervisao_nao_troca_o_numero_da_conversa`, `Conversa_nao_aponta_para_numero_de_outra_empresa` |
+| 36: número inativo, mensagem registrada sem IA, sem resposta nem transferência | `ContasWhatsAppTestes.Mensagem_em_numero_inativo_*`, `Mensagem_nao_textual_em_numero_inativo_*`, `Numero_desligado_depois_do_registro_*`, `Numero_desligado_durante_a_geracao_*`; barreira do envio: `Resposta_por_numero_sem_envio_habilitado_*` |
+| 37: desconectar revoga credencial, autorização e envio | `ContasWhatsAppTestes.Desconectar_*` |

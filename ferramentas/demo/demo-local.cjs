@@ -72,7 +72,7 @@ async function main() {
 
   rodar('dotnet', ['build', 'src/Seceletesc.Api', '-v', 'q']);
   cli('migrar');
-  passo('Migrações aplicadas', '0001 a 0008');
+  passo('Migrações aplicadas', '0001 a 0009');
 
   const tenant = cli('criar-tenant', '--nome', 'Empresa de demonstração').trim().split('\n').pop().trim();
   const saidaAdmin = cli('criar-supervisor', '--tenant', tenant, '--nome', 'Administrador da demo', '--papel', 'Administrador');
@@ -80,7 +80,8 @@ async function main() {
   const numero = 'demo-' + crypto.randomBytes(4).toString('hex');
   const waba = 'demo-' + crypto.randomBytes(4).toString('hex');
   // Operador da plataforma (decisão 34): conecta a conta simulada, liga o número e autoriza a operação. O envio do
-  // número fica desligado (nenhuma credencial é registrada na demonstração).
+  // número fica desligado (nenhuma credencial é registrada na demonstração); por isso a IA não processa as mensagens
+  // desse número (decisão 36): elas ficam registradas para a supervisão.
   cli('conectar-conta', '--tenant', tenant, '--waba', waba, '--operador', 'Operador da demo');
   cli('registrar-numero', '--tenant', tenant, '--phone-number-id', numero, '--waba', waba, '--operador', 'Operador da demo');
   cli('autorizar-operacao', '--tenant', tenant, '--phone-number-id', numero, '--operador', 'Operador da demo', '--motivo', 'demonstração local');
@@ -135,11 +136,11 @@ async function main() {
     let conversas = [];
     for (let i = 0; i < 20; i++) {
       conversas = (await http('GET', '/supervisao/conversas', { chave })).json || [];
-      if (conversas.some((c) => c.estado !== 'Automatico')) break;
+      if (conversas.length > 0) break;
       await esperar(500);
     }
     const conversa = conversas[0];
-    passo('Trabalhador da IA tratou a mensagem', `estado da conversa: ${conversa?.estado} (motor de IA ainda não escolhido: vai para supervisão)`);
+    passo('Mensagem registrada sem a IA', `estado da conversa: ${conversa?.estado}, número ${conversa?.numeroEmpresa} (envio do número desligado: a IA não processa, decisão 36)`);
 
     const detalhe = (await http('GET', `/supervisao/conversas/${conversa.id}`, { chave })).json;
     const entrada = detalhe.mensagens.find((m) => m.direcao === 'entrada');

@@ -68,7 +68,7 @@ public sealed class ProcessadorWebhookWhatsApp(NpgsqlDataSource dataSourceApp, P
                     != ResultadoProcessamento.Duplicada,
                 MensagemNaoTextoWhatsApp m => await processador.RegistrarNaoTextoAsync(t, m.WaIdCliente, m.Tipo, m.Wamid, m.Em, m.PhoneNumberId, ct).ConfigureAwait(false)
                     != ResultadoProcessamento.Duplicada,
-                EcoAppWhatsApp e => await processador.RegistrarEcoAsync(t, e.WaIdCliente, e.Texto, e.Tipo, e.Wamid, e.Em, ct).ConfigureAwait(false)
+                EcoAppWhatsApp e => await processador.RegistrarEcoAsync(t, e.WaIdCliente, e.Texto, e.Tipo, e.Wamid, e.Em, e.PhoneNumberId, ct).ConfigureAwait(false)
                     != ResultadoProcessamento.Duplicada,
                 StatusWhatsApp s => await processador.RegistrarStatusAsync(t, s.Wamid, s.Status, s.Em, s.ErroCodigo, ct).ConfigureAwait(false),
                 _ => false,

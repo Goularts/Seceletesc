@@ -49,7 +49,7 @@ internal sealed class GatewayFalso : IGatewayWhatsApp
 
     public List<(string WaId, string Texto)> Enviadas { get; } = [];
 
-    /// <summary>Número de origem recebido em cada chamada (M1: o número em que o cliente escreveu por último).</summary>
+    /// <summary>Número de origem recebido em cada chamada (o número da conversa, decisão 35).</summary>
     public List<string?> NumerosOrigem { get; } = [];
 
     public Task<ResultadoEnvio> EnviarTextoAsync(Guid tenantId, string? numeroOrigem, string waIdDestino, string texto, CancellationToken ct)
@@ -220,8 +220,11 @@ internal sealed class AmbientePipeline : IAsyncDisposable
         return (new UsuarioSupervisao(id, TenantId, papel) { Credencial = chave }, chave);
     }
 
+    /// <summary>Número da empresa usado por <see cref="Mensagem"/> (conversa por número, decisão 35); nulo = conversa sem número.</summary>
+    public string? NumeroPadrao { get; set; }
+
     public MensagemRecebida Mensagem(string texto, string? wamid = null, DateTimeOffset? em = null) =>
-        new(TenantId, WaCliente, texto, wamid ?? "wamid.entrada." + Guid.NewGuid(), em ?? Relogio.Agora);
+        new(TenantId, WaCliente, texto, wamid ?? "wamid.entrada." + Guid.NewGuid(), em ?? Relogio.Agora, NumeroPadrao);
 
     /// <summary>
     /// Semeia conhecimento pelo mesmo ciclo da supervisão (migração 0004): sugestão Rev (versão 1, proposta) e, se

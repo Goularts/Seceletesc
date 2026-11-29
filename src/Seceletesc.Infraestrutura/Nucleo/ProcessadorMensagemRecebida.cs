@@ -95,7 +95,7 @@ public sealed class ProcessadorMensagemRecebida(
         return await _executor.ExecutarAsync(msg.TenantId, async (c, tx, t) =>
         {
             var cliente = await RepositorioNucleo.ObterOuCriarClienteAsync(c, tx, msg.TenantId, msg.WaIdCliente, t).ConfigureAwait(false);
-            var conversa = await RepositorioNucleo.ObterOuCriarConversaComTravaAsync(c, tx, msg.TenantId, cliente.Id, t).ConfigureAwait(false);
+            var conversa = await RepositorioNucleo.ObterOuCriarConversaComTravaAsync(c, tx, msg.TenantId, cliente.Id, msg.NumeroEmpresa, t).ConfigureAwait(false);
 
             var mensagemId = Guid.NewGuid();
             if (!await RepositorioNucleo.InserirMensagemAsync(c, tx, mensagemId, msg.TenantId, conversa.Id, "entrada", mascarado.Texto, msg.Wamid, msg.RecebidaEm, t).ConfigureAwait(false))
@@ -107,9 +107,16 @@ public sealed class ProcessadorMensagemRecebida(
 
             conversa.RegistrarMensagemDoCliente(msg.RecebidaEm);
             await RepositorioNucleo.SalvarConversaAsync(c, tx, conversa, t).ConfigureAwait(false);
-            await RepositorioNucleo.AtualizarNumeroDaConversaAsync(c, tx, conversa.Id, msg.NumeroEmpresa, msg.RecebidaEm, t).ConfigureAwait(false);
             await RepositorioNucleo.InserirEventoAsync(c, tx, msg.TenantId, conversa.Id, "mensagem_recebida",
                 new { mensagem = mensagemId, dados_protegidos = mascarado.Ocorrencias.Select(o => o.Categoria.ToString()) }, t).ConfigureAwait(false);
+
+            // Número sem autorização operacional, com envio desligado ou conta desconectada (decisão 36): a mensagem fica
+            // registrada para auditoria e supervisão, mas a IA não a processa e nada é gerado nem enviado.
+            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, t).ConfigureAwait(false))
+            {
+                await RegistrarNumeroInativoAsync(c, tx, msg.TenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
+                return (ResultadoProcessamento.SemAcaoDaIa, (Guid?)null);
+            }
 
             if (!conversa.IaPodeTratarMensagemRecebidaEm(msg.RecebidaEm))
             {
@@ -159,6 +166,14 @@ public sealed class ProcessadorMensagemRecebida(
             if (!conversa.IaPodeTratarMensagemRecebidaEm(item.Value.RecebidaEm))
             {
                 await TirarDaFilaAsync(c, tx, mensagemId, t).ConfigureAwait(false);
+                return Preparo.SemAcao;
+            }
+
+            // O número deixou de estar operacional depois do registro (decisão 36): sai da fila sem ir ao motor.
+            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, t).ConfigureAwait(false))
+            {
+                await TirarDaFilaAsync(c, tx, mensagemId, t).ConfigureAwait(false);
+                await RegistrarNumeroInativoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
                 return Preparo.SemAcao;
             }
 
@@ -259,6 +274,14 @@ public sealed class ProcessadorMensagemRecebida(
                 return ResultadoProcessamento.Duplicada;
             }
 
+            // O número deixou de estar operacional durante a geração (decisão 36; revisão da M1b, S4): o rascunho é
+            // descartado sem validação, sem fila de envio e sem transferência (nem aviso ao cliente).
+            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, t).ConfigureAwait(false))
+            {
+                await RegistrarNumeroInativoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
+                return ResultadoProcessamento.SemAcaoDaIa;
+            }
+
             // Chegou mensagem mais nova durante a geração.
             var politicaAtual = await RepositorioNucleo.ObterPoliticaVigenteAsync(c, tx, tenantId, t).ConfigureAwait(false);
             if (await TratarMensagemMaisNovaAsync(c, tx, conversa, politicaAtual, mensagemId, t, jaFoiTiradaDaFila: true, maisNovaConhecida: preparo.MaisNovaConhecida).ConfigureAwait(false) is { } desfecho)
@@ -302,6 +325,9 @@ public sealed class ProcessadorMensagemRecebida(
         }, ct).ConfigureAwait(false);
     }
 
+    private static Task RegistrarNumeroInativoAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, Guid conversaId, Guid mensagemId, CancellationToken ct) =>
+        RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversaId, "mensagem_em_numero_inativo", new { mensagem = mensagemId }, ct);
+
     /// <summary>
     /// Mensagem que não é texto (mídia, áudio, localização, reação...). Padrão do plano (lacuna funcional): a IA não
     /// trata; a mensagem fica registrada (só o tipo, nunca o conteúdo) e a conversa vai para supervisão.
@@ -310,7 +336,7 @@ public sealed class ProcessadorMensagemRecebida(
         _executor.ExecutarAsync(tenantId, async (c, tx, t) =>
         {
             var cliente = await RepositorioNucleo.ObterOuCriarClienteAsync(c, tx, tenantId, waIdCliente, t).ConfigureAwait(false);
-            var conversa = await RepositorioNucleo.ObterOuCriarConversaComTravaAsync(c, tx, tenantId, cliente.Id, t).ConfigureAwait(false);
+            var conversa = await RepositorioNucleo.ObterOuCriarConversaComTravaAsync(c, tx, tenantId, cliente.Id, numeroEmpresa, t).ConfigureAwait(false);
             var mensagemId = Guid.NewGuid();
             var tipoSeguro = TipoSeguro(tipo);
             if (!await RepositorioNucleo.InserirMensagemAsync(c, tx, mensagemId, tenantId, conversa.Id, "entrada", tipoSeguro == "reaction" ? TextoReacao : $"[mensagem não textual: {tipoSeguro}]", wamid, recebidaEm, t).ConfigureAwait(false))
@@ -328,16 +354,22 @@ public sealed class ProcessadorMensagemRecebida(
 
             conversa.RegistrarMensagemDoCliente(recebidaEm);
             await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "mensagem_recebida", new { mensagem = mensagemId, tipo = tipoSeguro }, t).ConfigureAwait(false);
-            if (conversa.Estado != Dominio.Conversas.EstadoConversa.Automatico)
+
+            // Número inativo (decisão 36): só registro, sem transferência nem aviso automático ao cliente.
+            var numeroInativo = !await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, t).ConfigureAwait(false);
+            if (numeroInativo || conversa.Estado != Dominio.Conversas.EstadoConversa.Automatico)
             {
                 await RepositorioNucleo.SalvarConversaAsync(c, tx, conversa, t).ConfigureAwait(false);
-                await RepositorioNucleo.AtualizarNumeroDaConversaAsync(c, tx, conversa.Id, numeroEmpresa, recebidaEm, t).ConfigureAwait(false);
+                if (numeroInativo)
+                {
+                    await RegistrarNumeroInativoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
+                }
+
                 return ResultadoProcessamento.SemAcaoDaIa;
             }
 
             var politica = await RepositorioNucleo.ObterPoliticaVigenteAsync(c, tx, tenantId, t).ConfigureAwait(false);
             await TransferirAsync(c, tx, conversa, politica, "mensagem_nao_textual:" + tipoSeguro, t).ConfigureAwait(false);
-            await RepositorioNucleo.AtualizarNumeroDaConversaAsync(c, tx, conversa.Id, numeroEmpresa, recebidaEm, t).ConfigureAwait(false);
             return ResultadoProcessamento.Transferida;
         }, ct);
 
@@ -345,11 +377,11 @@ public sealed class ProcessadorMensagemRecebida(
     /// Eco do WhatsApp Business App (coexistência): um humano respondeu pelo celular. Registra no histórico (mascarado
     /// e cifrado) e coloca a conversa sob controle humano (invariante 24). Não mexe na janela de 24h.
     /// </summary>
-    public Task<ResultadoProcessamento> RegistrarEcoAsync(Guid tenantId, string waIdCliente, string? texto, string tipo, string wamid, DateTimeOffset enviadaEm, CancellationToken ct = default) =>
+    public Task<ResultadoProcessamento> RegistrarEcoAsync(Guid tenantId, string waIdCliente, string? texto, string tipo, string wamid, DateTimeOffset enviadaEm, string? numeroEmpresa = null, CancellationToken ct = default) =>
         _executor.ExecutarAsync(tenantId, async (c, tx, t) =>
         {
             var cliente = await RepositorioNucleo.ObterOuCriarClienteAsync(c, tx, tenantId, waIdCliente, t).ConfigureAwait(false);
-            var conversa = await RepositorioNucleo.ObterOuCriarConversaComTravaAsync(c, tx, tenantId, cliente.Id, t).ConfigureAwait(false);
+            var conversa = await RepositorioNucleo.ObterOuCriarConversaComTravaAsync(c, tx, tenantId, cliente.Id, numeroEmpresa, t).ConfigureAwait(false);
             var mascarado = texto is null
                 ? new TextoMascarado($"[mensagem não textual pelo app: {TipoSeguro(tipo)}]", [])
                 : MascararComFalhaFechada(texto);

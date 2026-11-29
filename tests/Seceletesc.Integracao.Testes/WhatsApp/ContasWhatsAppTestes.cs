@@ -5,6 +5,7 @@ using Npgsql;
 using Seceletesc.Aplicacao.Envio;
 using Seceletesc.Infraestrutura.Banco;
 using Seceletesc.Infraestrutura.Criptografia;
+using Seceletesc.Infraestrutura.Nucleo;
 using Seceletesc.Infraestrutura.Supervisao;
 using Seceletesc.Infraestrutura.WhatsApp;
 using Seceletesc.Integracao.Testes.Pipeline;
@@ -15,7 +16,7 @@ namespace Seceletesc.Integracao.Testes.WhatsApp;
 /// <summary>
 /// M1 (decisão 34; plano técnico, seção 4.13): contas do WhatsApp por empresa. Credencial cifrada por empresa e WABA,
 /// lida só pelo envio e só com as três etapas do número cumpridas (conta conectada com credencial, autorização
-/// operacional, envio habilitado); número de saída = número em que o cliente escreveu por último. Nada fala com a Meta.
+/// operacional, envio habilitado). Conversa por número (decisão 35) e número inativo sem IA (decisão 36). Nada fala com a Meta.
 /// </summary>
 [Collection(ColecaoBanco.Nome)]
 public sealed class ContasWhatsAppTestes(BancoFixture banco)
@@ -310,27 +311,53 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, erro.SqlState);
     }
 
-    // ------------------------------------------------------------------ número de origem da conversa
+    // ------------------------------------------------------------------ conversa por número (decisão 35)
 
     [Fact]
     [Trait("Regra", "INV-6")]
-    public async Task Resposta_sai_pelo_numero_em_que_o_cliente_escreveu_por_ultimo()
+    [Trait("Regra", "INV-10")]
+    public async Task Cada_numero_da_empresa_tem_a_sua_conversa_com_o_contato()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        var (_, numero1) = await NumeroProntoAsync(amb, habilitar: false);
-        var (_, numero2) = await NumeroProntoAsync(amb, habilitar: false);
+        var (_, numero1) = await NumeroProntoAsync(amb);
+        var (_, numero2) = await NumeroProntoAsync(amb);
         await amb.ConhecimentoAsync("horario", SupervisaoApiTestes.Horario);
-        var orquestrador = amb.Orquestrador(new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, SupervisaoApiTestes.Horario, "horario"))));
+        var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, SupervisaoApiTestes.Horario, "horario")));
+        var orquestrador = amb.Orquestrador(motor);
 
-        await orquestrador.RegistrarAsync(amb.Mensagem("Oi") with { NumeroEmpresa = numero1 });
+        await orquestrador.ProcessarAsync(amb.Mensagem("Oi, sou eu pelo primeiro número") with { NumeroEmpresa = numero1 });
         amb.Relogio.Agora += TimeSpan.FromMinutes(1);
         await orquestrador.ProcessarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = numero2 });
-        // Mensagem antiga que chega fora de ordem não muda o número de saída.
-        await orquestrador.RegistrarAsync(amb.Mensagem("Olá de novo", em: amb.Relogio.Agora - TimeSpan.FromMinutes(5)) with { NumeroEmpresa = numero1 });
 
-        Assert.Equal(numero2, await amb.ConsultarAsync<string>("select numero_empresa from conversas where tenant_id = @tenant"));
+        // O contato é um só na empresa; as conversas (histórico e contexto) são separadas por número.
+        Assert.Equal(1L, await amb.ContarAsync("clientes where tenant_id = @tenant"));
+        Assert.Equal(2L, await amb.ContarAsync("conversas where tenant_id = @tenant"));
+        Assert.Equal(1L, await amb.ContarAsync($"mensagens m join conversas cv on cv.id = m.conversa_id where m.tenant_id = @tenant and cv.numero_empresa = '{numero1}'"));
+        Assert.Equal(1L, await amb.ContarAsync($"mensagens m join conversas cv on cv.id = m.conversa_id where m.tenant_id = @tenant and cv.numero_empresa = '{numero2}'"));
+        // O modelo, ao responder pelo segundo número, não vê a conversa do primeiro.
+        Assert.DoesNotContain(motor.Contextos[^1].Historico, h => h.TextoMascarado.Contains("primeiro número", StringComparison.Ordinal));
+
+        // Cada resposta sai pelo número da sua conversa.
         await amb.Worker().ProcessarProximoAsync();
-        Assert.Equal(numero2, Assert.Single(amb.Gateway.NumerosOrigem));
+        await amb.Worker().ProcessarProximoAsync();
+        Assert.Equal(new[] { numero1, numero2 }.Order(StringComparer.Ordinal), amb.Gateway.NumerosOrigem.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-5")]
+    public async Task Eco_do_app_poe_sob_controle_humano_so_a_conversa_daquele_numero()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero1) = await NumeroProntoAsync(amb);
+        var (_, numero2) = await NumeroProntoAsync(amb);
+        var orquestrador = amb.Orquestrador(new MotorFalso(_ => Task.FromResult("{}")));
+        await orquestrador.RegistrarAsync(amb.Mensagem("Oi") with { NumeroEmpresa = numero1 });
+        await orquestrador.RegistrarAsync(amb.Mensagem("Oi de novo") with { NumeroEmpresa = numero2 });
+
+        await orquestrador.RegistrarEcoAsync(amb.TenantId, amb.Mensagem("x").WaIdCliente, "Respondi pelo celular", "text", "wamid.eco." + Guid.NewGuid().ToString("N"), amb.Relogio.Agora, numero2);
+
+        Assert.Equal("Automatico", await amb.ConsultarAsync<string>($"select estado from conversas where tenant_id = @tenant and numero_empresa = '{numero1}'"));
+        Assert.Equal("Humano", await amb.ConsultarAsync<string>($"select estado from conversas where tenant_id = @tenant and numero_empresa = '{numero2}'"));
     }
 
     [Fact]
@@ -350,7 +377,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
 
     [Fact]
     [Trait("Regra", "INV-26")]
-    public async Task Supervisao_nao_escolhe_o_numero_de_saida()
+    public async Task Supervisao_nao_troca_o_numero_da_conversa()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
         var (_, numero1) = await NumeroProntoAsync(amb, habilitar: false);
@@ -368,22 +395,121 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         Assert.Equal(numero1, await amb.ConsultarAsync<string>("select numero_empresa from conversas where tenant_id = @tenant"));
     }
 
-    [Fact]
+    [Theory]
     [Trait("Regra", "INV-6")]
-    public async Task Aplicacao_nao_apaga_o_numero_de_origem_da_conversa()
+    [InlineData("outro_numero")]
+    [InlineData("nulo")]
+    public async Task Numero_da_conversa_nunca_muda_nem_pela_aplicacao(string caso)
     {
-        // Revisão da M1, G7: segunda barreira (trigger) do número de origem.
+        // Decisão 35: misturar números numa conversa é proibido; o trigger vale para todos os papéis.
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        var (_, numero) = await NumeroProntoAsync(amb, habilitar: false);
-        await amb.Orquestrador(new MotorFalso(_ => Task.FromResult("{}"))).RegistrarAsync(amb.Mensagem("Oi") with { NumeroEmpresa = numero });
+        var (_, numero1) = await NumeroProntoAsync(amb, habilitar: false);
+        var (_, numero2) = await NumeroProntoAsync(amb, habilitar: false);
+        await amb.Orquestrador(new MotorFalso(_ => Task.FromResult("{}"))).RegistrarAsync(amb.Mensagem("Oi") with { NumeroEmpresa = numero1 });
+        var novo = caso == "nulo" ? "null" : $"'{numero2}'";
 
         var erro = await Assert.ThrowsAsync<PostgresException>(() => new ExecutorTenant(amb.App).ExecutarAsync(amb.TenantId, async (c, tx, ct) =>
         {
-            await using var cmd = new NpgsqlCommand("update conversas set numero_empresa = null", c, tx);
+            await using var cmd = new NpgsqlCommand($"update conversas set numero_empresa = {novo}", c, tx);
             return await cmd.ExecuteNonQueryAsync(ct);
         }));
 
         Assert.Equal("P0001", erro.SqlState);
+        Assert.Equal(numero1, await amb.ConsultarAsync<string>("select numero_empresa from conversas where tenant_id = @tenant"));
+    }
+
+    // ------------------------------------------------------------------ número inativo (decisão 36)
+
+    [Theory]
+    [Trait("Regra", "INV-6")]
+    [InlineData("sem_autorizacao")]
+    [InlineData("envio_desligado")]
+    [InlineData("conta_desconectada")]
+    public async Task Mensagem_em_numero_inativo_e_registrada_mas_nao_vai_a_IA_nem_gera_resposta(string caso)
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (waba, numero) = await NumeroProntoAsync(amb, autorizar: caso != "sem_autorizacao", habilitar: caso == "conta_desconectada");
+        if (caso == "conta_desconectada")
+        {
+            await OperacoesPlataforma.DesconectarContaAsync(banco.ConnectionStringDono, amb.TenantId, waba, Operador, "teste");
+        }
+
+        await amb.ConhecimentoAsync("horario", SupervisaoApiTestes.Horario);
+        var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, SupervisaoApiTestes.Horario, "horario")));
+
+        var r = await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = numero });
+
+        Assert.Equal(ResultadoProcessamento.SemAcaoDaIa, r);
+        Assert.Empty(motor.Contextos);
+        Assert.Equal(1L, await amb.ContarAsync("mensagens where tenant_id = @tenant and direcao = 'entrada'"));
+        Assert.Equal(1L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'mensagem_em_numero_inativo'"));
+        Assert.Equal(0L, await amb.ContarAsync("fila_ia where tenant_id = @tenant"));
+        Assert.Equal(0L, await amb.ContarAsync("outbox where tenant_id = @tenant"));
+        // Sem transferência automática (decisão 32: sem transferências desnecessárias); a conversa fica visível à supervisão.
+        Assert.Equal("Automatico", await amb.EstadoConversaAsync());
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task Mensagem_nao_textual_em_numero_inativo_so_e_registrada_sem_aviso_ao_cliente()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb, habilitar: false);
+
+        var r = await amb.Orquestrador(new MotorFalso(_ => Task.FromResult("{}")))
+            .RegistrarNaoTextoAsync(amb.TenantId, amb.Mensagem("x").WaIdCliente, "image", "wamid.img." + Guid.NewGuid().ToString("N"), amb.Relogio.Agora, numero);
+
+        Assert.Equal(ResultadoProcessamento.SemAcaoDaIa, r);
+        Assert.Equal("Automatico", await amb.EstadoConversaAsync());
+        Assert.Equal(0L, await amb.ContarAsync("outbox where tenant_id = @tenant"));
+        Assert.Equal(1L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'mensagem_em_numero_inativo'"));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task Numero_desligado_depois_do_registro_tira_a_mensagem_da_fila_sem_ir_ao_motor()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        var motor = new MotorFalso(_ => Task.FromResult("{}"));
+        var orquestrador = amb.Orquestrador(motor);
+        var (registro, mensagemId) = await orquestrador.RegistrarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = numero });
+        Assert.Equal(ResultadoProcessamento.Registrada, registro);
+
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        var r = await orquestrador.TratarAsync(amb.TenantId, mensagemId!.Value);
+
+        Assert.Equal(ResultadoProcessamento.SemAcaoDaIa, r);
+        Assert.Empty(motor.Contextos);
+        Assert.Equal(0L, await amb.ContarAsync("fila_ia where tenant_id = @tenant"));
+        Assert.Equal(1L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'mensagem_em_numero_inativo'"));
+    }
+
+    [Theory]
+    [Trait("Regra", "INV-6")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Numero_desligado_durante_a_geracao_descarta_o_rascunho_sem_fila_de_envio_nem_transferencia(bool rascunhoValido)
+    {
+        // Revisão da M1b, S4: o operador desliga o envio enquanto o motor gera. Rascunho válido não vai para a fila de
+        // envio; rascunho inválido não vira transferência (com aviso ao cliente).
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", SupervisaoApiTestes.Horario);
+        var motor = new MotorFalso(async ctx =>
+        {
+            await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+            return rascunhoValido ? MotorFalso.Rascunho(ctx, SupervisaoApiTestes.Horario, "horario") : "{}";
+        });
+
+        var r = await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = numero });
+
+        Assert.Equal(ResultadoProcessamento.SemAcaoDaIa, r);
+        Assert.Single(motor.Contextos);
+        Assert.Equal(0L, await amb.ContarAsync("outbox where tenant_id = @tenant"));
+        Assert.Equal(0L, await amb.ContarAsync("fila_ia where tenant_id = @tenant"));
+        Assert.Equal("Automatico", await amb.EstadoConversaAsync());
+        Assert.Equal(1L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'mensagem_em_numero_inativo'"));
     }
 
     [Fact]
@@ -411,10 +537,12 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
     public async Task Resposta_por_numero_sem_envio_habilitado_e_cancelada_e_vai_para_supervisao_sem_chamar_a_Meta()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        var (_, numero) = await NumeroProntoAsync(amb, habilitar: false);
+        var (_, numero) = await NumeroProntoAsync(amb);
         var http = new HttpQueRegistra();
         var worker = await RespostaNaFilaAsync(amb, numero, new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
             new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync));
+        // O envio do número é desligado com a resposta já na fila: a barreira do envio ainda vale (decisão 36 barra a IA antes).
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
 
         var r = await worker.ProcessarProximoAsync();
 

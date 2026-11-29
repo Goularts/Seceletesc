@@ -188,8 +188,8 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Trabalhador_da_IA_trata_a_mensagem_registrada_pelo_webhook()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        await amb.ConhecimentoAsync("horario", Horario);
         var numero = await NumeroAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
         await PostarAssinadoAsync(api, Texto(numero, "wamid.d1", "Qual o horário?", amb.Relogio.Agora));
         var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, Horario, "horario")));
@@ -205,8 +205,8 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Duas_mensagens_seguidas_so_a_mais_nova_e_respondida()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        await amb.ConhecimentoAsync("horario", Horario);
         var numero = await NumeroAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
         await PostarAssinadoAsync(api, Texto(numero, "wamid.e1", "Oi", amb.Relogio.Agora));
         await PostarAssinadoAsync(api, Texto(numero, "wamid.e2", "Qual o horário?", amb.Relogio.Agora.AddSeconds(5)));
@@ -248,8 +248,8 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Mensagem_que_nao_e_texto_vai_para_supervisao_sem_a_IA()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        await amb.ConversaAtendidaPelaIaAsync(Horario);
         var numero = await NumeroAsync(amb);
+        await amb.ConversaAtendidaPelaIaAsync(Horario);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
 
         await PostarAssinadoAsync(api, NaoTexto(numero, "wamid.f1", "image", amb.Relogio.Agora));
@@ -268,9 +268,9 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Eco_do_app_coloca_a_conversa_sob_controle_humano_e_nao_abre_a_janela()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero = await NumeroAsync(amb);
         await amb.ConversaAtendidaPelaIaAsync(Horario);
         var ultimaDoCliente = await amb.ConsultarAsync<DateTime?>("select ultima_mensagem_cliente_em from conversas where tenant_id = @tenant");
-        var numero = await NumeroAsync(amb);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
 
         await PostarAssinadoAsync(api, Eco(numero, "wamid.g1", "Pode escrever para maria@cliente.com.br", amb.Relogio.Agora.AddMinutes(1)));
@@ -289,9 +289,9 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Falha_de_entrega_de_mensagem_nossa_aciona_a_supervisao_uma_vez()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero = await NumeroAsync(amb);
         await amb.ConversaAtendidaPelaIaAsync(Horario);
         var wamid = await amb.ConsultarAsync<string>("select wamid from outbox where tenant_id = @tenant and status = 'enviada'");
-        var numero = await NumeroAsync(amb);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
         var corpo = Status(numero, wamid!, "failed", amb.Relogio.Agora);
 
@@ -382,8 +382,8 @@ public sealed class WebhookTestes(BancoFixture banco)
     {
         // Revisão da F4.5 (G2, S7): texto, texto e reação: uma única resposta, sem falso "fora de ordem".
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        await amb.ConhecimentoAsync("horario", Horario);
         var numero = await NumeroAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
         await PostarAssinadoAsync(api, Texto(numero, "wamid.r1", "Oi", amb.Relogio.Agora));
         await PostarAssinadoAsync(api, Texto(numero, "wamid.r2", "Qual o horário?", amb.Relogio.Agora.AddSeconds(5)));
@@ -450,9 +450,9 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Reacao_e_registrada_sem_transferir_nem_acionar_a_IA()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero = await NumeroAsync(amb);
         await amb.ConversaAtendidaPelaIaAsync(Horario);
         var ultimaDoCliente = await amb.ConsultarAsync<DateTime?>("select ultima_mensagem_cliente_em from conversas where tenant_id = @tenant");
-        var numero = await NumeroAsync(amb);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
 
         await PostarAssinadoAsync(api, NaoTexto(numero, "wamid.reacao", "reaction", amb.Relogio.Agora.AddMinutes(1)));
@@ -493,10 +493,10 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task G2_eco_em_conversa_ja_humana_invalida_liberacao_com_a_versao_antiga()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero = await NumeroAsync(amb);
         await amb.ConversaNaFilaAsync(Horario);
         await amb.AssumirAsync();
         var versaoVista = await amb.VersaoConversaAsync();
-        var numero = await NumeroAsync(amb);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
 
         await PostarAssinadoAsync(api, Eco(numero, "wamid.g2", "Já resolvi por aqui.", amb.Relogio.Agora));
@@ -512,10 +512,10 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Eco_cancela_resposta_automatica_que_estava_na_fila()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero = await NumeroAsync(amb);
         await amb.ConhecimentoAsync("horario", Horario);
         var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, Horario, "horario")));
         Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Qual o horário?")));
-        var numero = await NumeroAsync(amb);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
 
         await PostarAssinadoAsync(api, Eco(numero, "wamid.eco-fila", "Atendemos até as 18h.", amb.Relogio.Agora));
@@ -531,8 +531,8 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Eco_com_dado_protegido_fica_mascarado_cifrado_e_o_modelo_ve_so_o_marcador()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        await amb.ConhecimentoAsync("horario", Horario);
         var numero = await NumeroAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
         await PostarAssinadoAsync(api, Texto(numero, "wamid.h0", "Oi", amb.Relogio.Agora));
         await PostarAssinadoAsync(api, Eco(numero, "wamid.h1", "Seu CPF 529.982.247-25 está ok", amb.Relogio.Agora.AddSeconds(10)));
@@ -551,8 +551,8 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task S1_evento_invalido_no_lote_nao_impede_o_eco_de_silenciar_a_IA()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        await amb.ConversaAtendidaPelaIaAsync(Horario);
         var numero = await NumeroAsync(amb);
+        await amb.ConversaAtendidaPelaIaAsync(Horario);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
         var lote = JsonSerializer.Serialize(new
         {
@@ -586,8 +586,8 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task S1_no_mesmo_lote_o_eco_vale_antes_da_mensagem_do_cliente()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        await amb.ConversaAtendidaPelaIaAsync(Horario);
         var numero = await NumeroAsync(amb);
+        await amb.ConversaAtendidaPelaIaAsync(Horario);
         await using var api = new ApiWhatsApp(banco, amb.Relogio);
         var lote = JsonSerializer.Serialize(new
         {
@@ -805,15 +805,32 @@ public sealed class WebhookTestes(BancoFixture banco)
 
     private static TrabalhadorIa Trabalhador(AmbientePipeline amb, MotorFalso motor) => new(amb.App, amb.Orquestrador(motor));
 
-    private static async Task<string> NumeroAsync(AmbientePipeline amb)
+    /// <summary>
+    /// Número da empresa do ambiente. Operacional (padrão): conta conectada, credencial vigente (cifra fictícia, nunca
+    /// decifrada aqui), autorização operacional e envio habilitado, para a IA processar (decisão 36). Sem isso, só
+    /// cadastrado: a mensagem é registrada e a IA não a processa.
+    /// </summary>
+    internal static async Task<string> NumeroAsync(AmbientePipeline amb, bool operacional = true)
     {
         var numero = "pnid-" + Guid.NewGuid().ToString("N");
+        var waba = "demo-" + Guid.NewGuid().ToString("N")[..12];
         await using var c = new NpgsqlConnection(amb.Banco.ConnectionStringAdmin);
         await c.OpenAsync();
-        await using var cmd = new NpgsqlCommand("insert into tenant_numeros_whatsapp (phone_number_id, tenant_id) values (@p, @t)", c);
+        await using var cmd = new NpgsqlCommand(operacional
+            ? """
+              insert into contas_whatsapp (waba_id, tenant_id) values (@w, @t);
+              insert into credenciais_whatsapp (id, tenant_id, waba_id, token_cifrado, chave_id) values (gen_random_uuid(), @t, @w, decode(repeat('ab', 40), 'hex'), '0123456789abcdef');
+              insert into tenant_numeros_whatsapp (phone_number_id, tenant_id, waba_id, operacao_autorizada_em, operacao_autorizada_por, operacao_motivo,
+                                                   envio_habilitado, envio_alterado_em, envio_alterado_por, envio_motivo)
+              values (@p, @t, @w, now(), 'teste', 'teste', true, now(), 'teste', 'teste');
+              """
+            : "insert into tenant_numeros_whatsapp (phone_number_id, tenant_id) values (@p, @t)", c);
         cmd.Parameters.AddWithValue("p", numero);
         cmd.Parameters.AddWithValue("t", amb.TenantId);
+        cmd.Parameters.AddWithValue("w", waba);
         await cmd.ExecuteNonQueryAsync();
+        // Mensagens montadas pelo ambiente (amb.Mensagem) caem na conversa deste número (decisão 35).
+        amb.NumeroPadrao ??= numero;
         return numero;
     }
 
