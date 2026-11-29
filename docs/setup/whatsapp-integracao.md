@@ -50,7 +50,7 @@ Nenhum destes valores vai para o Git. Em desenvolvimento: user-secrets; em produ
 | `WhatsApp:ChaveCredenciais` | chave (base64, 32 bytes) que cifra no banco a credencial (business token) de cada empresa; sem ela, nenhum envio é registrado (M1, decisão 34) |
 | `WhatsApp:EnvioHabilitado` | interruptor geral, desligado por padrão: sem ele, nada sai para a Meta. Cada número também precisa de autorização operacional e envio habilitado por um operador |
 | `WhatsApp:ProcessamentoHabilitado` | liga o trabalhador da fila da IA (até a F5, tudo vai para supervisão) |
-| Conta (WABA), credencial e números | por empresa, no banco, pelos comandos do operador da plataforma (`GUIA-ADMINISTRADOR.md`, B3). A resposta sai pelo número em que o cliente escreveu por último |
+| Conta (WABA), credencial e números | por empresa, no banco, pelos comandos do operador da plataforma (`GUIA-ADMINISTRADOR.md`, B3). Cada número tem a sua conversa com o contato, e a resposta sai pelo número da conversa (decisão 35) |
 | `ConnectionStrings:App` e `ConnectionStrings:Worker` | papéis `seceletesc_app` (webhook, IA) e `seceletesc_worker` (envio) |
 | `DadosProtegidos:ChavePublicaPem` | chave pública para cifrar dados protegidos; sem ela, o webhook não registra mensagens |
 | Campos assinados no webhook | `messages` (mensagens e status) e, com coexistência, `smb_message_echoes` |

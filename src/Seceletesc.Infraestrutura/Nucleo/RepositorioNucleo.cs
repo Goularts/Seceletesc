@@ -34,20 +34,43 @@ internal static class RepositorioNucleo
         return ((Guid)(await sel.ExecuteScalarAsync(ct).ConfigureAwait(false))!, waId);
     }
 
-    public static async Task<Conversa> ObterOuCriarConversaComTravaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, Guid clienteId, CancellationToken ct)
+    /// <summary>
+    /// Conversa do contato no número da empresa em que ele escreveu (decisão 35): cada número tem a sua conversa, com
+    /// histórico, estado e janela de 24h próprios. O número é gravado na criação e nunca muda (trava no banco).
+    /// Número nulo só no uso direto do núcleo (sem webhook): conversa sem número, que nunca envia.
+    /// </summary>
+    public static async Task<Conversa> ObterOuCriarConversaComTravaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, Guid clienteId, string? numeroEmpresa, CancellationToken ct)
     {
+        var numero = string.IsNullOrEmpty(numeroEmpresa) ? null : numeroEmpresa;
         await using (var ins = Cmd(c, tx, """
-            insert into conversas (id, tenant_id, cliente_id, estado, versao_estado)
-            values (@id, @t, @cl, 'Automatico', 1) on conflict (tenant_id, cliente_id) do nothing
+            insert into conversas (id, tenant_id, cliente_id, numero_empresa, estado, versao_estado)
+            values (@id, @t, @cl, @n, 'Automatico', 1) on conflict on constraint uq_conversa_contato_numero do nothing
             """))
         {
             ins.Parameters.AddWithValue("id", Guid.NewGuid());
             ins.Parameters.AddWithValue("t", tenantId);
             ins.Parameters.AddWithValue("cl", clienteId);
+            ins.Parameters.Add(new NpgsqlParameter("n", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)numero ?? DBNull.Value });
             await ins.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        return (await LerConversaAsync(c, tx, "cliente_id = @x", clienteId, ct).ConfigureAwait(false))!;
+        await using var sel = Cmd(c, tx, "select id from conversas where cliente_id = @cl and numero_empresa is not distinct from @n");
+        sel.Parameters.AddWithValue("cl", clienteId);
+        sel.Parameters.Add(new NpgsqlParameter("n", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)numero ?? DBNull.Value });
+        var id = (Guid)(await sel.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+        return (await LerConversaAsync(c, tx, "id = @x", id, ct).ConfigureAwait(false))!;
+    }
+
+    /// <summary>
+    /// A IA só processa mensagens de conversa cujo número está operacional: autorização operacional, envio habilitado
+    /// e conta conectada (decisão 36). Conversa sem número (uso direto do núcleo) não passa por esta verificação: ela
+    /// nunca envia, porque o gateway recusa a saída sem número.
+    /// </summary>
+    public static async Task<bool> NumeroDaConversaOperacionalAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, CancellationToken ct)
+    {
+        await using var cmd = Cmd(c, tx, "select numero_empresa is null or numero_operacional(numero_empresa) from conversas where id = @id");
+        cmd.Parameters.AddWithValue("id", conversaId);
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
     }
 
     public static Task<Conversa?> ObterConversaComTravaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, CancellationToken ct) =>
@@ -66,31 +89,6 @@ internal static class RepositorioNucleo
         cmd.Parameters.AddWithValue("l", (object?)conversa.LiberadaEm ?? DBNull.Value);
         cmd.Parameters.AddWithValue("m", conversa.MarcadaRetomadaHumana);
         cmd.Parameters.AddWithValue("id", conversa.Id);
-        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Número de saída da conversa = número da empresa em que o cliente escreveu por último (M1). Só a mensagem mais nova
-    /// muda o número (uma mensagem antiga que chega fora de ordem não muda): a janela de 24h é contada dela. Chamar
-    /// depois de salvar a conversa, que já guarda a última mensagem do cliente.
-    /// Empate no mesmo segundo (o horário do WhatsApp tem resolução de segundo): vale a última processada. Só troca entre
-    /// números da mesma empresa (chave composta no banco). Revisão da M1, S5.
-    /// </summary>
-    public static async Task AtualizarNumeroDaConversaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, string? numeroEmpresa, DateTimeOffset recebidaEm, CancellationToken ct)
-    {
-        if (string.IsNullOrEmpty(numeroEmpresa))
-        {
-            return;
-        }
-
-        await using var cmd = Cmd(c, tx, """
-            update conversas set numero_empresa = @n
-             where id = @id and numero_empresa is distinct from @n
-               and (numero_empresa is null or ultima_mensagem_cliente_em is null or ultima_mensagem_cliente_em <= @em)
-            """);
-        cmd.Parameters.AddWithValue("n", numeroEmpresa);
-        cmd.Parameters.AddWithValue("id", conversaId);
-        cmd.Parameters.AddWithValue("em", recebidaEm);
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 

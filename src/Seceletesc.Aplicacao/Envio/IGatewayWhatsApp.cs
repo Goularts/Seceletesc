@@ -24,6 +24,6 @@ public sealed record ResultadoEnvio(SituacaoEnvio Situacao, string? Wamid, strin
 public interface IGatewayWhatsApp
 {
     /// <param name="tenantId">Empresa dona da conversa.</param>
-    /// <param name="numeroOrigem">phone_number_id em que o cliente escreveu por último (o número que ele conhece). Sem ele, nada sai.</param>
+    /// <param name="numeroOrigem">phone_number_id da conversa (decisão 35: uma conversa por número). Sem ele, nada sai.</param>
     Task<ResultadoEnvio> EnviarTextoAsync(Guid tenantId, string? numeroOrigem, string waIdDestino, string texto, CancellationToken ct);
 }

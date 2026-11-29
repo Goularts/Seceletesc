@@ -65,7 +65,9 @@ A orientação interna pode conter informação específica. Por isso ela não v
 - **Mensagens atrasadas** geram registro de monitoramento acima de um limite de aviso e escalonamento para supervisão (sem resposta automática) acima de um limite de escalonamento. Os dois limites são configuráveis na política (padrão: 5 e 15 minutos).
 - **Falhas de entrega** são registradas e acionam a supervisão.
 - **Reações** são registradas, sem intervenção humana nem resposta automática.
-- Mensagens que não são texto (mídia, áudio etc.) vão para supervisão (padrão do plano; o Victor pode mudar).
+- Mensagens que não são texto (mídia, áudio etc.) vão para supervisão (padrão do plano; o Victor pode mudar), salvo em número inativo (item abaixo).
+- **Conversa por número** (decisão 35, 2026-11-28): a conversa é separada por empresa, contato e número do WhatsApp. Cada número tem histórico, estado, contexto e janela próprios; a resposta sai sempre pelo número da conversa. O último número usado nunca mistura conversas.
+- **Número inativo** (decisão 36, 2026-11-28): mensagem recebida em número sem autorização operacional, com envio desligado ou com a conta desconectada é registrada (auditoria e supervisão), mas não é processada pela IA e não gera resposta automática nem aviso de transferência.
 - **Fora da janela de 24h sem coexistência:** nenhuma mensagem é enviada até existir um fluxo de templates autorizado; aguarda-se nova mensagem do cliente.
 
 ## 3a. Dados protegidos do cliente

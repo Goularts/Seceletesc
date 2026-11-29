@@ -238,7 +238,7 @@ Etapas (um PR cada, testes e CI verde):
 
 | Etapa | Entrega |
 |---|---|
-| **M1 Contas WhatsApp por empresa** | cadastro da WABA e dos números por empresa; credencial cifrada no banco (AES-256-GCM, chave fora do banco, ligada à empresa e à WABA), legível só pelo processo de envio por função mínima; número de origem = número em que o cliente escreveu por último; três etapas separadas por número (conta conectada com credencial, autorização operacional, envio habilitado), todas registradas no histórico com operador e motivo; envio desligado por padrão em cada número e no interruptor geral |
+| **M1 Contas WhatsApp por empresa** | cadastro da WABA e dos números por empresa; credencial cifrada no banco (AES-256-GCM, chave fora do banco, ligada à empresa e à WABA), legível só pelo processo de envio por função mínima; número de origem = número da conversa (decisão 35; na entrega original da M1 era o último número usado); três etapas separadas por número (conta conectada com credencial, autorização operacional, envio habilitado), todas registradas no histórico com operador e motivo; envio desligado por padrão em cada número e no interruptor geral |
 | **M2 Webhook e filas** | eventos de conta (`account_update`, `phone_number_quality_update`, `account_alerts`) sem conteúdo de cliente; registro de eventos recusados ou de número desconhecido só com metadados e hash; nova tentativa só quando é comprovadamente seguro (resposta da Meta de que nada foi aceito), com espera crescente e limite, depois supervisão; incerto nunca é repetido; rodízio entre empresas na fila de envio |
 | **M3 Embedded Signup (backend)** | etapas separadas: conexão da WABA (troca do código, inscrição do app, registro do número), autorização operacional e ativação do envio; retomáveis e idempotentes; contra a Meta simulada; desligado sem as credenciais do app e sem login de produção (decisão 30) |
 | **M4 Ciclo de vida** | credencial recusada ou conta desativada pausa o número e aciona a supervisão; suspensão e desligamento da empresa |
@@ -250,6 +250,18 @@ Limites conhecidos da M1 (revisão em `revisoes/2026-11-27-m1.md`):
 - O papel `worker` atende todas as empresas e tem a chave das credenciais: `credencial_envio` isola as empresas para os caminhos do código, não contra um processo de envio comprometido (S8).
 - O operador age com a conexão do dono; a auditoria depende de usar as funções `plataforma_*`, e o nome do operador é declarado. Na M3, papel de operador com autenticação e `execute` só nessas funções, nada nas tabelas (G3, S11).
 - Nada confere ainda, na Meta, que o número e o token pertencem à WABA informada: o operador confere manualmente antes de registrar. Na M3, os números vêm de `GET /{waba_id}/phone_numbers` com o token do cliente; conferir `entry.id` no webhook depende de confirmar o significado do campo (S1).
+
+**Conversa por número (decisão 35) e número inativo (decisão 36): avaliação de impacto (M1b, migração 0009).**
+
+| Área | Impacto | Tratamento |
+|---|---|---|
+| Dados existentes | Não há dados reais; só o banco local da demonstração e os testes. A chave antiga (uma conversa por contato) garante que nenhuma linha conflita com a nova | Conversas antigas ficam como estão, com o número que tinham (ou sem número). Nenhuma é dividida nem apagada: o histórico não é reescrito. Uma conversa da M1 pode ter mensagens de dois números (o número era trocado pela última mensagem); sem dados reais, o efeito é nulo (revisão da M1b, S6) |
+| Restrições do banco | `unique (tenant_id, cliente_id)` vira `unique nulls not distinct (tenant_id, cliente_id, numero_empresa)`; a chave composta para o número da mesma empresa (M1) continua | O número da conversa é gravado na criação e o trigger recusa qualquer troca, para todos os papéis. Conversa sem número (uso direto do núcleo) continua uma por contato e nunca envia |
+| Contato | `clientes` continua único por empresa (wa_id) | Dados protegidos e o escopo de conhecimento "cliente" continuam por contato, que é compartilhado na empresa |
+| Supervisão humana | Estado, controle humano, liberação, atribuição, fila e pendência de retomada são por conversa e passam a ser por número | O resumo da conversa mostra o número. O eco do app põe sob controle humano só a conversa daquele número. A resposta humana sai pelo número da conversa |
+| Motor de IA | O contexto é o histórico da conversa | A IA não vê o que o contato disse em outro número. A janela de 24h é por número (como na Meta, que a conta por par número-contato) |
+| Envio | O worker já lia `conversas.numero_empresa` | Sem mudança; o número não muda mais depois de criado |
+| Número inativo (36) | Antes, a mensagem ia à IA e a resposta era cancelada no envio, transferindo a conversa | `numero_operacional()` (mesmas condições de `credencial_envio`, sem a credencial) é conferida no registro, antes do motor e de novo na decisão (o número pode ser desligado durante a geração). Sem IA, sem transferência e sem aviso automático, com o evento `mensagem_em_numero_inativo`. A barreira do envio continua valendo. Conversa sem número (só no uso direto do núcleo; o webhook sempre traz o número) não passa por esta conferência e nunca envia |
 
 ### 4.10 Segurança do repositório e dados
 
@@ -292,7 +304,8 @@ F0 a F3 não dependem de decisão pendente nem de infraestrutura externa. Todas 
 
 | Fase | Situação |
 |---|---|
-| M1 Contas WhatsApp por empresa | implementada: conta, credencial cifrada e números por empresa; três etapas separadas e auditadas; número de saída pela última mensagem do cliente; envio desligado por padrão. Revisão em revisoes/2026-11-27-m1.md |
+| M1 Contas WhatsApp por empresa | implementada: conta, credencial cifrada e números por empresa; três etapas separadas e auditadas; envio desligado por padrão. Revisão em revisoes/2026-11-27-m1.md |
+| M1b Conversa por número e número inativo (decisões 35 a 37) | implementada: conversa por empresa, contato e número; número da conversa imutável; mensagem em número inativo registrada sem IA. Avaliação de impacto na seção 4.13 |
 | F4.5 Auditoria e Ruflo | decisões da F4 implementadas (conciliação fora de ordem, atraso configurável, reações, reavaliação de conhecimento, endereço institucional); portão de mudanças com Ruflo nos hooks (docs/desenvolvimento/portao.md); demonstração local; OpenAPI; guia do administrador. Revisão em revisoes/2026-11-25-f4-5.md |
 | F4 WhatsApp (preparação) | implementada sem número real: webhook assinado, fila durável da IA, eco do app, status de entrega, gateway real desligado. Revisão em revisoes/2026-11-25-f4.md. Requisitos externos em docs/setup/whatsapp-integracao.md |
 | Pós-F3 | implementada: identidade comprovada no banco, atribuição de conversas, visibilidade por papel, piso da política, e-mail institucional, validade máxima, HTTPS. Revisão em revisoes/2026-11-25-pos-f3.md |
