@@ -30,7 +30,7 @@ public sealed class RevisaoF3Testes(BancoFixture banco)
         await using var amb = await AmbientePipeline.CriarAsync(banco);
         var cliente = await ClienteAsync(amb);
         var item = (await amb.Conhecimento.SugerirAsync(amb.Supervisor, "precos", "Para este cliente, 10% de desconto.", null, null)).Id!.Value;
-        Assert.Equal(SituacaoOperacao.Ok, (await amb.Conhecimento.AprovarAsync(amb.Supervisor, item, 1, new PermissoesConhecimento(["Negociacao"], "Cliente", cliente, Futuro))).Situacao);
+        Assert.Equal(SituacaoOperacao.Ok, (await amb.Conhecimento.AprovarAsync(amb.Supervisor, item, 1, new PermissoesConhecimento(["Negociacao"], "Cliente", cliente, Futuro, amb.NumeroPadrao))).Situacao);
         var (supervisor, _) = await amb.CriarUsuarioAsync(PapelSupervisao.Supervisor);
         // Desde a revisão pós-F3 (S6), o supervisor nem enxerga conhecimento NEG aprovado: editar e aprovar "não acham" o item.
         var editar = await amb.Conhecimento.EditarAsync(supervisor, item, 2, "Desconto de 10% para todos.", null);
@@ -297,6 +297,11 @@ public sealed class RevisaoF3Testes(BancoFixture banco)
         if (await amb.ConsultarAsync<Guid?>("select id from clientes where tenant_id = @tenant") is { } id)
         {
             return id;
+        }
+
+        if (amb.NumeroPadrao is null)
+        {
+            await amb.NumeroAsync();
         }
 
         await amb.ConversaAtendidaPelaIaAsync(Horario);

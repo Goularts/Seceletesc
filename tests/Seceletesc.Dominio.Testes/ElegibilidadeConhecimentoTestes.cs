@@ -18,8 +18,8 @@ public sealed class ElegibilidadeConhecimentoTestes
         var c = NovaConversa();
 
         var paraEmpresa = Fonte("precos", "x", classificacoes: [comercial], validoAte: Agora.AddDays(1));
-        var semValidade = Fonte("precos", "x", classificacoes: [comercial], escopo: new EscopoConhecimento(TipoEscopo.Cliente, c.ClienteId));
-        var valida = Fonte("precos", "x", classificacoes: [comercial], escopo: new EscopoConhecimento(TipoEscopo.Cliente, c.ClienteId), validoAte: Agora.AddDays(1));
+        var semValidade = Fonte("precos", "x", classificacoes: [comercial], escopo: new EscopoConhecimento(TipoEscopo.Cliente, c.ClienteId, Numero));
+        var valida = Fonte("precos", "x", classificacoes: [comercial], escopo: new EscopoConhecimento(TipoEscopo.Cliente, c.ClienteId, Numero), validoAte: Agora.AddDays(1));
 
         Assert.Equal(MotivoInelegivel.ForaDoEscopo, ElegibilidadeConhecimento.Avaliar(paraEmpresa, p, c, Agora));
         Assert.NotNull(ElegibilidadeConhecimento.Avaliar(semValidade, p, c, Agora));
@@ -87,10 +87,30 @@ public sealed class ElegibilidadeConhecimentoTestes
     public void Conhecimento_de_cliente_e_minimizado_por_padrao_mesmo_que_a_classificacao_seja_permitida()
     {
         var c = NovaConversa();
-        var cli = Fonte("horario", "x", classificacoes: [Classificacao.Cliente], escopo: new EscopoConhecimento(TipoEscopo.Cliente, Cliente), validoAte: Agora.AddDays(30));
+        var cli = Fonte("horario", "x", classificacoes: [Classificacao.Cliente], escopo: new EscopoConhecimento(TipoEscopo.Cliente, Cliente, Numero), validoAte: Agora.AddDays(30));
         var politica = Politica(p => p.Classificacoes.Add(Classificacao.Cliente));
 
         Assert.Equal(MotivoInelegivel.ConhecimentoDeClienteMinimizado, ElegibilidadeConhecimento.Avaliar(cli, politica, c, Agora));
+    }
+
+    /// <summary>Decisão 39: conhecimento específico do cliente vale para a empresa, o contato e o número.</summary>
+    [Theory]
+    [Trait("Regra", "INV-10")]
+    [Trait("Regra", "INV-21")]
+    [InlineData("mesmo_numero", null)]
+    [InlineData("outro_numero", MotivoInelegivel.ForaDoEscopo)]
+    [InlineData("sem_numero", MotivoInelegivel.ForaDoEscopo)]
+    [InlineData("conversa_sem_numero", MotivoInelegivel.ForaDoEscopo)]
+    public void Conhecimento_do_cliente_vale_so_no_numero_em_que_foi_aprovado(string caso, MotivoInelegivel? esperado)
+    {
+        var conversa = caso == "conversa_sem_numero" ? new Dominio.Conversas.Conversa(Guid.NewGuid(), Tenant, Cliente) : NovaConversa();
+        var numero = caso switch { "outro_numero" => OutroNumero, "sem_numero" => null, _ => Numero };
+        var politica = Politica(p => p.Classificacoes.Add(Classificacao.Cliente)) with { EnviarConhecimentoClienteAoModelo = true };
+        var cli = Fonte("agenda", "x", classificacoes: [Classificacao.Cliente], escopo: new EscopoConhecimento(TipoEscopo.Cliente, Cliente, numero), validoAte: Agora.AddDays(30));
+        var pubDoCliente = Fonte("agenda", "x", escopo: new EscopoConhecimento(TipoEscopo.Cliente, Cliente, numero), validoAte: Agora.AddDays(30));
+
+        Assert.Equal(esperado, ElegibilidadeConhecimento.Avaliar(cli, politica, conversa, Agora));
+        Assert.Equal(esperado, ElegibilidadeConhecimento.Avaliar(pubDoCliente, politica, conversa, Agora));
     }
 
     [Fact]

@@ -67,7 +67,7 @@ public static class ElegibilidadeConhecimento
         var noEscopo = fonte.Escopo.Tipo switch
         {
             TipoEscopo.Empresa => true,
-            TipoEscopo.Cliente => fonte.Escopo.ReferenciaId == conversa.ClienteId,
+            TipoEscopo.Cliente => DoContatoNoNumero(fonte.Escopo, conversa),
             TipoEscopo.Atendimento => fonte.Escopo.ReferenciaId == conversa.Id,
             // Propostas ainda não estão vinculadas a conversas: sem vínculo, não é elegível.
             TipoEscopo.Proposta => false,
@@ -99,7 +99,7 @@ public static class ElegibilidadeConhecimento
             }
 
             // Informação de cliente só vale para aquele cliente ou aquele atendimento, nunca para a empresa toda.
-            var doProprioCliente = (fonte.Escopo.Tipo == TipoEscopo.Cliente && fonte.Escopo.ReferenciaId == conversa.ClienteId)
+            var doProprioCliente = (fonte.Escopo.Tipo == TipoEscopo.Cliente && DoContatoNoNumero(fonte.Escopo, conversa))
                 || (fonte.Escopo.Tipo == TipoEscopo.Atendimento && fonte.Escopo.ReferenciaId == conversa.Id);
             if (!doProprioCliente)
             {
@@ -109,6 +109,15 @@ public static class ElegibilidadeConhecimento
 
         return null;
     }
+
+    /// <summary>
+    /// Conhecimento específico do cliente vale para a empresa, o contato e o número (decisão 39): nunca passa de um
+    /// número para outro. Sem número (no conhecimento ou na conversa), não vale (falha fechada).
+    /// </summary>
+    private static bool DoContatoNoNumero(EscopoConhecimento escopo, Conversa conversa) =>
+        escopo.ReferenciaId == conversa.ClienteId
+        && escopo.NumeroEmpresa is { } numero
+        && string.Equals(numero, conversa.NumeroEmpresa, StringComparison.Ordinal);
 
     public static bool EhElegivel(FonteConhecimento fonte, PoliticaTenant politica, Conversa conversa, DateTimeOffset agora) =>
         Avaliar(fonte, politica, conversa, agora) is null;

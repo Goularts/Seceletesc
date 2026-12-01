@@ -68,13 +68,20 @@ public sealed record ResultadoOperacao(SituacaoOperacao Situacao, string? Detalh
 public sealed record ResumoConversa(
     Guid Id, string WaIdCliente, string Estado, long VersaoEstado, DateTimeOffset? UltimaMensagemClienteEm,
     bool DentroDaJanela24h, bool MarcadaRetomadaHumana, DateTimeOffset? RetomadaEncerradaEm, string? RetomadaMotivo, Guid? AtribuidaA,
-    string? NumeroEmpresa = null)
+    string? NumeroEmpresa = null, int MensagensForaDeOperacao = 0, DateTimeOffset? UltimaForaDeOperacaoEm = null)
 {
+    /// <summary>
+    /// Sinal do painel (decisão 41): há mensagens recebidas com o número inativo (ou antes da reativação), que a IA não
+    /// processou. Só sinaliza: não transfere, não responde e não aciona a IA. A consulta humana segue pelo detalhe.
+    /// </summary>
+    public bool TemMensagemForaDeOperacao => MensagensForaDeOperacao > 0;
+
     /// <summary>Na fila: precisa de humano e ninguém é responsável.</summary>
     public bool NaFila => AtribuidaA is null && (Estado != nameof(EstadoConversa.Automatico) || MarcadaRetomadaHumana);
 }
 
-public sealed record MensagemConversa(string Direcao, string Texto, DateTimeOffset OcorridaEm);
+/// <param name="ForaDeOperacao">Recebida com o número inativo ou antes da reativação: não foi processada pela IA (decisões 40 e 41).</param>
+public sealed record MensagemConversa(string Direcao, string Texto, DateTimeOffset OcorridaEm, bool ForaDeOperacao = false);
 
 public sealed record DecisaoConversa(string Tipo, string Resultado, string? Motivo, DateTimeOffset CriadaEm);
 
@@ -123,7 +130,11 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             : null;
     }
 
-    public Task<IReadOnlyList<ResumoConversa>> ListarConversasAsync(UsuarioSupervisao usuario, string? estado, CancellationToken ct = default)
+    public Task<IReadOnlyList<ResumoConversa>> ListarConversasAsync(UsuarioSupervisao usuario, string? estado, CancellationToken ct = default) =>
+        ListarConversasAsync(usuario, estado, soForaDeOperacao: false, ct);
+
+    /// <summary>Com <paramref name="soForaDeOperacao"/>, só as conversas com mensagem recebida em número inativo (decisão 41).</summary>
+    public Task<IReadOnlyList<ResumoConversa>> ListarConversasAsync(UsuarioSupervisao usuario, string? estado, bool soForaDeOperacao, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(usuario);
         return _executor.ExecutarAutenticadoAsync<IReadOnlyList<ResumoConversa>>(usuario.TenantId, usuario.Credencial, async (c, tx, t) =>
@@ -131,12 +142,14 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             // Atendente: só as conversas atribuídas a ele e a fila (decisão 27). Supervisor e administrador: a empresa toda.
             await using var cmd = RepositorioNucleo.Cmd(c, tx, SelectResumo + """
                  where (@e::text is null or cv.estado = @e::text)
+                   and (not @fora or fo.quantidade > 0)
                    and (not @restrito or cv.atribuida_a = @u or (cv.atribuida_a is null and (cv.estado <> 'Automatico' or cv.marcada_retomada_humana)))
                  order by cv.ultima_mensagem_cliente_em desc nulls last
                  limit 200
                 """);
             cmd.Parameters.AddWithValue("e", (object?)estado ?? DBNull.Value);
             cmd.Parameters.AddWithValue("restrito", !usuario.PodeGerirAtendimento);
+            cmd.Parameters.AddWithValue("fora", soForaDeOperacao);
             cmd.Parameters.AddWithValue("u", usuario.Id);
             var resumos = await LerResumosAsync(cmd, t).ConfigureAwait(false);
 
@@ -169,9 +182,11 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
 
             var mensagens = new List<MensagemConversa>();
             await using (var cmd = RepositorioNucleo.Cmd(c, tx, """
-                select direcao, texto_mascarado, ocorrida_em from (
-                  select direcao, texto_mascarado, ocorrida_em, criada_em from mensagens where conversa_id = @id
-                   order by ocorrida_em desc, criada_em desc limit 100) m
+                select direcao, texto_mascarado, ocorrida_em, fora from (
+                  select m.direcao, m.texto_mascarado, m.ocorrida_em, m.criada_em,
+                         exists (select 1 from mensagens_fora_de_operacao f where f.mensagem_id = m.id and f.tenant_id = m.tenant_id) as fora
+                    from mensagens m where m.conversa_id = @id
+                   order by m.ocorrida_em desc, m.criada_em desc limit 100) m
                  order by ocorrida_em, criada_em
                 """))
             {
@@ -179,7 +194,7 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
                 await using var r = await cmd.ExecuteReaderAsync(t).ConfigureAwait(false);
                 while (await r.ReadAsync(t).ConfigureAwait(false))
                 {
-                    mensagens.Add(new MensagemConversa(r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2)));
+                    mensagens.Add(new MensagemConversa(r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2), r.GetBoolean(3)));
                 }
             }
 
@@ -783,8 +798,13 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
 
     private const string SelectResumo = """
         select cv.id, cl.wa_id, cv.estado, cv.versao_estado, cv.ultima_mensagem_cliente_em, cv.marcada_retomada_humana,
-               cv.cliente_id, cv.tenant_id, cv.liberada_em, cv.retomada_encerrada_em, cv.retomada_motivo, cv.atribuida_a, cv.numero_empresa
+               cv.cliente_id, cv.tenant_id, cv.liberada_em, cv.retomada_encerrada_em, cv.retomada_motivo, cv.atribuida_a, cv.numero_empresa,
+               fo.quantidade, fo.ultima
           from conversas cv join clientes cl on cl.id = cv.cliente_id
+          cross join lateral (
+            select count(*)::int as quantidade, max(m.ocorrida_em) as ultima
+              from mensagens_fora_de_operacao f join mensagens m on m.id = f.mensagem_id and m.tenant_id = f.tenant_id
+             where f.conversa_id = cv.id and f.tenant_id = cv.tenant_id) fo
         """;
 
     private async Task<List<ResumoConversa>> LerResumosAsync(NpgsqlCommand cmd, CancellationToken ct)
@@ -797,10 +817,10 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             var ultima = r.IsDBNull(4) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(4);
             var estado = r.GetString(2);
             var conversa = Conversa.Restaurar(r.GetGuid(0), r.GetGuid(7), r.GetGuid(6), Enum.Parse<EstadoConversa>(estado), r.GetInt64(3),
-                ultima, r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetBoolean(5));
+                ultima, r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetBoolean(5), r.IsDBNull(12) ? null : r.GetString(12));
             lista.Add(new ResumoConversa(conversa.Id, r.GetString(1), estado, conversa.VersaoEstado, ultima, conversa.DentroDaJanela24h(agora), conversa.MarcadaRetomadaHumana,
                 r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetGuid(11),
-                r.IsDBNull(12) ? null : r.GetString(12)));
+                r.IsDBNull(12) ? null : r.GetString(12), r.GetInt32(13), r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14)));
         }
 
         return lista;

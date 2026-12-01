@@ -16,9 +16,9 @@ public sealed record PedidoMotivo(string? Motivo);
 
 public sealed record PedidoAtribuir(Guid? Responsavel);
 
-public sealed record PedidoPermissoes(string[]? Classificacoes, string? EscopoTipo, Guid? EscopoRef, DateTimeOffset? ValidoAte)
+public sealed record PedidoPermissoes(string[]? Classificacoes, string? EscopoTipo, Guid? EscopoRef, DateTimeOffset? ValidoAte, string? EscopoNumero = null)
 {
-    public PermissoesConhecimento Converter() => new(Classificacoes, EscopoTipo, EscopoRef, ValidoAte);
+    public PermissoesConhecimento Converter() => new(Classificacoes, EscopoTipo, EscopoRef, ValidoAte, EscopoNumero);
 }
 
 public sealed record PedidoSugestao(string? Assunto, string? Conteudo, Guid? ConversaOrigem, PedidoPermissoes? Sugeridas);
@@ -74,9 +74,10 @@ public static class EndpointsSupervisao
 
         var g = app.MapGroup("/supervisao");
 
-        g.MapGet("/conversas", async (HttpContext h, ServicoSupervisao s, string? estado, CancellationToken ct) =>
+        // foraDeOperacao=true: só as conversas com mensagem recebida em número inativo (decisão 41, sinal do painel).
+        g.MapGet("/conversas", async (HttpContext h, ServicoSupervisao s, string? estado, bool? foraDeOperacao, CancellationToken ct) =>
             estado is null or "Automatico" or "TransferenciaPendente" or "Humano"
-                ? Results.Ok(await s.ListarConversasAsync(Usuario(h), estado, ct))
+                ? Results.Ok(await s.ListarConversasAsync(Usuario(h), estado, foraDeOperacao == true, ct))
                 : Results.Problem("estado inválido", statusCode: StatusCodes.Status400BadRequest));
 
         g.MapGet("/conversas/{id:guid}", async (HttpContext h, ServicoSupervisao s, Guid id, CancellationToken ct) =>

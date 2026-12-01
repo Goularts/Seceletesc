@@ -26,11 +26,12 @@ public sealed class Conversa
     {
     }
 
-    public Conversa(Guid id, Guid tenantId, Guid clienteId)
+    public Conversa(Guid id, Guid tenantId, Guid clienteId, string? numeroEmpresa = null)
     {
         Id = id;
         TenantId = tenantId;
         ClienteId = clienteId;
+        NumeroEmpresa = numeroEmpresa;
         Estado = EstadoConversa.Automatico;
         VersaoEstado = 1;
     }
@@ -40,6 +41,9 @@ public sealed class Conversa
     public Guid TenantId { get; private set; }
 
     public Guid ClienteId { get; private set; }
+
+    /// <summary>Número da empresa (phone_number_id) desta conversa, fixo desde a criação (decisão 35). Nulo só no uso direto do núcleo.</summary>
+    public string? NumeroEmpresa { get; private set; }
 
     public EstadoConversa Estado { get; private set; }
 
@@ -56,12 +60,13 @@ public sealed class Conversa
     /// <summary>Reconstrói a conversa a partir do banco.</summary>
     public static Conversa Restaurar(
         Guid id, Guid tenantId, Guid clienteId, EstadoConversa estado, long versaoEstado,
-        DateTimeOffset? ultimaMensagemClienteEm, DateTimeOffset? liberadaEm, bool marcadaRetomadaHumana) =>
+        DateTimeOffset? ultimaMensagemClienteEm, DateTimeOffset? liberadaEm, bool marcadaRetomadaHumana, string? numeroEmpresa = null) =>
         new()
         {
             Id = id,
             TenantId = tenantId,
             ClienteId = clienteId,
+            NumeroEmpresa = numeroEmpresa,
             Estado = estado,
             VersaoEstado = versaoEstado,
             UltimaMensagemClienteEm = ultimaMensagemClienteEm,
