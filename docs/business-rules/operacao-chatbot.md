@@ -68,6 +68,8 @@ A orientação interna pode conter informação específica. Por isso ela não v
 - Mensagens que não são texto (mídia, áudio etc.) vão para supervisão (padrão do plano; o Victor pode mudar), salvo em número inativo (item abaixo).
 - **Conversa por número** (decisão 35, 2026-11-28): a conversa é separada por empresa, contato e número do WhatsApp. Cada número tem histórico, estado, contexto e janela próprios; a resposta sai sempre pelo número da conversa. O último número usado nunca mistura conversas.
 - **Número inativo** (decisão 36, 2026-11-28): mensagem recebida em número sem autorização operacional, com envio desligado ou com a conta desconectada é registrada (auditoria e supervisão), mas não é processada pela IA e não gera resposta automática nem aviso de transferência.
+- **Reativação do número** (decisão 40, 2026-11-29): as mensagens recebidas durante a inatividade continuam no histórico e na auditoria, mas não entram no contexto da IA depois que o número volta a operar. A reativação fica registrada como um marco, e nada recebido antes dele é processado pela IA, nem mesmo o que chegar depois por atraso.
+- **Sinal no painel** (decisão 41, 2026-11-29): o painel sinaliza as conversas e as mensagens recebidas em número inativo, sem transferência automática, sem resposta ao cliente e sem acionar a IA. A consulta humana continua disponível.
 - **Fora da janela de 24h sem coexistência:** nenhuma mensagem é enviada até existir um fluxo de templates autorizado; aguarda-se nova mensagem do cliente.
 
 ## 3a. Dados protegidos do cliente

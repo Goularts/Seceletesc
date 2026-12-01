@@ -60,7 +60,7 @@ public sealed class ConhecimentoApiTestes(BancoFixture banco)
         var comercial = await SugerirAsync(supervisor, "precos", "Para este cliente, 10% de desconto.");
         var aprovaComum = await supervisor.PostAsJsonAsync($"/supervisao/conhecimento/{comum}/aprovar", Aprovacao(1, ["Publico"]));
         var aprovaComercial = await supervisor.PostAsJsonAsync($"/supervisao/conhecimento/{comercial}/aprovar",
-            Aprovacao(1, ["Negociacao"], "Cliente", cliente, Futuro));
+            Aprovacao(1, ["Negociacao"], "Cliente", cliente, Futuro, amb.NumeroPadrao));
         var revoga = await supervisor.PostAsJsonAsync($"/supervisao/conhecimento/{comum}/revogar", new { motivo = "teste" });
 
         Assert.Equal(HttpStatusCode.OK, aprovaComum.StatusCode);
@@ -84,8 +84,8 @@ public sealed class ConhecimentoApiTestes(BancoFixture banco)
         var item = await SugerirAsync(admin, "precos", "Para este cliente, 10% de desconto.");
 
         var invalida = await admin.PostAsJsonAsync($"/supervisao/conhecimento/{item}/aprovar",
-            Aprovacao(1, ["Negociacao"], escopo, comReferencia ? cliente : null, comValidade ? Futuro : null));
-        var valida = await admin.PostAsJsonAsync($"/supervisao/conhecimento/{item}/aprovar", Aprovacao(1, ["Negociacao"], "Cliente", cliente, Futuro));
+            Aprovacao(1, ["Negociacao"], escopo, comReferencia ? cliente : null, comValidade ? Futuro : null, escopo == "Cliente" ? amb.NumeroPadrao : null));
+        var valida = await admin.PostAsJsonAsync($"/supervisao/conhecimento/{item}/aprovar", Aprovacao(1, ["Negociacao"], "Cliente", cliente, Futuro, amb.NumeroPadrao));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalida.StatusCode);
         Assert.Equal(HttpStatusCode.OK, valida.StatusCode);
@@ -323,15 +323,18 @@ public sealed class ConhecimentoApiTestes(BancoFixture banco)
         });
         var clienteA = await ClienteAsync(amb);
         var item = await SugerirAsync(admin, "agenda", "Sua consulta de retorno é na terça às 14h.");
-        var aprovar = await admin.PostAsJsonAsync($"/supervisao/conhecimento/{item}/aprovar", Aprovacao(1, ["Cliente"], "Cliente", clienteA, Futuro));
+        var aprovar = await admin.PostAsJsonAsync($"/supervisao/conhecimento/{item}/aprovar", Aprovacao(1, ["Cliente"], "Cliente", clienteA, Futuro, amb.NumeroPadrao));
 
         amb.Relogio.Agora += TimeSpan.FromMinutes(1);
         var contextoA = await ContextoEntregueAsync(amb, "Quando é meu retorno?");
         var contextoB = await ContextoEntregueAsync(amb, "Quando é meu retorno?", waId: "5511977776666");
+        // Decisão 39: o mesmo cliente, escrevendo para outro número da empresa, não recebe o conhecimento deste número.
+        var contextoOutroNumero = await ContextoEntregueAsync(amb, "Quando é meu retorno?", numero: await amb.NumeroAsync());
 
         Assert.Equal(HttpStatusCode.OK, aprovar.StatusCode);
         Assert.Contains(contextoA.Conhecimentos, k => k.ItemId == item);
         Assert.DoesNotContain(contextoB.Conhecimentos, k => k.ItemId == item);
+        Assert.DoesNotContain(contextoOutroNumero.Conhecimentos, k => k.ItemId == item);
     }
 
     // ------------------------------------------------------------------ concorrência
@@ -530,8 +533,8 @@ public sealed class ConhecimentoApiTestes(BancoFixture banco)
 
     // ------------------------------------------------------------------ apoio
 
-    private static object Aprovacao(int versao, string[] classificacoes, string escopo = "Empresa", Guid? escopoRef = null, DateTimeOffset? validoAte = null) =>
-        new { versaoProposta = versao, permissoes = new { classificacoes, escopoTipo = escopo, escopoRef, validoAte } };
+    private static object Aprovacao(int versao, string[] classificacoes, string escopo = "Empresa", Guid? escopoRef = null, DateTimeOffset? validoAte = null, string? escopoNumero = null) =>
+        new { versaoProposta = versao, permissoes = new { classificacoes, escopoTipo = escopo, escopoRef, validoAte, escopoNumero } };
 
     private static async Task<Guid> SugerirAsync(HttpClient c, string assunto, string conteudo, object? sugeridas = null)
     {
@@ -548,15 +551,21 @@ public sealed class ConhecimentoApiTestes(BancoFixture banco)
             return id;
         }
 
+        // A conversa do cliente tem número (decisão 35): é nele que vale o conhecimento do cliente (decisão 39).
+        if (amb.NumeroPadrao is null)
+        {
+            await amb.NumeroAsync();
+        }
+
         await amb.ConversaAtendidaPelaIaAsync(Horario);
         return (await amb.ConsultarAsync<Guid?>("select id from clientes where tenant_id = @tenant"))!.Value;
     }
 
     /// <summary>O que o agente recebeu ao responder esta mensagem (o motor só registra; o rascunho é descartado).</summary>
-    private static async Task<ContextoModelo> ContextoEntregueAsync(AmbientePipeline amb, string texto, string? waId = null)
+    private static async Task<ContextoModelo> ContextoEntregueAsync(AmbientePipeline amb, string texto, string? waId = null, string? numero = null)
     {
         var motor = new MotorFalso(_ => Task.FromResult("{}"));
-        var mensagem = new MensagemRecebida(amb.TenantId, waId ?? AmbientePipeline.WaCliente, texto, "wamid.entrada." + Guid.NewGuid(), amb.Relogio.Agora);
+        var mensagem = new MensagemRecebida(amb.TenantId, waId ?? AmbientePipeline.WaCliente, texto, "wamid.entrada." + Guid.NewGuid(), amb.Relogio.Agora, numero ?? amb.NumeroPadrao);
         await amb.Orquestrador(motor).ProcessarAsync(mensagem);
         return motor.Contextos.Single();
     }

@@ -9,8 +9,11 @@ using Seceletesc.Infraestrutura.Nucleo;
 
 namespace Seceletesc.Infraestrutura.Supervisao;
 
-/// <summary>Classificação, escopo e validade de uma versão. Na sugestão, são o que se propõe; na aprovação, o que vale.</summary>
-public sealed record PermissoesConhecimento(IReadOnlyList<string>? Classificacoes, string? EscopoTipo, Guid? EscopoRef, DateTimeOffset? ValidoAte);
+/// <summary>
+/// Classificação, escopo e validade de uma versão. Na sugestão, são o que se propõe; na aprovação, o que vale.
+/// <see cref="EscopoNumero"/>: no escopo de cliente, o número da empresa (phone_number_id) em que vale (decisão 39).
+/// </summary>
+public sealed record PermissoesConhecimento(IReadOnlyList<string>? Classificacoes, string? EscopoTipo, Guid? EscopoRef, DateTimeOffset? ValidoAte, string? EscopoNumero = null);
 
 public sealed record ResumoConhecimento(
     Guid Id, string Assunto, string Status, int VersaoVigente, int UltimaVersao, bool TemEdicaoPendente, DateTimeOffset CriadoEm,
@@ -18,7 +21,7 @@ public sealed record ResumoConhecimento(
 
 public sealed record VersaoConhecimento(
     int Versao, string Conteudo, IReadOnlyList<string> Classificacoes, string EscopoTipo, Guid? EscopoRef, DateTimeOffset? ValidoAte,
-    string Origem, Guid? AprovadaPor, DateTimeOffset? AprovadaEm, DateTimeOffset CriadaEm);
+    string Origem, Guid? AprovadaPor, DateTimeOffset? AprovadaEm, DateTimeOffset CriadaEm, string? EscopoNumero = null);
 
 public sealed record EventoConhecimento(string Tipo, JsonElement Dados, DateTimeOffset OcorridoEm);
 
@@ -82,11 +85,12 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
 
             var escopoTipo = permissoes.EscopoTipo ?? (conversaOrigem is null ? nameof(TipoEscopo.Empresa) : nameof(TipoEscopo.Atendimento));
             var escopoRef = permissoes.EscopoTipo is null ? conversaOrigem : permissoes.EscopoRef;
-            if (conversaOrigem is { } conversaDaSugestao && !await EscopoDaConversaAsync(c, tx, conversaDaSugestao, escopoTipo, escopoRef, t).ConfigureAwait(false))
+            var escopoNumero = permissoes.EscopoTipo is null ? null : permissoes.EscopoNumero;
+            if (conversaOrigem is { } conversaDaSugestao && !await EscopoDaConversaAsync(c, tx, conversaDaSugestao, escopoTipo, escopoRef, escopoNumero, t).ConfigureAwait(false))
             {
-                return ResultadoOperacao.Invalida("sugestão ligada a uma conversa fica no escopo desse atendimento ou do cliente dele");
+                return ResultadoOperacao.Invalida("sugestão ligada a uma conversa fica no escopo desse atendimento ou do cliente dele no mesmo número");
             }
-            if (await ConferirReferenciaAsync(c, tx, escopoTipo, escopoRef, t).ConfigureAwait(false) is { } refInvalida)
+            if (await ConferirReferenciaAsync(c, tx, usuario.TenantId, escopoTipo, escopoRef, escopoNumero, t).ConfigureAwait(false) is { } refInvalida)
             {
                 return ResultadoOperacao.Invalida(refInvalida);
             }
@@ -101,7 +105,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             }
 
             var origem = $"sugestao:usuario:{usuario.Id}" + (conversaOrigem is { } co ? $":conversa:{co}" : string.Empty);
-            await InserirVersaoAsync(c, tx, usuario.TenantId, itemId, 1, conteudo!, permissoes.Classificacoes ?? [], escopoTipo, escopoRef,
+            await InserirVersaoAsync(c, tx, usuario.TenantId, itemId, 1, conteudo!, permissoes.Classificacoes ?? [], escopoTipo, escopoRef, escopoNumero,
                 permissoes.ValidoAte, origem, aprovador: null, t, proponente: usuario.Id).ConfigureAwait(false);
             await RepositorioNucleo.InserirEventoAsync(c, tx, usuario.TenantId, conversaOrigem, "conhecimento_sugerido",
                 new { usuario = usuario.Id, item = itemId, versao = 1 }, t).ConfigureAwait(false);
@@ -150,7 +154,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
 
             var versoes = new List<VersaoConhecimento>();
             await using (var cmd = RepositorioNucleo.Cmd(c, tx, """
-                select versao, conteudo, classificacoes, escopo_tipo, escopo_ref, valido_ate, origem, aprovada_por, aprovada_em, criada_em
+                select versao, conteudo, classificacoes, escopo_tipo, escopo_ref, valido_ate, origem, aprovada_por, aprovada_em, criada_em, escopo_numero
                   from versoes_conhecimento
                  where item_id = @id and (not @atendente or aprovada_por is not null or proposta_por = @u)
                  order by versao
@@ -165,7 +169,8 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                 {
                     versoes.Add(new VersaoConhecimento(r.GetInt32(0), r.GetString(1), r.GetFieldValue<string[]>(2), r.GetString(3),
                         r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetString(6),
-                        r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetFieldValue<DateTimeOffset>(9)));
+                        r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetFieldValue<DateTimeOffset>(9),
+                        r.IsDBNull(10) ? null : r.GetString(10)));
                 }
             }
 
@@ -237,7 +242,8 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
 
             var escopoTipo = p.EscopoTipo ?? item.Value.EscopoTipoUltima;
             var escopoRef = p.EscopoTipo is null ? item.Value.EscopoRefUltima : p.EscopoRef;
-            if (await ConferirReferenciaAsync(c, tx, escopoTipo, escopoRef, t).ConfigureAwait(false) is { } refInvalida)
+            var escopoNumero = p.EscopoTipo is null ? item.Value.EscopoNumeroUltima : p.EscopoNumero;
+            if (await ConferirReferenciaAsync(c, tx, usuario.TenantId, escopoTipo, escopoRef, escopoNumero, t).ConfigureAwait(false) is { } refInvalida)
             {
                 return ResultadoOperacao.Invalida(refInvalida);
             }
@@ -249,7 +255,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             }
 
             var nova = item.Value.UltimaVersao + 1;
-            await InserirVersaoAsync(c, tx, usuario.TenantId, itemId, nova, conteudo!, p.Classificacoes ?? [], escopoTipo, escopoRef, p.ValidoAte,
+            await InserirVersaoAsync(c, tx, usuario.TenantId, itemId, nova, conteudo!, p.Classificacoes ?? [], escopoTipo, escopoRef, escopoNumero, p.ValidoAte,
                 $"edicao:usuario:{usuario.Id}:base:{versaoBase}", aprovador: null, t, proponente: usuario.Id).ConfigureAwait(false);
             await RepositorioNucleo.InserirEventoAsync(c, tx, usuario.TenantId, null, "conhecimento_editado",
                 new { usuario = usuario.Id, item = itemId, versao = nova }, t).ConfigureAwait(false);
@@ -324,7 +330,8 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             // Conhecimento que nasceu de um cliente ou atendimento: só o administrador amplia ou troca o escopo.
             if (!usuario.EhAdministrador
                 && item.Value.OrigemEscopoTipo is nameof(TipoEscopo.Cliente) or nameof(TipoEscopo.Atendimento)
-                && (permissoes.EscopoTipo != item.Value.OrigemEscopoTipo || permissoes.EscopoRef != item.Value.OrigemEscopoRef))
+                && (permissoes.EscopoTipo != item.Value.OrigemEscopoTipo || permissoes.EscopoRef != item.Value.OrigemEscopoRef
+                    || !string.Equals(permissoes.EscopoNumero, item.Value.OrigemEscopoNumero, StringComparison.Ordinal)))
             {
                 return ResultadoOperacao.Proibida("ampliar ou trocar o escopo de conhecimento vindo de um cliente ou atendimento exige administrador");
             }
@@ -353,17 +360,17 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                 return ResultadoOperacao.Invalida(prazo);
             }
 
-            if (await ConferirReferenciaAsync(c, tx, permissoes.EscopoTipo!, permissoes.EscopoRef, t).ConfigureAwait(false) is { } refInvalida)
+            if (await ConferirReferenciaAsync(c, tx, usuario.TenantId, permissoes.EscopoTipo!, permissoes.EscopoRef, permissoes.EscopoNumero, t).ConfigureAwait(false) is { } refInvalida)
             {
                 return ResultadoOperacao.Invalida(refInvalida);
             }
 
             var nova = versaoProposta + 1;
             await InserirVersaoAsync(c, tx, usuario.TenantId, itemId, nova, item.Value.ConteudoUltima, permissoes.Classificacoes!, permissoes.EscopoTipo!,
-                permissoes.EscopoRef, permissoes.ValidoAte, $"aprovacao:usuario:{usuario.Id}:base:{versaoProposta}", aprovador: usuario.Id, t).ConfigureAwait(false);
+                permissoes.EscopoRef, permissoes.EscopoNumero, permissoes.ValidoAte, $"aprovacao:usuario:{usuario.Id}:base:{versaoProposta}", aprovador: usuario.Id, t).ConfigureAwait(false);
             await AtualizarItemAsync(c, tx, itemId, "Aprovado", nova, usuario.Id, t).ConfigureAwait(false);
             await RepositorioNucleo.InserirEventoAsync(c, tx, usuario.TenantId, null, "conhecimento_aprovado",
-                new { usuario = usuario.Id, item = itemId, versao = nova, classificacoes = permissoes.Classificacoes, escopo = permissoes.EscopoTipo, validoAte = permissoes.ValidoAte }, t).ConfigureAwait(false);
+                new { usuario = usuario.Id, item = itemId, versao = nova, classificacoes = permissoes.Classificacoes, escopo = permissoes.EscopoTipo, numero = permissoes.EscopoNumero, validoAte = permissoes.ValidoAte }, t).ConfigureAwait(false);
             return new ResultadoOperacao(SituacaoOperacao.Ok, Versao: nova, Id: itemId);
         }, ct).ConfigureAwait(false);
     }
@@ -479,6 +486,17 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             return "a validade precisa ser futura";
         }
 
+        // Conhecimento específico do cliente vale para a empresa, o contato e o número (decisão 39).
+        if (p.EscopoNumero is not null && p.EscopoTipo != nameof(TipoEscopo.Cliente))
+        {
+            return "só o escopo de cliente leva número";
+        }
+
+        if (p.EscopoTipo == nameof(TipoEscopo.Cliente) && string.IsNullOrWhiteSpace(p.EscopoNumero))
+        {
+            return "escopo de cliente exige o número da empresa (decisão 39)";
+        }
+
         if (!aprovacao)
         {
             return null;
@@ -579,7 +597,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                 where x.item_id = i.id
                   and ((x.aprovada_por is not null and x.classificacoes && array['Interno', 'Cliente', 'Negociacao', 'Excecao', 'Restrito'])
                        or (x.escopo_tipo = 'Atendimento' and not exists (select 1 from conversas cv where cv.id = x.escopo_ref and cv.atribuida_a = @u))
-                       or (x.escopo_tipo = 'Cliente' and not exists (select 1 from conversas cv where cv.cliente_id = x.escopo_ref and cv.atribuida_a = @u))
+                       or (x.escopo_tipo = 'Cliente' and not exists (select 1 from conversas cv where cv.cliente_id = x.escopo_ref and cv.numero_empresa = x.escopo_numero and cv.atribuida_a = @u))
                        or x.escopo_tipo = 'Proposta'))
              and (i.status = 'Aprovado'
                   or (i.status = 'Rev' and exists (
@@ -592,14 +610,25 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         cmd.Parameters.AddWithValue("u", usuario.Id);
     }
 
-    private static async Task<string?> ConferirReferenciaAsync(NpgsqlConnection c, NpgsqlTransaction tx, string escopoTipo, Guid? escopoRef, CancellationToken ct)
+    private static async Task<string?> ConferirReferenciaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, string escopoTipo, Guid? escopoRef, string? escopoNumero, CancellationToken ct)
     {
+        if (escopoNumero is not null && escopoTipo != nameof(TipoEscopo.Cliente))
+        {
+            return "só o escopo de cliente leva número";
+        }
+
         switch (escopoTipo)
         {
             case nameof(TipoEscopo.Empresa):
                 return escopoRef is null ? null : "escopo de empresa não leva referência";
             case nameof(TipoEscopo.Cliente):
-                return escopoRef is { } cli && await ExisteAsync(c, tx, "clientes", cli, ct).ConfigureAwait(false) ? null : "cliente do escopo não encontrado";
+                if (escopoRef is not { } cli || !await ExisteAsync(c, tx, "clientes", cli, ct).ConfigureAwait(false))
+                {
+                    return "cliente do escopo não encontrado";
+                }
+
+                return escopoNumero is not null && await NumeroDaEmpresaAsync(c, tx, tenantId, escopoNumero, ct).ConfigureAwait(false)
+                    ? null : "número do escopo não encontrado nesta empresa (decisão 39)";
             case nameof(TipoEscopo.Atendimento):
                 return escopoRef is { } conv && await ExisteAsync(c, tx, "conversas", conv, ct).ConfigureAwait(false) ? null : "atendimento do escopo não encontrado";
             default:
@@ -607,8 +636,17 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         }
     }
 
-    /// <summary>Escopo da própria conversa de origem ou do cliente dela.</summary>
-    private static async Task<bool> EscopoDaConversaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversa, string escopoTipo, Guid? escopoRef, CancellationToken ct)
+    private static async Task<bool> NumeroDaEmpresaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, string numero, CancellationToken ct)
+    {
+        // Só responde pela empresa da transação autenticada (revisão da M1c, S1); tenantId fica para a assinatura.
+        _ = tenantId;
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, "select numero_da_empresa_atual(@n)");
+        cmd.Parameters.AddWithValue("n", numero);
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
+    }
+
+    /// <summary>Escopo da própria conversa de origem ou do cliente dela, no número dela (decisão 39).</summary>
+    private static async Task<bool> EscopoDaConversaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversa, string escopoTipo, Guid? escopoRef, string? escopoNumero, CancellationToken ct)
     {
         if (escopoTipo == nameof(TipoEscopo.Atendimento))
         {
@@ -620,9 +658,10 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             return false;
         }
 
-        await using var cmd = RepositorioNucleo.Cmd(c, tx, "select 1 from conversas where id = @c and cliente_id = @cl");
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, "select 1 from conversas where id = @c and cliente_id = @cl and numero_empresa = @n");
         cmd.Parameters.AddWithValue("c", conversa);
         cmd.Parameters.AddWithValue("cl", escopoRef.Value);
+        cmd.Parameters.Add(new NpgsqlParameter("n", NpgsqlDbType.Text) { Value = (object?)escopoNumero ?? DBNull.Value });
         return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
     }
 
@@ -636,12 +675,13 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
 
     private static async Task InserirVersaoAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, Guid itemId, int versao, string conteudo, IReadOnlyList<string> classificacoes,
-        string escopoTipo, Guid? escopoRef, DateTimeOffset? validoAte, string origem, Guid? aprovador, CancellationToken ct, Guid? proponente = null)
+        string escopoTipo, Guid? escopoRef, string? escopoNumero, DateTimeOffset? validoAte, string origem, Guid? aprovador, CancellationToken ct, Guid? proponente = null)
     {
         await using var cmd = RepositorioNucleo.Cmd(c, tx, """
-            insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, valido_ate, origem, aprovada_por, aprovada_em, proposta_por)
-            values (@i, @v, @t, @c, @cl, @e, @er, @va, @o, @ap, case when @ap::uuid is null then null else now() end, @pp)
+            insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, escopo_numero, valido_ate, origem, aprovada_por, aprovada_em, proposta_por)
+            values (@i, @v, @t, @c, @cl, @e, @er, @en, @va, @o, @ap, case when @ap::uuid is null then null else now() end, @pp)
             """);
+        cmd.Parameters.Add(new NpgsqlParameter("en", NpgsqlDbType.Text) { Value = (object?)escopoNumero ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("pp", NpgsqlDbType.Uuid) { Value = (object?)proponente ?? DBNull.Value });
         cmd.Parameters.AddWithValue("i", itemId);
         cmd.Parameters.AddWithValue("v", versao);
@@ -668,7 +708,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
 
     private readonly record struct ItemTravado(
         string Status, int VersaoVigente, int UltimaVersao, bool UltimaAprovada, string ConteudoUltima, string EscopoTipoUltima, Guid? EscopoRefUltima,
-        bool UltimaRejeitada, bool VigenteAltoRisco, string OrigemEscopoTipo, Guid? OrigemEscopoRef);
+        bool UltimaRejeitada, bool VigenteAltoRisco, string OrigemEscopoTipo, Guid? OrigemEscopoRef, string? EscopoNumeroUltima, string? OrigemEscopoNumero);
 
     /// <summary>FOR UPDATE no item: aprovar, editar, rejeitar e revogar o mesmo item acontecem um de cada vez.</summary>
     private static async Task<ItemTravado?> LerItemComTravaAsync(NpgsqlConnection c, NpgsqlTransaction tx, UsuarioSupervisao usuario, Guid itemId, CancellationToken ct)
@@ -707,7 +747,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                    exists (select 1 from versoes_conhecimento a
                             where a.item_id = i.id and a.versao = i.versao_vigente and a.aprovada_por is not null
                               and a.classificacoes && array['Negociacao', 'Excecao', 'Restrito', 'Cliente']),
-                   o.escopo_tipo, o.escopo_ref
+                   o.escopo_tipo, o.escopo_ref, v.escopo_numero, o.escopo_numero
               from itens_conhecimento i
               join versoes_conhecimento o on o.item_id = i.id and o.versao = 1
               join versoes_conhecimento v on v.item_id = i.id
@@ -722,13 +762,15 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         }
 
         return new ItemTravado(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetBoolean(3), r.GetString(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetGuid(6),
-            r.GetBoolean(7), r.GetBoolean(8), r.GetString(9), r.IsDBNull(10) ? null : r.GetGuid(10));
+            r.GetBoolean(7), r.GetBoolean(8), r.GetString(9), r.IsDBNull(10) ? null : r.GetGuid(10),
+            r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12));
     }
 
     private const string SelectResumo = """
         select i.id, i.assunto, i.status, i.versao_vigente, u.versao, i.criado_em,
                exists (select 1 from rejeicoes_versao r where r.item_id = i.id and r.versao = u.versao),
-               vg.classificacoes, vg.valido_ate, vg.aprovada_em
+               vg.classificacoes, vg.valido_ate, vg.aprovada_em,
+               (vg.escopo_tipo = 'Cliente' and vg.escopo_numero is null) as cliente_sem_numero
           from itens_conhecimento i
           cross join lateral (select max(v.versao) as versao from versoes_conhecimento v where v.item_id = i.id) u
           left join versoes_conhecimento vg on vg.item_id = i.id and vg.versao = i.versao_vigente and vg.aprovada_por is not null
@@ -750,10 +792,11 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             var status = r.GetString(2);
             var vigente = r.GetInt32(3);
             var ultima = r.IsDBNull(4) ? vigente : r.GetInt32(4);
+            // Escopo de cliente aprovado antes da decisão 39 (sem número) não é mais usado: fica na lista de reavaliação.
             var reavaliar = status == "Aprovado" && !r.IsDBNull(7)
-                && ElegibilidadeConhecimento.ExcedeValidadeDaPolitica(
+                && (r.GetFieldValue<bool?>(10) == true || ElegibilidadeConhecimento.ExcedeValidadeDaPolitica(
                     new HashSet<Classificacao>(r.GetFieldValue<string[]>(7).Select(Enum.Parse<Classificacao>)),
-                    r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), politica);
+                    r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), politica));
             lista.Add(new ResumoConhecimento(r.GetGuid(0), r.GetString(1), status, vigente, ultima,
                 status == "Aprovado" && ultima > vigente && !r.GetBoolean(6), r.GetFieldValue<DateTimeOffset>(5), reavaliar));
         }

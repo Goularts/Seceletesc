@@ -14,8 +14,8 @@ namespace Seceletesc.Integracao.Testes.Conhecimento;
 public sealed class ConhecimentoTravasTestes(BancoFixture banco)
 {
     private const string InserirAprovada = """
-        insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, valido_ate, origem, aprovada_por, aprovada_em)
-        values (@i, 2, @t, 'texto', @cl, @e, @er, @v, 'contornando a API', @u, now())
+        insert into versoes_conhecimento (item_id, versao, tenant_id, conteudo, classificacoes, escopo_tipo, escopo_ref, escopo_numero, valido_ate, origem, aprovada_por, aprovada_em)
+        values (@i, 2, @t, 'texto', @cl, @e, @er, @en, @v, 'contornando a API', @u, now())
         """;
 
     [Fact]
@@ -46,11 +46,14 @@ public sealed class ConhecimentoTravasTestes(BancoFixture banco)
         await using var amb = await AmbientePipeline.CriarAsync(banco);
         var item = await amb.ConhecimentoAsync("precos", "sugestão", status: "Rev");
         var (usuario, _) = await amb.CriarUsuarioAsync(papel);
+        // Escopo de cliente com número válido (decisão 39): a recusa tem de vir do papel ou da validade, não do número.
+        var numero = escopo == "Cliente" ? await amb.NumeroAsync() : null;
 
         var erro = await Assert.ThrowsAsync<PostgresException>(() => ExecutarAsync(amb.SupervisaoDs, amb.TenantId, InserirAprovada, item.ItemId, usuario.Id,
-            [classificacao], escopo, escopo == "Empresa" ? null : Guid.NewGuid(), comValidade ? DateTimeOffset.UtcNow.AddDays(30) : null));
+            [classificacao], escopo, escopo == "Empresa" ? null : Guid.NewGuid(), comValidade ? DateTimeOffset.UtcNow.AddDays(30) : null, numero));
 
         Assert.Equal("P0001", erro.SqlState);
+        Assert.DoesNotContain("número", erro.MessageText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -178,7 +181,7 @@ public sealed class ConhecimentoTravasTestes(BancoFixture banco)
 
     private static Task<int> ExecutarAsync(
         NpgsqlDataSource ds, Guid tenant, string sql, Guid item, Guid? usuario, string[] classificacoes,
-        string escopo = "Empresa", Guid? escopoRef = null, DateTimeOffset? validoAte = null) =>
+        string escopo = "Empresa", Guid? escopoRef = null, DateTimeOffset? validoAte = null, string? escopoNumero = null) =>
         AmbientePipeline.ExecutarComPapelAsync(ds, tenant, usuario, async (c, tx, ct) =>
         {
             await using var cmd = new NpgsqlCommand(sql, c, tx);
@@ -189,6 +192,7 @@ public sealed class ConhecimentoTravasTestes(BancoFixture banco)
             cmd.Parameters.AddWithValue("e", escopo);
             cmd.Parameters.AddWithValue("er", (object?)escopoRef ?? DBNull.Value);
             cmd.Parameters.AddWithValue("v", (object?)validoAte ?? DBNull.Value);
+            cmd.Parameters.Add(new NpgsqlParameter("en", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)escopoNumero ?? DBNull.Value });
             return await cmd.ExecuteNonQueryAsync(ct);
         });
 }

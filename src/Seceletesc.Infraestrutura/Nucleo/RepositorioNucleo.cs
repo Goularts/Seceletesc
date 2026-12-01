@@ -62,15 +62,54 @@ internal static class RepositorioNucleo
     }
 
     /// <summary>
-    /// A IA só processa mensagens de conversa cujo número está operacional: autorização operacional, envio habilitado
-    /// e conta conectada (decisão 36). Conversa sem número (uso direto do núcleo) não passa por esta verificação: ela
-    /// nunca envia, porque o gateway recusa a saída sem número.
+    /// A IA só processa a mensagem se o número da conversa está operacional (autorização operacional, envio habilitado
+    /// e conta conectada; decisão 36) e se a mensagem foi recebida a partir do marco de reativação do número (decisão
+    /// 40: nada recebido durante a inatividade é processado depois). Conversa sem número (uso direto do núcleo) não
+    /// passa por esta verificação: ela nunca envia, porque o gateway recusa a saída sem número.
+    /// Com <paramref name="recebidaEm"/> nulo, confere só se o número está operacional agora: é o caso da mensagem já
+    /// na fila, que foi registrada com o número operacional e a partir do marco (revisão da M1c, G2).
     /// </summary>
-    public static async Task<bool> NumeroDaConversaOperacionalAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, CancellationToken ct)
+    public static async Task<bool> NumeroDaConversaOperacionalAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, DateTimeOffset? recebidaEm, CancellationToken ct)
     {
-        await using var cmd = Cmd(c, tx, "select numero_empresa is null or numero_operacional(numero_empresa) from conversas where id = @id");
+        await using var cmd = Cmd(c, tx, recebidaEm is null
+            ? "select numero_empresa is null or numero_operacional(numero_empresa) from conversas where id = @id"
+            : "select numero_empresa is null or numero_operacional_para(numero_empresa, @r) from conversas where id = @id");
         cmd.Parameters.AddWithValue("id", conversaId);
+        if (recebidaEm is { } r)
+        {
+            cmd.Parameters.AddWithValue("r", r);
+        }
         return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
+    }
+
+    /// <summary>
+    /// Marca a mensagem como recebida fora de operação (decisões 36, 40 e 41): fica no histórico e na auditoria, sai do
+    /// contexto da IA e aparece sinalizada no painel. O evento registra o fato no histórico da conversa.
+    /// </summary>
+    public static async Task MarcarForaDeOperacaoAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, Guid conversaId, Guid mensagemId, CancellationToken ct)
+    {
+        await using (var cmd = Cmd(c, tx, """
+            insert into mensagens_fora_de_operacao (tenant_id, mensagem_id, conversa_id) values (@t, @m, @c) on conflict do nothing
+            """))
+        {
+            cmd.Parameters.AddWithValue("t", tenantId);
+            cmd.Parameters.AddWithValue("m", mensagemId);
+            cmd.Parameters.AddWithValue("c", conversaId);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        // Motivo na auditoria (revisão da M1c, S5): número inativo agora, ou número operacional e mensagem anterior ao marco.
+        string motivo;
+        await using (var m = Cmd(c, tx, """
+            select case when numero_empresa is not null and numero_operacional(numero_empresa) then 'anterior_a_reativacao' else 'numero_inativo' end
+              from conversas where id = @c
+            """))
+        {
+            m.Parameters.AddWithValue("c", conversaId);
+            motivo = (string)(await m.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+        }
+
+        await InserirEventoAsync(c, tx, tenantId, conversaId, "mensagem_em_numero_inativo", new { mensagem = mensagemId, motivo }, ct).ConfigureAwait(false);
     }
 
     public static Task<Conversa?> ObterConversaComTravaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, CancellationToken ct) =>
@@ -140,7 +179,7 @@ internal static class RepositorioNucleo
     private const string SelectFonte = """
         select v.item_id, v.versao, v.tenant_id, i.assunto, v.conteudo, i.status, v.classificacoes,
                v.escopo_tipo, v.escopo_ref, v.valido_ate, v.origem,
-               (v.versao = i.versao_vigente and v.aprovada_por is not null) as vigente, v.aprovada_em
+               (v.versao = i.versao_vigente and v.aprovada_por is not null) as vigente, v.aprovada_em, v.escopo_numero
           from versoes_conhecimento v join itens_conhecimento i on i.id = v.item_id
         """;
 
@@ -153,12 +192,13 @@ internal static class RepositorioNucleo
         await using var cmd = Cmd(c, tx, SelectFonte + """
              where v.versao = i.versao_vigente and i.status = 'Aprovado' and v.aprovada_por is not null
                and (v.escopo_tipo = 'Empresa'
-                    or (v.escopo_tipo = 'Cliente' and v.escopo_ref = @cliente)
+                    or (v.escopo_tipo = 'Cliente' and v.escopo_ref = @cliente and v.escopo_numero = @numero)
                     or (v.escopo_tipo = 'Atendimento' and v.escopo_ref = @conversa))
              order by i.assunto, v.item_id
             """);
         cmd.Parameters.AddWithValue("cliente", conversa.ClienteId);
         cmd.Parameters.AddWithValue("conversa", conversa.Id);
+        cmd.Parameters.Add(new NpgsqlParameter("numero", NpgsqlDbType.Text) { Value = (object?)conversa.NumeroEmpresa ?? DBNull.Value });
         return await LerFontesAsync(cmd, ct).ConfigureAwait(false);
     }
 
@@ -180,11 +220,13 @@ internal static class RepositorioNucleo
     {
         // Reações não são fala do cliente. Respostas já aprovadas que ainda estão na fila de envio entram como
         // atendimento (a mensagem fora de ordem precisa ver o que já foi respondido), sempre mascaradas: dado
-        // protegido nunca chega ao motor (invariante 23).
+        // protegido nunca chega ao motor (invariante 23). Mensagens recebidas fora de operação (número inativo ou
+        // anteriores ao marco de reativação) ficam fora do contexto (decisão 40).
         await using var cmd = Cmd(c, tx, """
             select direcao, texto, em from (
-              select direcao, texto_mascarado as texto, ocorrida_em as em from mensagens
+              select direcao, texto_mascarado as texto, ocorrida_em as em from mensagens m
                where conversa_id = @c and not (direcao = 'entrada' and texto_mascarado = @reacao)
+                 and not exists (select 1 from mensagens_fora_de_operacao f where f.mensagem_id = m.id and f.tenant_id = m.tenant_id)
               union all
               select 'fila', texto, criada_em from outbox
                where conversa_id = @c and status in ('pendente', 'enviando')
@@ -281,7 +323,7 @@ internal static class RepositorioNucleo
     private static async Task<Conversa?> LerConversaAsync(NpgsqlConnection c, NpgsqlTransaction tx, string filtro, Guid valor, CancellationToken ct)
     {
         await using var cmd = Cmd(c, tx, $"""
-            select id, tenant_id, cliente_id, estado, versao_estado, ultima_mensagem_cliente_em, liberada_em, marcada_retomada_humana
+            select id, tenant_id, cliente_id, estado, versao_estado, ultima_mensagem_cliente_em, liberada_em, marcada_retomada_humana, numero_empresa
               from conversas where {filtro} for update
             """);
         cmd.Parameters.AddWithValue("x", valor);
@@ -295,7 +337,8 @@ internal static class RepositorioNucleo
             r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), Enum.Parse<EstadoConversa>(r.GetString(3)), r.GetInt64(4),
             r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5),
             r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6),
-            r.GetBoolean(7));
+            r.GetBoolean(7),
+            r.IsDBNull(8) ? null : r.GetString(8));
     }
 
     private static async Task<List<FonteConhecimento>> LerFontesAsync(NpgsqlCommand cmd, CancellationToken ct)
@@ -308,7 +351,7 @@ internal static class RepositorioNucleo
                 r.GetGuid(0), r.GetInt32(1), r.GetGuid(2), r.GetString(3), r.GetString(4),
                 Enum.Parse<StatusConhecimento>(r.GetString(5)),
                 new HashSet<Classificacao>(r.GetFieldValue<string[]>(6).Select(Enum.Parse<Classificacao>)),
-                new EscopoConhecimento(Enum.Parse<TipoEscopo>(r.GetString(7)), r.IsDBNull(8) ? null : r.GetGuid(8)),
+                new EscopoConhecimento(Enum.Parse<TipoEscopo>(r.GetString(7)), r.IsDBNull(8) ? null : r.GetGuid(8), r.IsDBNull(13) ? null : r.GetString(13)),
                 r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9),
                 r.GetString(10),
                 r.GetBoolean(11),

@@ -17,7 +17,12 @@ internal static class Cenario
     public const string TelefoneCliente = "5511988887777";
     public static readonly DateTimeOffset Agora = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
 
-    public static Conversa NovaConversa() => new(Guid.Parse("aaaaaaaa-0000-0000-0000-00000000c0c0"), Tenant, Cliente);
+    /// <summary>Número da empresa (phone_number_id) da conversa do cenário (decisão 35).</summary>
+    public const string Numero = "pnid-cenario";
+
+    public const string OutroNumero = "pnid-outro";
+
+    public static Conversa NovaConversa() => new(Guid.Parse("aaaaaaaa-0000-0000-0000-00000000c0c0"), Tenant, Cliente, Numero);
 
     public static PoliticaTenant Politica(Action<PoliticaBuilder>? ajuste = null)
     {
