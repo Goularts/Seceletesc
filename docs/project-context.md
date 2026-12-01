@@ -66,6 +66,9 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
 39. Conhecimento do cliente por número (2026-11-29): o conhecimento específico do cliente fica isolado por empresa, contato e número do WhatsApp. O conhecimento geral da empresa continua compartilhado conforme a aprovação. Nada específico é compartilhado automaticamente entre números.
 40. Reativação do número (2026-11-29): mensagens recebidas durante a inatividade ficam no histórico e na auditoria, mas não entram automaticamente no contexto da IA depois da reativação. A reativação é registrada como marco, e nada anterior a ele é processado retroativamente.
 41. Sinal de número inativo (2026-11-29): o painel sinaliza as mensagens recebidas em números inativos, sem transferência automática, sem resposta ao cliente e sem acionar a IA. A consulta humana fica preservada.
+42. Sinal para o atendente (2026-12-01, pendência G1 da M1c): atendentes podem visualizar as mensagens sinalizadas de números inativos, respeitando suas permissões e atribuições, sem assumir automaticamente a conversa.
+43. Marcar como visto (2026-12-01, G4 da M1c): a mensagem sinalizada pode ser marcada como vista, com operador e horário registrados. Nova mensagem sinalizada exige nova visualização. Histórico e auditoria preservados.
+44. Sem tolerância no marco de reativação (2026-12-01, G5 da M1c): nenhuma tolerância temporal que permita processar mensagem potencialmente anterior à reativação. Mensagem temporalmente ambígua é registrada e sinalizada, sem processamento automático.
 
 ## Etapa atual
 
@@ -89,7 +92,4 @@ Não presumir. Decisões puramente técnicas (estrutura da solução, estratégi
 - Cliente identificado pelo telefone: como tratar número compartilhado ou reciclado?
 - Categorias de dados protegidos (criptografados e ocultos da IA). Padrão técnico inicial: CPF, CNPJ, RG, cartão de pagamento, e-mail, CEP/endereço. O Victor pode ampliar.
 - Quem pode ver dados protegidos no painel.
-- Sinal de número inativo para o atendente (revisão da M1c, G1): hoje só supervisor e administrador veem as conversas sinalizadas (o atendente vê as atribuídas a ele e a fila, e elas não entram na fila, decisões 27 e 41). O atendente também deve vê-las?
-- Sinal "visto/tratado" (revisão da M1c, G4): a marca de mensagem fora de operação é permanente e o filtro do painel acumula conversas antigas. Basta, ou o humano deve poder marcar como vista?
-- Mensagem enviada logo depois da reativação (revisão da M1c, G5): o marco usa o relógio do banco e a mensagem, o horário do WhatsApp (precisão de segundos); uma mensagem desses primeiros segundos pode ficar só sinalizada, sem resposta automática. Aceitar a margem ou tolerar alguns segundos?
 - Finalidade para dados de identificação (CPF etc.): qual fluxo definirá finalidade, autorização, acesso e retenção? Até lá, bloqueados (decisão 26).

@@ -130,7 +130,14 @@ O portão é controle de processo contra omissão e deslize, não barreira contr
 - **Edição pelo terminal.** O bloqueio "antes do código" vale para as ferramentas de edição. Escrita em `src/` por comando de terminal (`Set-Content`, `sed -i`, `git apply`, scripts) não passa pelo hook; antes do PR e no CI, o plano é exigido de qualquer forma.
 - **Cobertura dos comandos.** O pedido de confirmação reconhece os comandos e as variações comuns listados no teste (`gh`, `git` com opções globais, REST e GraphQL do GitHub, comandos de administração, Meta). Não reconhece script escrito e executado depois, aliases do shell nem ferramentas do MCP que acessem o GitHub. Alteração em produção e uso de credenciais reais não têm comando próprio hoje; seguem só pela regra.
 - **O PR pode mudar o portão.** O CI usa o validador da branch de destino, mas lê o `mapa-impacto.json` e os planos do próprio PR. Editar o portão pede confirmação no Claude Code, e a mudança aparece no diff.
-- **Check obrigatório no GitHub.** O passo do CI só bloqueia o merge se for exigido por uma regra da branch `master`. Configurar isso é infraestrutura externa e depende do Victor.
+- **Proteção da `master`** (configurada em 2026-12-01, autorizada pelo Victor; comprovada por um push direto recusado com `GH006`, mesmo com conta de administrador):
+  - PR obrigatório, sem exigir aprovação de outro usuário;
+  - os três checks do CI obrigatórios, com a branch atualizada (`strict`);
+  - conversas de revisão resolvidas;
+  - force push e exclusão bloqueados;
+  - administradores incluídos (`enforce_admins`).
+  O passo "Plano do marco" está dentro do check obrigatório "proteção das regras não diminui". A recusa de force push e de exclusão está configurada, mas não foi testada à parte: o push direto já é recusado antes. Testar a exclusão poderia apagar a `master` se a proteção falhasse.
+- **Antes da proteção (histórico).** O passo do CI só bloqueia o merge se for exigido por uma regra da branch `master`. Configurar isso é infraestrutura externa e depende do Victor.
 - **Modos sem confirmação.** Em execução não interativa ou com as permissões dispensadas, o "ask" não chega a uma pessoa: a operação é recusada ou segue conforme o modo. Esses modos não devem ser usados neste projeto.
 - **Ferramentas sem hooks.** O Codex e outras ferramentas dependem de rodar os comandos do `AGENTS.md`; para elas, a garantia automática é o CI.
 - **Tarefas do Ruflo.** A CLI 3.80.6 cria e cancela tarefas, mas não as conclui: a conclusão do marco fica na memória `marcos`. O registro é local (`.swarm`, `.claude-flow`, fora do Git); a evidência que vale para todos é o plano no Git.

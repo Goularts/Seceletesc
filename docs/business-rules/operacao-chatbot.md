@@ -70,6 +70,9 @@ A orientação interna pode conter informação específica. Por isso ela não v
 - **Número inativo** (decisão 36, 2026-11-28): mensagem recebida em número sem autorização operacional, com envio desligado ou com a conta desconectada é registrada (auditoria e supervisão), mas não é processada pela IA e não gera resposta automática nem aviso de transferência.
 - **Reativação do número** (decisão 40, 2026-11-29): as mensagens recebidas durante a inatividade continuam no histórico e na auditoria, mas não entram no contexto da IA depois que o número volta a operar. A reativação fica registrada como um marco, e nada recebido antes dele é processado pela IA, nem mesmo o que chegar depois por atraso.
 - **Sinal no painel** (decisão 41, 2026-11-29): o painel sinaliza as conversas e as mensagens recebidas em número inativo, sem transferência automática, sem resposta ao cliente e sem acionar a IA. A consulta humana continua disponível.
+  - Atendentes também veem essas mensagens, dentro das suas permissões e atribuições, sem assumir a conversa automaticamente (decisão 42, 2026-12-01).
+  - A mensagem sinalizada pode ser marcada como vista, com operador e horário registrados; uma nova mensagem sinalizada exige nova visualização; o histórico e a auditoria ficam preservados (decisão 43).
+- **Sem tolerância no marco** (decisão 44, 2026-12-01): nenhuma tolerância temporal permite processar mensagem que possa ser anterior à reativação. Mensagem temporalmente ambígua é registrada e sinalizada, sem processamento automático.
 - **Fora da janela de 24h sem coexistência:** nenhuma mensagem é enviada até existir um fluxo de templates autorizado; aguarda-se nova mensagem do cliente.
 
 ## 3a. Dados protegidos do cliente
