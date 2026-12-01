@@ -23,6 +23,10 @@ function main() {
       key: r.id,
       value: `${r.componente}: ${r.problema}. Correção: ${r.correcao}. Teste: ${r.teste}. Origem: ${r.origem}`,
     })),
+    // Governança de orquestração (docs/governanca-orquestracao.md): regras, pendências e retrabalho.
+    governanca: c.regrasGovernanca().map((g) => ({ key: g.id, value: g.texto })),
+    pendencias: c.pendencias().map((p) => ({ key: p.id, value: p.texto })),
+    retrabalho: c.retrabalhos().map((r) => ({ key: r.id, value: r.texto })),
   };
 
   fs.mkdirSync(c.DADOS, { recursive: true });

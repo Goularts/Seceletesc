@@ -14,16 +14,13 @@ Sem aprovação individual do Victor, os agentes podem:
 - configurar ferramentas locais do projeto;
 - implementar APIs e infraestrutura do projeto;
 - corrigir problemas apontados pelos agentes de revisão;
-- abrir e integrar PRs quando o CI estiver verde.
+- abrir PRs (o merge exige autorização explícita do Victor; ver `docs/governanca-orquestracao.md`, seção 4).
+
+Como cada demanda é planejada, coordenada e concluída (plano do marco, revisão preventiva, evidências, retrabalho e limites de autonomia): `docs/governanca-orquestracao.md`.
 
 ## 2. O que precisa de confirmação do Victor
 
-Só quando houver risco relevante:
-
-- operações destrutivas (apagar dados, reescrever histórico publicado do Git, force push);
-- exposição de dados (publicar conteúdo, enviar dados a serviços externos);
-- alterações de infraestrutura externa (contas, serviços pagos, recursos em nuvem, configurações globais da máquina);
-- mudanças que **ampliem ou alterem o comportamento funcional do chatbot** ou as regras em `docs/business-rules/`.
+A lista única está em `docs/governanca-orquestracao.md`, seção 4: mudanças materiais (comportamento do chatbot e regras em `docs/business-rules/`, segurança e dados, custos e infraestrutura externa, permissões, escopo, arquitetura além do plano, operações irreversíveis) e as operações nunca autorizadas implicitamente (merge de PR, Meta, envio, produção, credenciais reais, revogação de acessos, invariantes).
 
 Etapa atual: preparação. Antes de implementar funcionalidades, apresentar um **plano técnico consolidado** ao Victor.
 
@@ -37,17 +34,18 @@ Etapa atual: preparação. Antes de implementar funcionalidades, apresentar um *
 | `seguranca` | revisa isolamento, dados, injeção, envio indevido | leitura |
 | `guardiao-regras` | confere aderência às regras A e B | leitura |
 
-Fluxo típico de uma entrega (recomendado, não obrigatório):
+Fluxo de um marco (obrigatório, proporcional ao risco; detalhes em `docs/governanca-orquestracao.md`, seção 3):
 
-1. `arquiteto` propõe a abordagem (quando a mudança é estrutural).
-2. `testes` escreve os testes das regras envolvidas.
-3. `desenvolvedor` implementa até os testes passarem.
-4. `seguranca` e `guardiao-regras` revisam; achados voltam para o `desenvolvedor`.
-5. CI verde → merge.
+1. Plano do marco: contexto, dependências, impactos e casos extremos, decisões humanas consolidadas, critérios de aceitação.
+2. Revisão preventiva do plano: `arquiteto` (quando estrutural), `seguranca` e `guardiao-regras` conforme o risco.
+3. `testes` escreve os testes das regras envolvidas, quando há benefício em separar.
+4. `desenvolvedor` (ou o agente principal) implementa até os testes passarem.
+5. Revisão final: `seguranca` e `guardiao-regras`; achados voltam para a implementação, no mesmo marco.
+6. Evidências e retrabalho registrados; PR; CI verde; merge só com autorização explícita do Victor.
 
 **Registro de revisão:** toda revisão gera um arquivo em `docs/desenvolvimento/revisoes/` com a disposição de **cada** achado: corrigido (com evidência), aceito como risco (motivo e onde está documentado), adiado (para qual fase) ou rejeitado (motivo). Nenhum achado fica sem disposição.
 
-Proporcional à complexidade: mudança pequena não precisa de todas as etapas.
+Proporcional ao risco: o plano de risco baixo é curto e pode dispensar a revisão preventiva com motivo; mudanças sem `src/` não exigem plano.
 
 ## 4. Testes
 
