@@ -1,0 +1,14 @@
+# Registro de retrabalho e correção do processo
+
+Regra G9 de `docs/governanca-orquestracao.md`: todo retrabalho (achado tardio que a revisão preventiva deveria ter pegado, decisão pedida depois, PR corretivo) é registrado com a causa e a mudança de processo que evita repeti-lo. Origem dos itens iniciais: `auditoria-orquestracao-m1.md`.
+
+| ID | Marco | O que aconteceu | Causa | Correção do processo |
+|---|---|---|---|---|
+| RT-001 | M1 → M1b | Conversa única e saída "pelo último número" implementadas e desfeitas no PR #12 (decisões 35 e 38) | Casos de "vários números por empresa" não analisados antes de implementar; lacuna funcional achada só na revisão final | G4 e G5: casos extremos e decisões relacionadas no plano, antes do código; seção 5 do plano sem pendências |
+| RT-002 | M1 → M1b | Número inativo e desconexão decididos depois (decisões 36 e 37). A desconexão foi corrigida na própria M1 de forma conservadora (S4); só a confirmação veio depois | Estados intermediários do número não levantados | Seção 3 do plano: estados intermediários obrigatórios; revisão preventiva de `guardiao-regras` no risco alto |
+| RT-003 | M1b → M1c | Conhecimento por número, reativação e sinal no painel pedidos numa terceira rodada (decisões 39 a 41) | Consequências das decisões 35 e 36 não derivadas quando elas foram aprovadas | G4: ao aprovar uma decisão, derivar as consequências e consultar tudo junto |
+| RT-004 | M1, M1c | Migrações de ajuste no mesmo marco (0008, 0011): parte por achados de segurança do desenho (S4, S7 da M1; S1 da M1c), parte pela regra de não editar migração aplicada | Segurança revisou só o código pronto | G7: `seguranca` revisa o plano (inclui desenho de migração) antes do código no risco alto |
+| RT-005 | M1c | Defeito introduzido (mensagem da fila descartada após reativação) achado na revisão final | Interpretação ampliada da decisão 40 sem conferência prévia com `guardiao-regras` | Seção 4 do plano: interpretação de decisão passa pela revisão preventiva |
+| RT-006 | M1b, M1c | Testes existentes reescritos depois de falhar (número padrão, relógio do marco) | Impacto nos testes não avaliado antes | Seção 3 do plano inclui "testes existentes afetados" |
+| RT-007 | F3 → M1c | Ruflo deixou de registrar tarefas a partir da F4; coordenação sem registro | Uso do MCP manual e opcional | Hooks registram o ciclo do marco no Ruflo (memória `marcos` e tarefa) automaticamente |
+| RT-008 | Governança de orquestração | Mecanismo desenhado e implementado antes da revisão de `arquiteto` e `seguranca`; achados tratados depois | Mesmo hábito da auditoria: revisão só no fim (a governança ainda não existia para se aplicar a si mesma) | A partir desta mudança, o hook exige a revisão preventiva no plano antes de editar `src/`; para mudanças em ferramentas do portão, pedir a revisão do desenho antes de implementar |

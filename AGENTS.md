@@ -5,22 +5,35 @@ Antes de trabalhar neste repositório, leia:
 1. `docs/project-context.md`
 2. `docs/business-rules/invariants.md`, `operacao-chatbot.md` e `governanca-conhecimento.md`
 3. `docs/desenvolvimento/qualidade.md`
+4. `docs/governanca-orquestracao.md` (como as demandas são planejadas, coordenadas e concluídas)
+
+## Governança de orquestração (obrigatória)
+
+Regras completas em `docs/governanca-orquestracao.md`. Em resumo:
+
+- Consulte decisões e pendências antes de perguntar; não reabra o que foi decidido; resolva sozinho o que é técnico; agrupe as decisões humanas numa consulta só, antes de implementar.
+- **Marco** (mudança em `src/`): branch `feat/...` ou `fix/...` e plano em `docs/desenvolvimento/marcos/<nome da branch sem prefixo>.md` (modelo: `MODELO.md`). As seções 1 a 7 (contexto, dependências, impactos e casos extremos, revisão preventiva, decisões humanas sem pendências, critérios de aceitação, agentes) vêm **antes** de editar `src/`. As seções 8 e 9 (evidências e retrabalho) vêm antes do PR.
+- Revisão preventiva proporcional ao risco (`Risco: alto | médio | baixo`) e revisão final, ambas registradas.
+- Retrabalho é registrado com a causa e a correção do processo em `docs/desenvolvimento/retrabalho.md`.
+- **Nunca sem autorização explícita do Victor:** merge de PR, conexão real com a Meta, ativação de envio, alteração em produção, credenciais reais, revogação de acessos, mudança nas invariantes.
 
 ## Portão de mudanças (obrigatório)
 
-Antes de mudanças relevantes, consulte decisões, regras e regressões; antes de concluir, rode os testes de regressão. No Claude Code isso é automático (hooks). Em outras ferramentas (Codex etc.), rode:
+No Claude Code tudo isto é automático (hooks em `.claude/settings.json`). Em outras ferramentas (Codex etc.), rode:
 
 ```cmd
 node ferramentas\portao\contexto.cjs --consulta "descrição da tarefa"
-node ferramentas\portao\impacto.cjs --arquivo caminho\dorquivo
-node ferramentas\portao	estar.cjs
+node ferramentas\portao\governanca.cjs --fase implementacao
+node ferramentas\portao\impacto.cjs --arquivo caminho\do\arquivo
+node ferramentas\portao\testar.cjs
+node ferramentas\portao\governanca.cjs --fase conclusao
 ```
 
-Bug corrigido vira linha em `docs/desenvolvimento/regressoes.md` (`node ferramentas\portaoegistrar.cjs regressao ...`), com o teste que o protege. Detalhes: `docs/desenvolvimento/portao.md`.
+Bug corrigido vira linha em `docs/desenvolvimento/regressoes.md` (`node ferramentas\portao\registrar.cjs regressao ...`), com o teste que o protege. Detalhes: `docs/desenvolvimento/portao.md`. O CI confere o plano do marco em todo PR, com ou sem hooks.
 
 ## Duas coisas diferentes
 
-- **Desenvolvimento do software: autonomia.** Crie, altere, refatore, organize, teste e decida tecnicamente sem pedir aprovação a cada passo. Siga `docs/desenvolvimento/qualidade.md`.
+- **Desenvolvimento do software: autonomia técnica**, dentro da governança acima. Crie, altere, refatore, organize, teste e decida tecnicamente sem pedir aprovação a cada passo. Siga `docs/desenvolvimento/qualidade.md`.
 - **Comportamento do chatbot e conhecimento: controle rigoroso.** As regras de `docs/business-rules/` são requisitos do produto. Não invente nem amplie comportamento funcional do chatbot; lacunas funcionais vão para "Decisões pendentes" e pedem definição do Victor.
 
 ## Regras
@@ -30,5 +43,5 @@ Bug corrigido vira linha em `docs/desenvolvimento/regressoes.md` (`node ferramen
 - Nenhum caminho de código pode publicar conhecimento sem aprovação humana explícita.
 - Preserve o isolamento entre empresas e entre clientes.
 - Proteja as regras A e B com testes que verificam a decisão do backend. Não enfraqueça um teste de regra para fazer uma implementação passar.
-- Peça confirmação só para: operações destrutivas, exposição de dados, infraestrutura externa ou configuração global, e mudanças no comportamento funcional do chatbot.
+- Peça confirmação para o que está na seção 4 de `docs/governanca-orquestracao.md`: mudanças materiais de comportamento, segurança, privacidade, custos, permissões, escopo ou arquitetura, operações irreversíveis, e as operações nunca autorizadas implicitamente.
 - Etapa atual: preparação. Apresente um plano técnico consolidado antes de implementar funcionalidades.

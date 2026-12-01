@@ -9,7 +9,15 @@
       "Read(./**/secrets*)"
     ],
     "ask": [
-      "Edit(/docs/business-rules/**)"
+      "Edit(/docs/business-rules/**)",
+      "Bash(gh pr merge:*)",
+      "Edit(/.claude/**)",
+      "Write(/.claude/**)",
+      "Edit(/ferramentas/portao/**)",
+      "Write(/ferramentas/portao/**)",
+      "Edit(/.github/**)",
+      "Write(/.github/**)",
+      "Edit(/docs/desenvolvimento/mapa-impacto.json)"
     ]
   },
   "env": {
@@ -48,10 +56,20 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/ferramentas/portao/impacto.cjs\"",
-            "timeout": 15
+            "timeout": 60
           }
         ],
         "matcher": "Edit|Write|MultiEdit|NotebookEdit"
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/ferramentas/portao/autorizacao.cjs\"",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "Stop": [

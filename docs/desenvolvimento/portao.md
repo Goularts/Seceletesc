@@ -12,6 +12,9 @@ Mecanismo que roda **sozinho** em toda tarefa do Claude Code neste repositório,
 | Fim da tarefa | `Stop` | `ferramentas/portao/verificar.cjs` | **bloqueia** o encerramento se houver mudança em `src/` ou `tests/` sem testes aprovados sobre exatamente aquele código |
 | Testes de regressão | (manual ou pedido pelo bloqueio) | `ferramentas/portao/testar.cjs` | roda a solução inteira, grava o resultado amarrado à impressão digital do código e registra a execução no Ruflo |
 | Bug corrigido | (manual) | `ferramentas/portao/registrar.cjs regressao ...` | acrescenta a regressão ao Git e ao Ruflo |
+| Antes de editar `src/` | `PreToolUse` (Edit, Write) | `impacto.cjs` + `governanca.cjs` | **bloqueia** sem o plano do marco pronto para implementar (`docs/governanca-orquestracao.md`, seção 3) ou na master; com o plano pronto, registra o marco no Ruflo (memória `marcos` e tarefa) |
+| Antes de um comando | `PreToolUse` (Bash, PowerShell) | `autorizacao.cjs` | **pede confirmação humana** nas operações da seção 4 da governança (merge, push forçado, Meta, envio, credenciais, configuração do GitHub, destruição no banco); **bloqueia** `gh pr create` sem plano concluído e testes aprovados sobre o código atual |
+| PR no CI | job `cobertura-nao-diminui` | `governanca.cjs --ci` | PR com `src/` precisa do plano concluído, criado ou atualizado no próprio PR |
 
 Revisão de código, segurança e regras: o portão indica os revisores obrigatórios por área (`seguranca`, `guardiao-regras`); a revisão é feita pelos subagentes antes do PR e registrada em `docs/desenvolvimento/revisoes/`.
 
@@ -25,8 +28,8 @@ Instala o Ruflo `3.80.6` no projeto (`node_modules/`, fora do Git) com todas as 
 
 ## Fontes
 
-- **Git (fonte de verdade):** `docs/project-context.md` (decisões), `docs/business-rules/invariants.md`, `docs/desenvolvimento/regressoes.md`, `docs/desenvolvimento/mapa-impacto.json`, `docs/desenvolvimento/revisoes/`.
-- **Ruflo (complemento):** memória persistente em `.swarm/memory.db` (fora do Git), namespaces `decisoes`, `invariantes`, `regressoes` (cópias do Git) e `execucoes` (resultados de testes). Usada para busca por significado.
+- **Git (fonte de verdade):** `docs/project-context.md` (decisões e pendências), `docs/business-rules/invariants.md`, `docs/desenvolvimento/regressoes.md`, `docs/desenvolvimento/mapa-impacto.json`, `docs/desenvolvimento/revisoes/`, `docs/governanca-orquestracao.md`, `docs/desenvolvimento/retrabalho.md`, `docs/desenvolvimento/marcos/`.
+- **Ruflo (complemento):** memória persistente em `.swarm/memory.db` (fora do Git), namespaces `decisoes`, `invariantes`, `regressoes`, `governanca`, `pendencias`, `retrabalho` (cópias do Git), `execucoes` (resultados de testes) e `marcos` (ciclo de cada marco: planejado, concluído); tarefas do Ruflo (`ruflo task list`) para cada marco planejado. Usada para busca por significado e registro da coordenação.
 - **Log local:** `.claude-flow/data/portao.log` (fora do Git): cada consulta (só hash e tamanho, nunca o texto), impacto, verificação e execução, com `origem` = `hook` quando disparado pelo Claude Code.
 
 ## O que o CI garante (independe de Ruflo e de ferramenta)
@@ -40,7 +43,7 @@ Instala o Ruflo `3.80.6` no projeto (`node_modules/`, fora do Git) com todas as 
 node ferramentas\portao\prova.cjs
 ```
 
-São 11 verificações com critério objetivo (sai com código 1 se alguma falhar): versão do Ruflo, sincronização com contagens iguais ao Git, persistência da memória, busca semântica e por chave, consulta antes da tarefa, impacto antes de editar, decisão do fim de tarefa, hooks configurados, verificação no CI e disparos reais dos hooks. Com `--exigir-hooks`, falha se o log não tiver disparos reais pelo Claude Code.
+São 16 verificações com critério objetivo (as 5 últimas, da governança: regras carregadas pelo CLAUDE.md e pelo AGENTS.md, hooks configurados, edição em `src/` sem plano recusada, merge e envio com confirmação humana, plano completo liberando e registrando o marco no Ruflo) (sai com código 1 se alguma falhar): versão do Ruflo, sincronização com contagens iguais ao Git, persistência da memória, busca semântica e por chave, consulta antes da tarefa, impacto antes de editar, decisão do fim de tarefa, hooks configurados, verificação no CI e disparos reais dos hooks. Com `--exigir-hooks`, falha se o log não tiver disparos reais pelo Claude Code.
 
 ## Limitações conhecidas (verificadas)
 
@@ -48,4 +51,5 @@ São 11 verificações com critério objetivo (sai com código 1 se alguma falha
 - **Codex não tem hooks:** o Codex lê `AGENTS.md`, que manda rodar os scripts do portão. Para ele, a garantia automática é o CI. O mesmo vale para qualquer outra ferramenta.
 - **Revisão não é verificável pelo portão:** o portão indica os revisores; o registro da revisão fica em `docs/desenvolvimento/revisoes/`.
 - **Tempo:** a consulta do Ruflo leva cerca de 2 segundos por pedido; a sincronização, cerca de 12 segundos quando os documentos mudam.
+- **Recursos do Ruflo 3.80.6 avaliados e não usados:** `guidance` (compilar o CLAUDE.md em regras) falha sem o pacote `@claude-flow/guidance`, que não vem instalado, e instalar dependência nova não se justificou; `policy` funciona (modo `legacy`), mas só registraria decisões se algo o chamasse, o que duplicaria os hooks; a CLI de tarefas cria e lista, mas não conclui (a conclusão do marco fica na memória `marcos`).
 - O servidor MCP e a linha de comando do Ruflo usam o mesmo arquivo de memória no Windows (`.swarm/memory.db`, verificado lendo pelo MCP uma regressão gravada pela linha de comando).

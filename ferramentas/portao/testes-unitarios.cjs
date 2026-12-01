@@ -60,6 +60,164 @@ caso('mapa de impacto e registro de regressões são legíveis e coerentes', () 
   for (const r of c.regressoes()) assert.match(r.teste, /^[A-Za-z0-9_]+$/, r.id);
 });
 
+// ---------------------------------------------------------------- governança de orquestração
+const governanca = require('./governanca.cjs');
+const autorizacao = require('./autorizacao.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PLANO_OK = `# Marco: teste
+Risco: alto
+
+## 1. Contexto consultado
+Decisões 34 a 41.
+## 2. Dependências
+M1c.
+## 3. Impactos e casos extremos
+Fila, concorrência, pausa.
+## 4. Revisão preventiva
+arquiteto, seguranca e guardiao-regras revisaram o plano.
+## 5. Decisões humanas
+Nenhuma.
+## 6. Plano e critérios de aceitação
+- [x] envio incerto nunca repete
+- [x] equidade entre empresas
+## 7. Agentes
+Principal; testes; seguranca.
+## 8. Evidências
+515 testes; revisão em docs/desenvolvimento/revisoes/teste.md
+## 9. Problemas e retrabalho
+Nenhum.
+`;
+const REVISAO = { existe: (p) => p === 'docs/desenvolvimento/revisoes/teste.md', ler: () => 'seguranca: ... guardiao-regras: ...' };
+
+caso('governança: plano completo passa nas duas fases', () => {
+  assert.deepEqual(governanca.validarPlano(PLANO_OK, { fase: 'implementacao' }), []);
+  assert.deepEqual(governanca.validarPlano(PLANO_OK, { fase: 'conclusao', revisores: ['seguranca', 'guardiao-regras'], ...REVISAO }), []);
+});
+
+caso('governança: sem plano, sem risco ou com seção vazia não implementa', () => {
+  assert.deepEqual(governanca.validarPlano(null, { fase: 'implementacao' }), ['plano do marco ausente']);
+  assert.ok(governanca.validarPlano(PLANO_OK.replace('Risco: alto', ''), { fase: 'implementacao' }).some((p) => p.includes('Risco')));
+  const semImpactos = PLANO_OK.replace('Fila, concorrência, pausa.', '<!-- a preencher -->');
+  assert.ok(governanca.validarPlano(semImpactos, { fase: 'implementacao' }).some((p) => p.includes('Impactos')));
+  assert.ok(governanca.validarPlano(PLANO_OK.replace('## 2. Dependências\nM1c.\n', ''), { fase: 'implementacao' }).some((p) => p.includes('Dependências')));
+});
+
+caso('governança: revisão preventiva proporcional ao risco', () => {
+  const soArquiteto = PLANO_OK.replace('arquiteto, seguranca e guardiao-regras revisaram o plano.', 'arquiteto revisou.');
+  assert.ok(governanca.validarPlano(soArquiteto, { fase: 'implementacao' }).some((p) => p.includes('risco alto')));
+  assert.deepEqual(governanca.validarPlano(soArquiteto.replace('Risco: alto', 'Risco: médio'), { fase: 'implementacao' }), []);
+  const dispensada = PLANO_OK.replace('Risco: alto', 'Risco: baixo').replace('arquiteto, seguranca e guardiao-regras revisaram o plano.', 'dispensada: renomeação sem mudança de comportamento');
+  assert.deepEqual(governanca.validarPlano(dispensada, { fase: 'implementacao' }), []);
+  assert.ok(governanca.validarPlano(dispensada.replace('Risco: baixo', 'Risco: médio'), { fase: 'implementacao' }).some((p) => p.includes('risco médio')));
+});
+
+caso('governança: decisão humana pendente impede implementar (G4)', () => {
+  const pendente = PLANO_OK.replace('## 5. Decisões humanas\nNenhuma.', '## 5. Decisões humanas\n- Reenvio de status incerto: pendente com o Victor');
+  assert.ok(governanca.validarPlano(pendente, { fase: 'implementacao' }).some((p) => p.includes('pendente')));
+  const nenhuma = PLANO_OK.replace('## 5. Decisões humanas\nNenhuma.', '## 5. Decisões humanas\nNenhuma decisão pendente.\n- Conversa por número: decidida (decisão 35)');
+  assert.deepEqual(governanca.validarPlano(nenhuma, { fase: 'implementacao' }), []);
+});
+
+caso('governança: conclusão exige critérios cumpridos, evidências, retrabalho e registro com os revisores', () => {
+  const aberto = PLANO_OK.replace('- [x] equidade', '- [ ] equidade');
+  assert.deepEqual(governanca.validarPlano(aberto, { fase: 'implementacao' }), []);
+  assert.ok(governanca.validarPlano(aberto, { fase: 'conclusao', revisores: ['seguranca'], ...REVISAO }).some((p) => p.includes('critério')));
+  const semRetrabalho = PLANO_OK.replace('## 9. Problemas e retrabalho\nNenhum.\n', '## 9. Problemas e retrabalho\n');
+  assert.ok(governanca.validarPlano(semRetrabalho, { fase: 'conclusao', revisores: [], ...REVISAO }).some((p) => p.includes('retrabalho')));
+  assert.ok(governanca.validarPlano(PLANO_OK, { fase: 'conclusao', revisores: ['seguranca'], existe: () => false, ler: () => '' }).some((p) => p.includes('registro de revisão')));
+  assert.ok(governanca.validarPlano(PLANO_OK, { fase: 'conclusao', revisores: ['arquiteto'], ...REVISAO }).some((p) => p.includes('arquiteto')));
+});
+
+caso('governança: plano só é exigido para código da aplicação; nome do plano vem da branch', () => {
+  assert.equal(governanca.exigePlano(['docs/x.md', 'tests/A.cs', 'ferramentas/portao/x.cjs']), false);
+  assert.equal(governanca.exigePlano(['src/Seceletesc.Api/Program.cs']), true);
+  assert.equal(path.basename(governanca.arquivoDoPlano('feat/m2-filas')), 'm2-filas.md');
+  assert.notEqual(governanca.arquivoDoPlano('feat/a/b'), governanca.arquivoDoPlano('feat/a-b'));
+  assert.deepEqual(governanca.revisoresObrigatorios(['src/Seceletesc.Infraestrutura/Banco/Migracoes/0012_x.sql']).sort(), ['guardiao-regras', 'seguranca']);
+});
+
+caso('governança: o modelo do plano tem todas as seções que o portão confere', () => {
+  const modelo = c.ler(path.join(c.RAIZ, 'docs', 'desenvolvimento', 'marcos', 'MODELO.md'));
+  const s = governanca.secoes(modelo);
+  for (const x of governanca.SECOES) assert.ok(x.id in s, x.titulo);
+  assert.ok(governanca.validarPlano(modelo, { fase: 'implementacao' }).length > 0, 'o modelo vazio não pode passar');
+});
+
+caso('autorização: operações da seção 4 pedem confirmação humana; o resto passa', () => {
+  for (const cmd of ['gh pr merge 13 --merge', 'git push --force origin feat/x', 'git push -f', 'git push -fu origin feat/x', 'git push origin master',
+    'gh api -X PATCH repos/o/r', 'gh api --method=PUT repos/o/r/pulls/1/merge', "gh api graphql -f query='mutation{mergePullRequest(input:{})}'",
+    'gh api repos/o/r/issues -f title=x', 'gh secret set X', 'gh auth token', 'gh alias set m "pr merge"',
+    'dotnet run --project src\\Seceletesc.Api -- habilitar-envio --tenant x', 'dotnet run -- registrar-credencial', 'dotnet run -- revogar-operacao',
+    'dotnet user-secrets set WhatsApp:EnvioHabilitado true', 'curl https://graph.facebook.com/v22.0/x', 'psql -c "drop table mensagens"',
+    // Variações do mesmo comando (revisão da governança, S2): caminho, extensão, opções globais do git, refspec.
+    'gh.exe pr merge 13', '"C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 13', 'git -C ../outra push --force', 'git --no-pager push origin HEAD:master',
+    'git push origin feat/x:master', 'git push origin :master', 'git push --delete origin master', 'git push --mirror',
+    'curl -X PUT -H "Authorization: token x" https://api.github.com/repos/o/r/pulls/1/merge', 'Invoke-RestMethod https://api.github.com/repos/o/r']) {
+    const k = autorizacao.classificar(cmd);
+    assert.ok(k && k.tipo === 'autorizacao', cmd);
+  }
+  for (const cmd of ['git push -u origin feat/master-x', 'git push origin main-ui', 'gh pr view 13', 'gh pr checks 13', 'git status', 'dotnet test',
+    'gh api repos/o/r/pulls', 'dotnet run -- migrar', 'dotnet run -- criar-tenant --nome X']) {
+    assert.equal(autorizacao.classificar(cmd), null, cmd);
+  }
+  assert.equal(autorizacao.classificar('gh pr create --fill').tipo, 'pr');
+  assert.equal(autorizacao.classificar('gh pr new --fill').tipo, 'pr');
+  assert.equal(autorizacao.classificar('gh api repos/o/r/pulls -f title=x -f head=feat/x -f base=master').tipo, 'pr');
+  // S3: abrir PR com uma operação sensível no mesmo comando continua sendo PR (a negação por falta de plano prevalece).
+  const misto = autorizacao.classificar('gh pr create --fill && gh pr merge --auto');
+  assert.equal(misto.tipo, 'pr');
+  assert.ok(misto.sensivel);
+});
+
+caso('autorização: todo comando de administração do código está classificado (sensível ou livre)', () => {
+  const cs = c.ler(path.join(c.RAIZ, 'src', 'Seceletesc.Api', 'Supervisao', 'ComandosAdministracao.cs'));
+  const lista = /Comandos\s*=\s*\[([^\]]+)\]/.exec(cs);
+  assert.ok(lista, 'lista de comandos não encontrada em ComandosAdministracao.cs');
+  const comandos = [...lista[1].matchAll(/"([a-z-]+)"/g)].map((m) => m[1]);
+  assert.ok(comandos.includes('habilitar-envio'));
+  for (const cmd of comandos) {
+    const sensivel = autorizacao.COMANDOS_SENSIVEIS.includes(cmd);
+    const livre = autorizacao.COMANDOS_LIVRES.includes(cmd);
+    assert.ok(sensivel !== livre, `comando "${cmd}" sem classificação (ou nas duas listas) em autorizacao.cjs`);
+    const k = autorizacao.classificar(`dotnet run --project src/Seceletesc.Api -- ${cmd} --x 1`);
+    assert.equal(Boolean(k && k.tipo === 'autorizacao'), sensivel, cmd);
+  }
+});
+
+caso('governança: risco mínimo das áreas, proporcionalidade do risco baixo e critério vazio', () => {
+  assert.equal(governanca.riscoMinimo(['src/Seceletesc.Infraestrutura/Banco/Migracoes/0012_x.sql']), 'alto');
+  assert.equal(governanca.riscoMinimo(['src/Seceletesc.Api/Program.cs']), 'médio');
+  const medio = PLANO_OK.replace('Risco: alto', 'Risco: médio');
+  assert.ok(governanca.validarPlano(medio, { fase: 'implementacao', minimo: 'alto' }).some((p) => p.includes('abaixo do mínimo')));
+  assert.deepEqual(governanca.validarPlano(medio, { fase: 'implementacao', minimo: 'médio' }), []);
+  const baixo = '# x\nRisco: baixo\n## 1. Contexto consultado\ndecisão 6\n## 3. Impactos e casos extremos\nnenhum\n## 6. Plano e critérios de aceitação\n- [ ] renomear sem mudar comportamento\n';
+  assert.deepEqual(governanca.validarPlano(baixo, { fase: 'implementacao' }), []);
+  assert.ok(governanca.validarPlano(PLANO_OK.replace('- [x] equidade entre empresas', '- [x] '), { fase: 'implementacao' }).some((p) => p.includes('vazio')));
+});
+
+caso('governança: na conclusão, o registro de revisão precisa ser da própria branch', () => {
+  const r = governanca.validarPlano(PLANO_OK, { fase: 'conclusao', revisores: ['seguranca'], alteradosNaBranch: ['src/a.cs'], ...REVISAO });
+  assert.ok(r.some((p) => p.includes('registro de revisão deste marco')), JSON.stringify(r));
+  assert.deepEqual(governanca.validarPlano(PLANO_OK, { fase: 'conclusao', revisores: ['seguranca'], alteradosNaBranch: ['docs/desenvolvimento/revisoes/teste.md'], ...REVISAO }), []);
+});
+
+caso('autorização: PR de marco exige plano concluído e testes sobre o código atual', () => {
+  assert.deepEqual(autorizacao.decidirPr({ sitGovernanca: { problemas: [] }, mudancasCodigo: true, testesOk: true }), []);
+  assert.equal(autorizacao.decidirPr({ sitGovernanca: { problemas: [] }, mudancasCodigo: true, testesOk: false }).length, 1);
+  assert.equal(autorizacao.decidirPr({ sitGovernanca: { problemas: ['x'] }, mudancasCodigo: true, testesOk: true }).length, 1);
+});
+
+caso('governança: pendências, regras e retrabalho são lidos do Git (fonte do Ruflo)', () => {
+  assert.ok(c.pendencias().length > 0);
+  assert.ok(c.regrasGovernanca().some((g) => g.id === 'G4'));
+  assert.ok(c.retrabalhos().some((r) => r.id === 'RT-001'));
+  const r = contexto.buscarNoGit('o atendente também deve ver as conversas sinalizadas de número inativo', 10);
+  assert.ok(r.some((i) => i.ns === 'pendencias'), JSON.stringify(r.map((i) => i.id)));
+  assert.ok(fs.existsSync(path.join(c.RAIZ, 'docs', 'governanca-orquestracao.md')));
+});
+
 let falhas = 0;
 for (const { nome, fn } of casos) {
   try {

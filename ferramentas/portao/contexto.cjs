@@ -20,6 +20,9 @@ function buscarNoGit(consulta, limite) {
     ...c.decisoes().map((d) => ({ ns: 'decisoes', id: d.id, texto: d.texto })),
     ...c.invariantes().map((d) => ({ ns: 'invariantes', id: d.id, texto: d.texto })),
     ...c.regressoes().map((r) => ({ ns: 'regressoes', id: r.id, texto: `${r.componente}: ${r.problema}. Teste: ${r.teste}` })),
+    ...c.pendencias().map((p) => ({ ns: 'pendencias', id: p.id, texto: p.texto })),
+    ...c.retrabalhos().map((r) => ({ ns: 'retrabalho', id: r.id, texto: r.texto })),
+    ...c.regrasGovernanca().map((g) => ({ ns: 'governanca', id: g.id, texto: g.texto })),
   ];
   return itens
     .map((i) => ({ ...i, pontos: termos(i.texto).filter((t) => q.includes(t)).length }))
@@ -33,6 +36,9 @@ function consultar(consulta) {
     ...c.decisoes().map((d) => [d.id, d.texto]),
     ...c.invariantes().map((d) => [d.id, d.texto]),
     ...c.regressoes().map((r) => [r.id, `${r.problema} (teste: ${r.teste})`]),
+    ...c.pendencias().map((p) => [p.id, 'PENDENTE com o Victor (não pergunte de novo; agrupe): ' + p.texto]),
+    ...c.retrabalhos().map((r) => [r.id, 'Retrabalho anterior: ' + r.texto]),
+    ...c.regrasGovernanca().map((g) => [g.id, 'Governança: ' + g.texto]),
   ]);
   const ruflo = c.buscar(consulta, 6);
   const git = buscarNoGit(consulta, 6);
@@ -60,7 +66,20 @@ function formatar(resultado) {
     }
   }
   linhas.push('Antes de concluir mudança em src/ ou tests/: node ferramentas/portao/testar.cjs. Bug corrigido: registrar em docs/desenvolvimento/regressoes.md.');
+  if (resultado.governanca) linhas.push(resultado.governanca);
   return linhas.join('\n');
+}
+
+/** Lembrete da governança (docs/governanca-orquestracao.md) com a situação do plano da branch atual. */
+function lembreteGovernanca() {
+  try {
+    const g = require('./governanca.cjs');
+    const sit = g.situacao({ fase: 'implementacao' });
+    const plano = !sit.exige ? 'sem mudança em src/ (plano de marco não exigido)'
+      : sit.problemas.length === 0 ? `plano ${sit.plano} pronto para implementar`
+        : `plano ${sit.plano || '(nenhum)'} incompleto: ${sit.problemas.slice(0, 3).join('; ')}`;
+    return `[Governança de orquestração] Branch ${sit.branch}: ${plano}. Antes de perguntar ao Victor, consulte decisões e pendências (G1), resolva o que é técnico (G3) e agrupe as decisões (G4). Merge, Meta, envio, produção, credenciais reais, acessos e invariantes só com autorização explícita (seção 4).`;
+  } catch { return null; }
 }
 
 function main() {
@@ -69,6 +88,7 @@ function main() {
   const consulta = manual ? process.argv.slice(i + 1).join(' ') : String(c.lerEntrada().prompt || '');
   if (consulta.trim().length < 12) return 0; // pedidos curtos ("ok", "continue") não precisam de consulta
   const resultado = consultar(consulta);
+  resultado.governanca = lembreteGovernanca();
   c.registrar({
     acao: 'contexto', origem: manual ? 'manual' : (process.env.CLAUDE_PROJECT_DIR ? 'hook' : 'stdin-sem-claude'), ruflo: resultado.ruflo,
     consulta: c.resumoDeTexto(consulta), achados: resultado.lista.map((a) => a.id),
@@ -83,4 +103,4 @@ function main() {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { consultar, buscarNoGit, formatar };
+module.exports = { consultar, buscarNoGit, formatar, lembreteGovernanca };

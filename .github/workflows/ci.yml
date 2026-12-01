@@ -7,6 +7,8 @@ name: ci
 
 on:
   pull_request:
+    # ready_for_review: o PR que sai do rascunho passa pela fase de conclusão do plano do marco.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
 
@@ -56,6 +58,27 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # Governança de orquestração (docs/governanca-orquestracao.md): PR com código da aplicação precisa do plano do
+      # marco concluído (seções, risco, revisão preventiva, critérios cumpridos, registro de revisão). Vale para qualquer
+      # ferramenta, com ou sem hooks. O plano precisa ser criado ou atualizado no próprio PR; erro do git falha o passo.
+      # O validador usado é o da branch de destino (um PR não afrouxa a própria conferência); só o PR que o cria usa
+      # a versão dele. Rascunho confere a fase de implementação; pronto para revisão, a de conclusão.
+      - name: Plano do marco (governança)
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_HEAD_REF: ${{ github.head_ref }}
+          PR_RASCUNHO: ${{ github.event.pull_request.draft }}
+        run: |
+          DIR="${RUNNER_TEMP}/portao-base"
+          mkdir -p "$DIR"
+          if git cat-file -e "origin/${GITHUB_BASE_REF}:ferramentas/portao/governanca.cjs" 2>/dev/null; then
+            for f in governanca.cjs comum.cjs; do git show "origin/${GITHUB_BASE_REF}:ferramentas/portao/$f" > "$DIR/$f"; done
+            PORTAO_RAIZ="$PWD" node "$DIR/governanca.cjs" --ci
+          else
+            echo "Branch de destino ainda sem o validador: usa o deste PR."
+            node ferramentas/portao/governanca.cjs --ci
+          fi
 
       - name: Compara cobertura-obrigatoria.txt com a branch de destino
         env:

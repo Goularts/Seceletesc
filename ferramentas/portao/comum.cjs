@@ -9,7 +9,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const RAIZ = path.resolve(__dirname, '..', '..');
+// PORTAO_RAIZ: o CI roda o validador da branch de destino a partir de uma pasta temporária, sobre o código do PR.
+const RAIZ = process.env.PORTAO_RAIZ ? path.resolve(process.env.PORTAO_RAIZ) : path.resolve(__dirname, '..', '..');
 const VERSAO_RUFLO = 'ruflo@3.80.6';
 const DADOS = path.join(RAIZ, '.claude-flow', 'data'); // fora do Git (.gitignore)
 const LOG = path.join(DADOS, 'portao.log');
@@ -19,6 +20,8 @@ const DOCS = {
   invariantes: path.join(RAIZ, 'docs', 'business-rules', 'invariants.md'),
   regressoes: path.join(RAIZ, 'docs', 'desenvolvimento', 'regressoes.md'),
   mapa: path.join(RAIZ, 'docs', 'desenvolvimento', 'mapa-impacto.json'),
+  governanca: path.join(RAIZ, 'docs', 'governanca-orquestracao.md'),
+  retrabalho: path.join(RAIZ, 'docs', 'desenvolvimento', 'retrabalho.md'),
 };
 
 function ler(arquivo) {
@@ -48,13 +51,42 @@ function regressoes() {
     .map((c) => ({ id: c[1], componente: c[2], problema: c[3], correcao: c[4], teste: c[5], origem: c[6] }));
 }
 
+/** Decisões pendentes (funcionais) de project-context.md: não perguntar de novo o que já está pendente (G1). */
+function pendencias() {
+  const texto = ler(DOCS.decisoes);
+  const inicio = texto.indexOf('## Decisões pendentes');
+  if (inicio < 0) return [];
+  const fim = texto.indexOf('\n## ', inicio + 5);
+  return texto.slice(inicio, fim < 0 ? undefined : fim).split('\n').filter((l) => l.startsWith('- '))
+    // Id estável pelo conteúdo (A13): remover uma pendência não renumera as outras.
+    .map((l) => ({ id: 'PEND-' + crypto.createHash('sha256').update(l.slice(2).trim()).digest('hex').slice(0, 6), texto: l.slice(2).trim() }));
+}
+
+/** Regras numeradas da governança de orquestração ("G1. ..."). */
+function regrasGovernanca() {
+  try {
+    return [...ler(DOCS.governanca).matchAll(/^(G\d+)\. (.+)$/gm)].map((m) => ({ id: m[1], texto: m[2] }));
+  } catch { return []; }
+}
+
+/** Registro de retrabalho (causa e correção do processo). */
+function retrabalhos() {
+  try {
+    return ler(DOCS.retrabalho).split('\n').filter((l) => l.startsWith('| RT-'))
+      .map((l) => l.split('|').map((x) => x.trim()))
+      .map((x) => ({ id: x[1], texto: `${x[2]}: ${x[3]}. Causa: ${x[4]}. Correção: ${x[5]}` }));
+  } catch { return []; }
+}
+
 function mapaImpacto() {
   return JSON.parse(ler(DOCS.mapa));
 }
 
 function hashDocs() {
   const h = crypto.createHash('sha256');
-  for (const k of ['decisoes', 'invariantes', 'regressoes']) h.update(ler(DOCS[k]));
+  for (const k of ['decisoes', 'invariantes', 'regressoes', 'governanca', 'retrabalho']) {
+    try { h.update(ler(DOCS[k])); } catch { /* documento ainda não existe */ }
+  }
   return h.digest('hex');
 }
 
@@ -131,5 +163,5 @@ function lerEntrada() {
 
 module.exports = {
   RAIZ, DADOS, LOG, DOCS, VERSAO_RUFLO, BIN_LOCAL, seguro, semDadosPessoais, resumoDeTexto,
-  decisoes, invariantes, regressoes, mapaImpacto, hashDocs, ruflo, jsonDaSaida, buscar, registrar, lerEntrada, ler,
+  decisoes, invariantes, regressoes, pendencias, regrasGovernanca, retrabalhos, mapaImpacto, hashDocs, ruflo, jsonDaSaida, buscar, registrar, lerEntrada, ler,
 };
