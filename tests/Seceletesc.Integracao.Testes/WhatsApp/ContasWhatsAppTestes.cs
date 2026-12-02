@@ -650,11 +650,18 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         var mensagem = Assert.Single(detalhe.GetProperty("mensagens").EnumerateArray());
         Assert.Equal("Pelo número inativo", mensagem.GetProperty("texto").GetString());
         Assert.True(mensagem.GetProperty("foraDeOperacao").GetBoolean());
-        // Sem resposta, transferência nem IA na conversa do número inativo; o atendente segue o menor privilégio
-        // (vê só as atribuídas a ele e a fila, e a conversa não entra na fila).
+        // Sem resposta, transferência nem IA na conversa do número inativo.
         Assert.Single(motor.Contextos);
         Assert.Equal(0L, await amb.ContarAsync($"outbox where tenant_id = @tenant and conversa_id = '{conversaInativa}'"));
-        Assert.Equal(0, doAtendente.GetArrayLength());
+        // Decisão 53 (M2): o atendente vê o resumo da sinalizada não atribuída, com telefone parcialmente oculto, mas
+        // não o conteúdo, e não a assume fora da fila (a conversa não entra na fila).
+        var resumo = Assert.Single(doAtendente.EnumerateArray());
+        Assert.Equal(conversaInativa, resumo.GetProperty("id").GetGuid());
+        Assert.StartsWith("****", resumo.GetProperty("waIdCliente").GetString(), StringComparison.Ordinal);
+        Assert.False(resumo.GetProperty("naFila").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await api.Cliente(chaveAtendente).GetAsync(new Uri($"/supervisao/conversas/{conversaInativa}", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.Cliente(chaveAtendente).PostAsync(new Uri($"/supervisao/conversas/{conversaInativa}/assumir", UriKind.Relative), null)).StatusCode);
+        Assert.Equal("Automatico", await amb.ConsultarAsync<string>($"select estado from conversas where id = '{conversaInativa}'"));
     }
 
     // ------------------------------------------------------------------ conhecimento do cliente por número (decisão 39)

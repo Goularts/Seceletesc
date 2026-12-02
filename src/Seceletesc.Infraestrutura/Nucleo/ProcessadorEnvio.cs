@@ -67,6 +67,8 @@ public sealed class ProcessadorEnvio(
                 // Reserva expirou durante um envio (queda do worker): não se sabe se saiu. Nunca reenviar.
                 await AtualizarAsync(c, tx, outboxId, "incerta", "lease expirado durante o envio", null, null, false, t, textoMascarado: Mascarado(item.Texto), codigo: "lease_expirado").ConfigureAwait(false);
                 await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, item.ConversaId, "envio_incerto", new { outbox = outboxId, motivo = "lease expirado" }, t).ConfigureAwait(false);
+                // Um humano precisa conferir se a mensagem chegou, como em todo envio incerto (invariante 3; REG-020).
+                await TransferirParaSupervisaoAsync(c, tx, item.ConversaId, "envio incerto (reserva vencida durante o envio)", t).ConfigureAwait(false);
                 return (ResultadoCiclo.Incerta, null);
             }
 
