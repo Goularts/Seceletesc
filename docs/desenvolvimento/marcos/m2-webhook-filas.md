@@ -104,9 +104,9 @@ Nenhuma decisão pendente.
 
 ## 6. Plano e critérios de aceitação
 
-- [ ] Classificação individual dos erros da Meta com fundamentação documental; nova tentativa só para o não submetido (conexão não estabelecida, credencial, pausa, situação mudada);  nunca repetida; HTTP 429 incerto; testes de cada caso com cargas no formato da Meta (decisão 48)
+- [ ] Classificação individual dos erros da Meta com fundamentação documental; nova tentativa só para o não submetido (conexão não estabelecida, credencial, pausa, situação mudada); `Incerta` nunca repetida; HTTP 429 incerto; testes de cada caso com cargas no formato da Meta (decisão 48)
 - [ ] Controle preventivo por escopo (número, conversa, WABA, app) sem gastar tentativa das não submetidas, com espera crescente e teto; mensagem não submetida nunca marcada incerta
-- [ ] Não submetida: espera crescente no banco limitada por ; esgotada, cancela, registra e aciona a supervisão sem aviso nem nova geração
+- [ ] Não submetida: espera crescente no banco limitada por `expira_em`; esgotada, cancela, registra e aciona a supervisão sem aviso nem nova geração
 - [ ] Credencial lida com reconferência das etapas e do marco, travando número, conta e credencial durante a chamada; desligar espera o envio em curso; exceção depois do HTTP é incerta
 - [ ] Ordem por conversa preservada com espera e com dois trabalhadores
 - [ ] Rodízio: empresa B servida em poucos ciclos com A tendo 1000 itens; sem reserva dupla; empresa travada ou pausada não gera falsa fila vazia
@@ -120,7 +120,7 @@ Nenhuma decisão pendente.
 - [ ] Transação final do envio sem o token de desligamento
 - [ ] Permissões mínimas da 0012 com testes negativos
 - [ ] Documentos: regras, decisões, matriz, plano 4.13, guia, OpenAPI
-- [ ] Revisão final (, ) registrada com disposição de cada achado; retrabalho registrado
+- [ ] Revisão final (`seguranca`, `guardiao-regras`) registrada com disposição de cada achado; retrabalho registrado
 
 ## 7. Agentes
 
