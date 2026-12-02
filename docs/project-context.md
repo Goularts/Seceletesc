@@ -96,6 +96,7 @@ Não presumir. Decisões puramente técnicas (estrutura da solução, estratégi
 - Retomada após liberação: a IA responde mensagens recebidas durante o controle humano? (Padrão no plano: não.)
 - Endereço particular sem CEP (ex.: "Rua X, 100") não é detectado como dado protegido: entra como texto. Ampliar o detector para endereços? (limite registrado na F4.5)
 - Mensagem que chega depois da liberação com horário anterior a ela: hoje é registrada e a IA não a trata (não pertence ao período da IA), sem acionar ninguém. Acionar a supervisão nesse caso? (F4.5)
+- Mensagem automática com o número inativo no momento do envio (durante a pausa): hoje é cancelada **e transfere** para a supervisão (M1); a mesma mensagem, se o envio for tentado depois da reativação, é cancelada **sem** transferência (decisão 45). Alinhar à decisão 45 (cancelar, registrar e sinalizar, sem transferência; recomendado pela revisão final da M2, G-I2) ou manter? (Padrão atual: manter a M1.)
 - Mensagens que não são texto (mídia, áudio, edição): a IA trata? (Padrão no plano: vão para supervisão. Reações: decididas, só registro.)
 - Esclarecimento: em quais assuntos é permitido e como é gerado? (Padrão no plano: desligado.)
 - Cliente identificado pelo telefone: como tratar número compartilhado ou reciclado?

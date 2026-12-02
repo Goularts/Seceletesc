@@ -71,6 +71,8 @@ O que depende de você, em ordem de necessidade. **Nada aqui é obrigatório ago
   3. **Ativação do envio:** `habilitar-envio --tenant ID --phone-number-id ID_DO_NUMERO --operador "Seu nome" --motivo "..."`. Só é aceita com as etapas 1 e 2 cumpridas. **Nada sai** enquanto `WhatsApp:EnvioHabilitado` estiver desligado na API.
 
   Os comandos rodam com `dotnet run --project src\Seceletesc.Api -- COMANDO ...` e a variável `SECELETESC_CONEXAO_DONO`. Para desfazer: `desabilitar-envio`, `revogar-operacao` (também desliga o envio) e `desconectar-conta` (revoga a credencial, a autorização operacional e o envio dos números; ao reconectar, as três etapas são refeitas).
+
+  Consultas do operador (só leitura, M2): `listar-eventos-recusados` mostra os eventos do webhook que não puderam ser associados a uma empresa (número ou WABA desconhecidos, campo não suportado, carga inválida, divergência de WABA), só com metadados; `listar-ocorrencias --tenant ID` mostra os eventos da conta do WhatsApp da empresa e os eventos de cliente que não entraram na conversa. O administrador da empresa vê os da própria empresa no painel (`GET /supervisao/whatsapp/ocorrencias`).
 - **Como verificar:** depois do item B4, a Meta valida a URL do webhook (ela chama `GET /whatsapp/webhook` e recebe o desafio).
 - **Custo:** criar a conta e o app não custa nada. As mensagens têm preço definido pela Meta e são pagas pelo cliente: tabela oficial em https://developers.facebook.com/docs/whatsapp/pricing
 - **Obrigatório agora?** Não. **O envio continua desligado** até sua autorização explícita (`WhatsApp:EnvioHabilitado` e, por número, `habilitar-envio`).
