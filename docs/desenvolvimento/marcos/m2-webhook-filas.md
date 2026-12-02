@@ -37,31 +37,32 @@ Risco: alto
 
 ## 3. Impactos e casos extremos
 
-Desenho revisto depois da revisão preventiva (seção 4). O que é técnico já está decidido aqui. O que depende do Victor está marcado "Q" e vai na consulta da seção 5.
+Desenho final, depois da revisão preventiva (seção 4) e das decisões 45 a 53 (seção 5).
 
 | Tema | Caso | Tratamento |
 |---|---|---|
-| Nova tentativa: o que é seguro | A documentação da Meta (lida em 2026-12-01) não diz qual status HTTP vem no limite de taxa nem que a mensagem recusada não foi processada; só orienta "espere e tente de novo" (130429, 131056, 4, 80007) | Comprovadamente seguro, sem depender da Meta: nenhuma conexão estabelecida (recusada, host não encontrado, rede inalcançável) e falha antes de qualquer HTTP (leitura da credencial). Códigos de limite: **Q4**. Hoje o HTTP 429 já volta para a fila; isso passa a seguir a resposta da Q4. 5xx, 131000, 131016, resposta sem wamid e lease vencido continuam `Incerta`, nunca repetidos. Guardar só o código numérico, nunca a mensagem de erro |
-| Nova tentativa: escopo | O limite da Meta vale por número (ou par número e cliente), não por mensagem | Pausa por número (`pausa_envio_numero`), sem gastar tentativa de cada mensagem. Tentativas por mensagem só para as falhas próprias da mensagem. Espera crescente calculada no banco, por função mínima, com teto e sem passar de `expira_em` |
-| Nova tentativa: esgotada ou vencida | A mensagem não sairá | Cancela; registro e supervisão, como a decisão 32 já prevê para falha de entrega. Nunca gera aviso de transferência nem nova geração. A mensagem humana que não sai aparece para o autor no painel (S15) |
-| Hoje | `NaoEnviada` já volta à fila com espera fixa de cerca de 60 s (lease), sem limite | Correção do diagnóstico inicial deste plano |
-| Ordem por conversa | A espera pode inverter mensagens da mesma conversa; dois trabalhadores também | `reservar_envio` não reserva um item se houver item mais antigo e não terminal na mesma conversa. `conversa_id` e número passam a constar em `fila_envio` (preenchidos por empresa na migração) |
-| Rodízio entre empresas | Empresa com muitas mensagens não atrasa as outras; empresa nova entra primeiro | Empresa servida há mais tempo primeiro; dentro dela, a mensagem mais antiga disponível e destravada; recua para a próxima empresa se a primeira estiver toda travada ou pausada. Índices em `fila_envio`. Teste com 1000 itens de uma empresa e concorrência sem reserva dupla |
-| S4: respostas e avisos aprovados antes da reativação | Uma resposta ainda válida sairia depois da reativação | Conferido de forma atômica com a leitura da credencial (`credencial_envio` recebe a criação da mensagem e exige `criada_em >= operacional_desde` do número da conversa), nos três motivos de pausa (envio desligado, autorização revogada, conta desconectada). A pausa do número A não afeta o número B. O que acontece com a conversa: **Q1**. Critério (criação da resposta ou da mensagem que a originou): **Q3** |
-| S4: mensagem humana criada antes da reativação | Antes ou durante a pausa | **Q2** |
-| Interruptor geral | Itens acumulados com o interruptor desligado sairiam ao ligar | Teto técnico para a validade da mensagem automática na política (só restringe) e o trabalhador cancela o que vence. Informado ao Victor |
-| Resposta desatualizada | O cliente manda nova mensagem enquanto a resposta espera | **Q5** |
-| Eventos de conta | `account_update`, `phone_number_quality_update` e `account_alerts` chegam sem `phone_number_id` e eram descartados pelo leitor | Leitor e eventos novos. Empresa resolvida pela WABA cadastrada (função mínima, só para o papel da aplicação), mesmo desconectada. Tabela própria com RLS, idempotente, imutável, só com valores enumerados (sem texto livre). Sem efeito no envio até a M4. Quem vê: **Q7** |
-| Divergência de WABA | `phone_number_id` de uma empresa com `entry.id` de outra WABA | Registrada como divergência, sem bloquear: o significado do `entry.id` não está confirmado (revisão da M1, S1). Não presumido |
-| Eventos recusados (sem empresa) | Número desconhecido, carga inválida assinada, campo não suportado | Tabela da plataforma, sem empresa. Guarda só campo, tipo, `phone_number_id` ou WABA, motivo enumerado e horário; nunca wamid, wa_id, nome nem texto. Idempotência por HMAC (segredo de configuração) de cada `change`. Gravação por função mínima; nenhum papel da aplicação lê; leitura só pelo dono (comando de operação). Nada é gravado antes de conferir a assinatura. JSON inválido assinado passa a ser registrado e responde 200, para a Meta não reenviar por 7 dias |
-| Evento de cliente de empresa identificada que não entra na conversa | Erro de dado, ou número não cadastrado de uma WABA cadastrada | **Q6**. Nunca na tabela sem empresa. Erros guardam só o SQLSTATE |
-| Marco (decisão 44) | Mesmo segundo do marco; relógios da Meta e do banco podem divergir | Ambígua quando não for claramente posterior ao marco, com margem conservadora de alguns segundos (só aumenta o que fica sinalizado, sem processamento). Mensagem ambígua fica fora do contexto da IA também na próxima resposta |
-| Visto (decisão 43) | Corrida entre a tela e o clique; webhook atrasado | Uma visualização por mensagem sinalizada (o cliente informa as mensagens exibidas); "sinal pendente" é mensagem sinalizada sem visualização. Autoria e horário vêm do banco (usuário comprovado), append-only, com RLS. Abrir a conversa não conta como visto. Compartilhado ou individual e filtro: **Q8** |
-| Atendente (decisão 42) | Conversa sinalizada não atribuída | **Q9** |
-| Desligamento do trabalhador | `NaoEnviada` durante o desligamento ficava "enviando" e virava incerta | A transação final não usa o token de desligamento |
-| Testes existentes | Fila esvaziada até `FilaVazia`; `NaoEnviada` devolvida; número desconhecido "ignorado sem gravar nada"; leitor do webhook; filtro `foraDeOperacao` | Ajustados sem retirar asserção de regra; novo resultado de ciclo "adiada"; utilitário de teste que antecipa a espera (sem esperas reais com relógio falso); identificadores únicos nos testes da tabela sem empresa |
-| Permissões | Funções novas para o trabalhador, a aplicação e a supervisão | Concessões mínimas na 0012 e testes negativos em `TravasDoBancoTestes` (aplicação não reserva nem adia; ninguém lê recusados) |
-| Documentos e demonstração | Regras, matriz, guia, OpenAPI, simulador | Decisões 42 a 44 nos documentos (feito nesta branch); `governanca-conhecimento.md` 3a (visibilidade do atendente) conforme Q9; comando para listar recusados e eventos de conta; cargas simuladas de conta |
+| Nova tentativa: o que é seguro (decisão 48) | A documentação da Meta (relida em 2026-12-02) não diz, para nenhum código com orientação de "tente de novo" (4, 80007, 130429, 131056, 131000, 131016), que a mensagem não saiu; não associa status HTTP aos códigos e manda tratar pelo código | Repetição só com evidência produzida pelo próprio sistema: nenhuma conexão estabelecida (recusada, host não encontrado, rede inalcançável), falha antes de qualquer HTTP (leitura da credencial) e mensagem não submetida (pausa ativa; número mudou de situação entre a validação e a credencial). Toda resposta de erro da Meta, inclusive HTTP 429, é `Incerta` (nunca repetida), salvo 130472 e 131049, que a documentação diz explicitamente não enviadas/entregues (`FalhaDefinitiva`, também sem repetição). Classificação por código, com a citação, em `docs/desenvolvimento/classificacao-erros-meta.md`. Só o código numérico é guardado |
+| Controle preventivo (decisão 48) | Um limite de taxa não pode virar transferência em massa das mensagens ainda não submetidas | O código pausa o escopo afetado: 130429 o número; 131056 a conversa (par número e cliente, sem guardar o telefone); 80007 a WABA; 4 o app (todas as empresas: o limite é do app da plataforma); HTTP 429 sem código, o número. Espera crescente por escopo, com teto. Erros de configuração (token, permissão, conta restrita, número não registrado) pausam a WABA ou o número por alguns minutos. Na pausa, as mensagens esperam na fila sem gastar tentativa; vencidas, a regra existente cancela e aciona a supervisão. A mensagem que recebeu o erro é incerta e vai para a supervisão |
+| Não submetida | Conexão não estabelecida, credencial ilegível | Volta à fila com espera crescente calculada no banco (função mínima), limitada por `expira_em`; esgotadas as tentativas, cancela, registra e aciona a supervisão (decisão 32). Nunca gera aviso de transferência nem nova geração |
+| Hoje | `NaoEnviada` volta à fila com espera fixa de cerca de 60 s (lease), sem limite; HTTP 429 era `NaoEnviada` | Corrigido conforme acima |
+| Janela entre validação, credencial e envio | Operador desliga o número depois da validação | `credencial_envio(número, criação da mensagem)` reconfere as três etapas e o marco de reativação e trava em modo compartilhado número, conta e credencial na mesma transação em que a chamada HTTP acontece: desligar, revogar ou desconectar espera o envio em curso; depois de confirmado, nenhum envio começa com a situação antiga. Se a situação mudou entre a validação e a credencial, a mensagem não é submetida e volta para ser revalidada. Exceção depois de iniciar o HTTP é incerta |
+| Ordem por conversa | A espera pode inverter mensagens da mesma conversa; dois trabalhadores também | `reservar_envio` não reserva item com item mais antigo e não terminal na mesma conversa. `conversa_id`, número e criação passam a constar em `fila_envio` |
+| Rodízio entre empresas | Empresa com muitas mensagens não atrasa as outras; empresa nova entra primeiro | Empresa servida há mais tempo primeiro (nova, antes de todas); dentro dela, a mais antiga disponível, destravada e sem pausa; empresa toda travada ou pausada passa a vez (sem falsa fila vazia). Teste com 1000 itens e concorrência sem reserva dupla |
+| Reativação: mensagem automática (decisões 45 e 47) | Resposta ou aviso ainda válido sairia depois da reativação | Cancelada se criada antes do marco do número da conversa (conferido na validação e na leitura da credencial), nas três causas de pausa. Motivo registrado, sinal no painel, sem transferência. A pausa do número A não afeta o B. Resposta não nasce durante uma pausa (a decisão confere o número operacional) |
+| Reativação: mensagem humana (decisão 46) | Criada antes ou durante a pausa | Cancelada e registrada; aparece para o autor (lista das suas mensagens não enviadas) e para a supervisão (sinal na conversa); estado inalterado |
+| Validade | Itens acumulados (trabalhador parado) sairiam ao voltar | Sem regra nova: a política já limita a validade da mensagem automática a 1 hora e a humana vale 10 minutos; a espera nunca passa de `expira_em`; o vencido é cancelado com supervisão |
+| Resposta desatualizada (decisão 49) | O cliente manda nova mensagem enquanto a resposta espera | Na validação do envio, resposta automática com mensagem do cliente posterior (não reação, não sinalizada) é cancelada sem transferência. A ordem vem do instante de inserção (`clock_timestamp`), tomado com a conversa travada. O contexto da nova resposta exclui as respostas que serão canceladas e mantém as mensagens que as originaram. A que já está "enviando" não é cancelável |
+| Eventos de conta (decisão 51) | `account_update`, `phone_number_quality_update` e `account_alerts` chegam sem `phone_number_id` e eram descartados | Lidos e associados pela WABA cadastrada (`entry.id`, mesmo desconectada), por função mínima. Tabela da empresa com RLS, idempotente (HMAC), imutável, só valores enumerados (`A-Z0-9_`), sem texto livre nem telefone. Sem efeito no envio até a M4. Leitura pelo administrador da empresa (RLS e serviço) e pelos operadores |
+| Eventos recusados | WABA ou número desconhecido, carga inválida assinada, campo não suportado, divergência de WABA | Tabela da plataforma, sem empresa: campo, tipo, identificador da Meta, motivo enumerado, horário e HMAC; nunca wamid, wa_id, nome nem texto. Gravação por função mínima; nenhum papel da aplicação lê; leitura só pelo dono (comando). Nada antes da assinatura. JSON inválido assinado é registrado e responde 200 |
+| Evento de cliente que não entra (decisão 50) | Número cadastrado, mas o registro falha por erro de dado | Registrado na empresa dona do número (associação comprovada pelo cadastro) só com metadados (campo, tipo, SQLSTATE, horário, HMAC), visível ao administrador. Número não cadastrado, ainda que de WABA cadastrada, fica na plataforma (o `entry.id` como prova de associação não foi confirmado: revisão da M1, S1) |
+| Divergência de WABA | `phone_number_id` de uma empresa com `entry.id` de outra WABA | Registrada na plataforma, sem bloquear |
+| Marco (decisão 44) | Mesmo segundo do marco; relógios da Meta e do banco | O horário da Meta tem resolução de segundos (truncado, o que só antecipa a mensagem) e o relógio da Meta pode estar adiantado em relação ao banco. Processável só a partir de `operacional_desde + 2 s`; antes, sinalizada como ambígua, sem IA e fora do contexto das próximas respostas. Testado nos limites |
+| Visto (decisões 43 e 52) | Corrida entre a tela e o clique | Uma visualização por mensagem sinalizada, compartilhada (o cliente informa as mensagens exibidas). Autoria e horário do banco (usuário comprovado), append-only, RLS; o banco confere que o usuário pode ver o conteúdo. Abrir a conversa não marca. Filtro de pendentes. Não muda estado nem atribuição |
+| Atendente (decisões 42 e 53) | Conversa sinalizada não atribuída | Resumo na listagem, telefone parcialmente oculto, sem detalhe nem "visto"; assumir continua só pela fila; a reativação não muda estado |
+| Desligamento do trabalhador | Resultado do envio perdido no desligamento | A transação final não usa o token de desligamento |
+| Testes existentes | `FilaVazia`, `NaoEnviada` devolvida, 429 devolvido, número desconhecido "ignorado sem gravar nada", leitor, filtro `foraDeOperacao` | Ajustados sem retirar asserção de regra |
+| Permissões | Funções novas para trabalhador, aplicação e supervisão | Concessões mínimas na 0012 e testes negativos |
+| Documentos e demonstração | Regras, matriz, guia, OpenAPI | Decisões 42 a 53; `governanca-conhecimento.md` 3a; comando para listar recusados e eventos de conta |
 
 ## 4. Revisão preventiva
 
@@ -86,27 +87,40 @@ O que mudou no plano por causa da revisão: tudo o que está na seção 3 como t
 
 ## 5. Decisões humanas
 
-Consulta única ao Victor (2026-12-01). Pendente até a resposta:
+Consulta única ao Victor (2026-12-01), respondida em 2026-12-02. Registradas como decisões 45 a 53 em `docs/project-context.md`:
 
-- Q1 a Q9: pendente (texto completo no relatório da consulta).
+- Q1 (a): resposta ou aviso anterior à reativação: cancelar, registrar, sinalizar, sem transferência (decisão 45).
+- Q2 (a): mensagem humana anterior à reativação: cancelar, registrar, informar autor e supervisão (decisão 46).
+- Q3 (a, com condições): criação da resposta, com origem recebida em período ativo, limites de atraso e autorizações reconferidas (decisão 47).
+- Q4 (b): nenhuma repetição sem evidência de não submissão ou de rejeição sem envio; classificação individual documentada; controle preventivo no escopo afetado (decisão 48).
+- Q5 (a): nova mensagem cancela respostas automáticas não submetidas; nova resposta considera todas as elegíveis (decisão 49).
+- Q6 (a, com condições): lado da empresa só com associação comprovada; o resto, só na plataforma (decisão 50).
+- Q7 (b): administrador da empresa vê os eventos da própria conta (decisão 51).
+- Q8 (a): visto compartilhado (decisão 52).
+- Q9 (b): resumo das não atribuídas, sem assumir fora da fila (decisão 53).
+- Orientações complementares: margem do marco justificada e testada nos limites; teto da validade apoiado na política existente; sem janela entre a leitura da credencial e o envio.
+
+Nenhuma decisão pendente.
 
 ## 6. Plano e critérios de aceitação
 
-- [ ] Nova tentativa só nos casos comprovadamente seguros (conexão não estabelecida, credencial) e nos códigos da Q4 conforme a resposta; `Incerta` nunca repetida, com testes de cada caso e cargas no formato da Meta
-- [ ] Pausa por número com espera crescente no banco, limitada por `expira_em`; esgotada, cancela, registra e aciona a supervisão sem aviso nem nova geração
+- [ ] Classificação individual dos erros da Meta com fundamentação documental; nova tentativa só para o não submetido (conexão não estabelecida, credencial, pausa, situação mudada);  nunca repetida; HTTP 429 incerto; testes de cada caso com cargas no formato da Meta (decisão 48)
+- [ ] Controle preventivo por escopo (número, conversa, WABA, app) sem gastar tentativa das não submetidas, com espera crescente e teto; mensagem não submetida nunca marcada incerta
+- [ ] Não submetida: espera crescente no banco limitada por ; esgotada, cancela, registra e aciona a supervisão sem aviso nem nova geração
+- [ ] Credencial lida com reconferência das etapas e do marco, travando número, conta e credencial durante a chamada; desligar espera o envio em curso; exceção depois do HTTP é incerta
 - [ ] Ordem por conversa preservada com espera e com dois trabalhadores
-- [ ] Rodízio: empresa B servida em poucos ciclos com A tendo 1000 itens; sem reserva dupla; empresa travada não gera falsa fila vazia
-- [ ] S4 atômico em `credencial_envio`, nas três causas de pausa, por número; teste com e sem espera; Q1, Q2 e Q3 aplicadas
-- [ ] Q5 aplicada (resposta desatualizada)
-- [ ] Teto da validade automática na política
-- [ ] Eventos de conta lidos, associados à WABA cadastrada, idempotentes, sem texto livre; Q7 aplicada
-- [ ] Recusados: número desconhecido, carga inválida assinada e campo não suportado registrados só com metadados e HMAC, idempotentes, sem leitura pelos papéis da aplicação; nada antes da assinatura; Q6 aplicada
-- [ ] Decisão 44: mesmo segundo e margem conservadora sinalizados, sem IA e fora do contexto da próxima resposta
-- [ ] Decisão 43 e Q8: visto por mensagem, autoria do banco, nova mensagem exige nova visualização, histórico preservado
-- [ ] Decisão 42 e Q9 aplicadas, com teste de menor privilégio
+- [ ] Rodízio: empresa B servida em poucos ciclos com A tendo 1000 itens; sem reserva dupla; empresa travada ou pausada não gera falsa fila vazia
+- [ ] Reativação: automática anterior ao marco cancelada e sinalizada sem transferência (decisão 45); humana cancelada e informada ao autor e à supervisão (decisão 46); critério da criação com as condições da decisão 47; número A não afeta B; nas três causas de pausa
+- [ ] Resposta desatualizada cancelada sem transferência; contexto da nova resposta sem a cancelada e com a mensagem que a originou; enviando não cancelada (decisão 49)
+- [ ] Validade: sem regra nova; espera nunca passa de - [ ] Eventos de conta lidos, associados à WABA cadastrada, idempotentes, sem texto livre; só o administrador da empresa lê (decisão 51)
+- [ ] Recusados na plataforma só com metadados e HMAC, idempotentes, sem leitura pelos papéis da aplicação, nada antes da assinatura; evento de cliente com empresa comprovada registrado e visível ao administrador (decisão 50)
+- [ ] Decisão 44: margem de 2 s testada nos limites, ambígua sinalizada, sem IA e fora do contexto
+- [ ] Visto compartilhado por mensagem, autoria do banco, só quem vê o conteúdo, nova mensagem restabelece a pendência, sem mudar estado (decisões 43 e 52)
+- [ ] Atendente: resumo das não atribuídas sinalizadas com telefone oculto, sem detalhe, sem assumir fora da fila; reativação não muda a fila (decisões 42 e 53)
+- [ ] Transação final do envio sem o token de desligamento
 - [ ] Permissões mínimas da 0012 com testes negativos
-- [ ] Documentos: regras, matriz, plano 4.13, guia, OpenAPI, demonstração
-- [ ] Revisão final (`seguranca`, `guardiao-regras`) registrada com disposição de cada achado; retrabalho registrado
+- [ ] Documentos: regras, decisões, matriz, plano 4.13, guia, OpenAPI
+- [ ] Revisão final (, ) registrada com disposição de cada achado; retrabalho registrado
 
 ## 7. Agentes
 
