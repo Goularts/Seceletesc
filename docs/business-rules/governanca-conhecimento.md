@@ -76,9 +76,9 @@ Decisão do Victor (2026-11-25). Toda autorização é validada pelo backend; o 
 
 | Papel | Pode | Não pode |
 |---|---|---|
-| **Atendente** | ver as conversas atribuídas a ele e a fila de atendimentos disponíveis; pegar um atendimento da fila; assumir e responder os atendimentos atribuídos a ele; registrar orientações e sugestões de conhecimento | ver conversas atribuídas a outros; aprovar conhecimento; alterar a política; liberar a conversa para a IA; encerrar pendências de retomada |
+| **Atendente** | ver as conversas atribuídas a ele e a fila de atendimentos disponíveis; ver o resumo (telefone parcialmente oculto) das conversas sinalizadas não atribuídas (decisões 42 e 53); marcar como vistas as mensagens sinalizadas das conversas atribuídas a ele (decisão 52); pegar um atendimento da fila; assumir e responder os atendimentos atribuídos a ele; registrar orientações e sugestões de conhecimento | ver conversas atribuídas a outros; ver o conteúdo de conversa sinalizada não atribuída ou assumi-la fora da fila; aprovar conhecimento; alterar a política; liberar a conversa para a IA; encerrar pendências de retomada |
 | **Supervisor** | o que o atendente faz, em todas as conversas da empresa; gerenciar a fila (atribuir, reatribuir, retirar); liberar conversas e encerrar pendências de retomada; revisar, editar, classificar e rejeitar sugestões; aprovar conhecimento operacional comum (PUB, INT, TMP) | aprovar NEG, EXC, RES ou CLI; revogar; alterar a política |
-| **Administrador** | o que o supervisor faz; gerenciar usuários, papéis e a política; aprovar conhecimento de maior risco; revogar conhecimento publicado; definir permissões e restrições | dispensar auditoria, isolamento de dados ou aprovação humana obrigatória |
+| **Administrador** | o que o supervisor faz; gerenciar usuários, papéis e a política; ver os eventos operacionais da conta do WhatsApp da empresa e os eventos de cliente que não entraram na conversa (decisões 50 e 51); aprovar conhecimento de maior risco; revogar conhecimento publicado; definir permissões e restrições | dispensar auditoria, isolamento de dados ou aprovação humana obrigatória |
 
 ### Visibilidade (menor privilégio)
 

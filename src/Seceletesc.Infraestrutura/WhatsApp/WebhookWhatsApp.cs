@@ -157,9 +157,13 @@ public static class LeitorWebhookWhatsApp
             }
 
             var waba = Identificador(Texto(entrada, "id"));
+
+            // A chave de idempotência inclui a entrada (entry.id e entry.time): o mesmo conteúdo de outra WABA, ou o mesmo
+            // evento em outro momento, é outro registro; o reenvio da mesma entrega pela Meta continua idempotente (REG-022).
+            var contexto = "entrada|" + (Texto(entrada, "id") ?? "") + "|" + (entrada.TryGetProperty("time", out var instante) ? instante.GetRawText() : "") + "|";
             foreach (var mudanca in mudancas)
             {
-                var bruto = mudanca.GetRawText();
+                var bruto = contexto + mudanca.GetRawText();
                 var campo = Texto(mudanca, "field");
                 var valor = mudanca.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Object ? v : default;
                 if (campo is "messages" or "smb_message_echoes")
@@ -341,8 +345,26 @@ public static class LeitorWebhookWhatsApp
         }
     }
 
-    private static string? Texto(JsonElement e, string nome) =>
-        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    /// <summary>
+    /// Texto de uma propriedade, ou nulo. Escape inválido em UTF-16 (surrogate isolado, como "\ud800") faz o .NET lançar
+    /// ao decodificar: o valor é tratado como ilegível (nulo), sem derrubar o lote (REG-023).
+    /// </summary>
+    private static string? Texto(JsonElement e, string nome)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(nome, out var v) || v.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        try
+        {
+            return v.GetString();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
 
     private static bool Lista(JsonElement e, string nome, out JsonElement.ArrayEnumerator itens)
     {

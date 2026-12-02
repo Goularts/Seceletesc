@@ -161,7 +161,7 @@ public sealed class ProcessadorWebhookWhatsApp(NpgsqlDataSource dataSourceApp, P
             await using var cmd = new NpgsqlCommand("""
                 insert into ocorrencias_whatsapp (tenant_id, origem, waba_id, phone_number_id, campo, evento, detalhe, chave)
                 values (@t, @o, @w, @n, @c, @e, @d, @k)
-                on conflict (tenant_id, chave) do nothing
+                on conflict do nothing
                 """, c, tx);
             cmd.Parameters.AddWithValue("t", tenant);
             cmd.Parameters.AddWithValue("o", origem);
@@ -171,6 +171,8 @@ public sealed class ProcessadorWebhookWhatsApp(NpgsqlDataSource dataSourceApp, P
             cmd.Parameters.AddWithValue("e", evento);
             cmd.Parameters.AddWithValue("d", (object?)detalhe ?? DBNull.Value);
             cmd.Parameters.AddWithValue("k", chave);
+            // Sem alvo no "on conflict": com alvo, o Postgres exige SELECT, que a aplicação não tem (só grava). A única
+            // restrição única além do id aleatório é (tenant_id, chave), então o efeito é o mesmo (REG-021).
             return await cmd.ExecuteNonQueryAsync(t).ConfigureAwait(false);
         }, ct);
 
