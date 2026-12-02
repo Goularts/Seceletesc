@@ -144,24 +144,29 @@ public static class EndpointsWhatsApp
                 return Results.StatusCode(StatusCodes.Status401Unauthorized);
             }
 
-            IReadOnlyList<EventoWhatsApp> eventos;
+            // Só depois da assinatura: chave de idempotência dos registros (HMAC derivado do App Secret, nada em claro).
+            var chaves = new ChaveIdempotenciaWebhook(opcoes.AppSecret);
+            LoteWebhook lote;
             try
             {
-                eventos = LeitorWebhookWhatsApp.Ler(Encoding.UTF8.GetString(corpo));
+                lote = LeitorWebhookWhatsApp.LerLote(Encoding.UTF8.GetString(corpo), chaves);
             }
             catch (JsonException)
             {
-                LogRecusado(logger, "JSON inválido", ip, null);
-                return Results.StatusCode(StatusCodes.Status400BadRequest);
+                // Assinada pela Meta, mas ilegível: registrada na plataforma só com o HMAC e respondida com 200, para a
+                // Meta não reenviar por dias algo que nunca será lido.
+                LogRecusado(logger, "JSON inválido (assinado; registrado)", ip, null);
+                await processador.RegistrarCargaInvalidaAsync(chaves.Calcular(corpo), ct);
+                return Results.Ok();
             }
 
-            if (eventos.Count > MaximoEventosPorLote)
+            if (lote.Total > MaximoEventosPorLote)
             {
                 LogRecusado(logger, "lote grande demais", ip, null);
                 return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
             }
 
-            var r = await processador.ProcessarAsync(eventos, ct);
+            var r = await processador.ProcessarAsync(lote, ct);
             LogProcessado(logger, r.Registrados, r.Repetidos, r.Ignorados + r.Recusados, null);
             return Results.Ok();
         }).RequireRateLimiting(PoliticaLimiteTaxa);

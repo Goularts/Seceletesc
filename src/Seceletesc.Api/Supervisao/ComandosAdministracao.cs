@@ -10,7 +10,8 @@ namespace Seceletesc.Api.Supervisao;
 internal static class ComandosAdministracao
 {
     private static readonly string[] Comandos = ["migrar", "criar-tenant", "criar-supervisor", "alterar-papel", "desativar-supervisor", "registrar-numero", "gerar-chaves",
-        "conectar-conta", "registrar-credencial", "desconectar-conta", "autorizar-operacao", "revogar-operacao", "habilitar-envio", "desabilitar-envio", "gerar-chave-credenciais"];
+        "conectar-conta", "registrar-credencial", "desconectar-conta", "autorizar-operacao", "revogar-operacao", "habilitar-envio", "desabilitar-envio", "gerar-chave-credenciais",
+        "listar-eventos-recusados", "listar-ocorrencias"];
 
     public static bool EhComando(string arg) => Comandos.Contains(arg, StringComparer.Ordinal);
 
@@ -56,6 +57,20 @@ internal static class ComandosAdministracao
             case "registrar-numero" or "conectar-conta" or "registrar-credencial" or "desconectar-conta" or "autorizar-operacao"
                 or "revogar-operacao" or "habilitar-envio" or "desabilitar-envio":
                 return await ComandosPlataforma.ExecutarAsync(args, conexao).ConfigureAwait(false);
+            case "listar-eventos-recusados":
+                foreach (var e in await OperacoesPlataforma.ListarEventosRecusadosAsync(conexao).ConfigureAwait(false))
+                {
+                    Console.WriteLine($"{e.RecebidoEm:O}  {e.Motivo,-20}  campo={e.Campo ?? "-"}  tipo={e.Tipo ?? "-"}  id={e.Identificador ?? "-"}");
+                }
+
+                return 0;
+            case "listar-ocorrencias" when Guid.TryParse(Opcao(args, "--tenant"), out var empresa):
+                foreach (var o in await OperacoesPlataforma.ListarOcorrenciasAsync(conexao, empresa).ConfigureAwait(false))
+                {
+                    Console.WriteLine($"{o.RecebidaEm:O}  {o.Origem,-22}  {o.Campo}  {o.Evento}  {o.Detalhe ?? "-"}  waba={o.WabaId ?? "-"}  numero={o.PhoneNumberId ?? "-"}");
+                }
+
+                return 0;
             case "desativar-supervisor" when Guid.TryParse(Opcao(args, "--usuario"), out var usuario):
                 Console.WriteLine(await AdministracaoSupervisao.DesativarSupervisorAsync(conexao, usuario).ConfigureAwait(false) ? "Desativado." : "Usuário não encontrado.");
                 return 0;
@@ -76,6 +91,8 @@ internal static class ComandosAdministracao
                       autorizar-operacao | revogar-operacao --tenant <id> --phone-number-id <id> --operador "<nome>" --motivo "<motivo>"
                       habilitar-envio | desabilitar-envio --tenant <id> --phone-number-id <id> --operador "<nome>" --motivo "<motivo>"
                       gerar-chave-credenciais --pasta <pasta fora do Git>
+                      listar-eventos-recusados                 (webhook: eventos sem empresa, só metadados)
+                      listar-ocorrencias --tenant <id>         (eventos da conta e de cliente não registrados)
                     """).ConfigureAwait(false);
                 return 2;
         }

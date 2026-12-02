@@ -6,7 +6,11 @@ using System.Text.Json;
 namespace Seceletesc.Infraestrutura.WhatsApp;
 
 /// <summary>Evento do webhook da Cloud API, já separado por tipo (plano técnico, seção 4.8).</summary>
-public abstract record EventoWhatsApp(string PhoneNumberId, string Wamid, DateTimeOffset Em);
+public abstract record EventoWhatsApp(string PhoneNumberId, string Wamid, DateTimeOffset Em)
+{
+    /// <summary>De onde o evento veio no webhook (para registrar recusas e falhas); nulo em testes que leem só os eventos.</summary>
+    public OrigemWebhook? Origem { get; init; }
+}
 
 /// <summary>Mensagem de texto do cliente.</summary>
 public sealed record MensagemTextoWhatsApp(string PhoneNumberId, string Wamid, DateTimeOffset Em, string WaIdCliente, string Texto)
@@ -60,29 +64,89 @@ public static class AssinaturaWebhook
 }
 
 /// <summary>
-/// Lê o JSON do webhook (objeto whatsapp_business_account). Campos ausentes ou inesperados são ignorados: o leitor
-/// nunca lança por conteúdo do cliente; só JSON inválido gera <see cref="JsonException"/>.
-/// Assinados: "messages" (mensagens e status) e "smb_message_echoes" (coexistência).
+/// Chave de idempotência dos registros do webhook (eventos recusados, ocorrências): HMAC-SHA256 com uma chave derivada
+/// do App Secret (rótulo próprio, para o segredo não servir a dois propósitos com o mesmo valor). Só o hash é guardado;
+/// o material (que pode ter telefone ou texto do cliente) nunca sai daqui.
+/// </summary>
+public sealed class ChaveIdempotenciaWebhook
+{
+    private readonly byte[] _chave;
+
+    public ChaveIdempotenciaWebhook(string appSecret)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(appSecret);
+        _chave = HMACSHA256.HashData(Encoding.UTF8.GetBytes(appSecret), "seceletesc:idempotencia-webhook:v1"u8);
+    }
+
+    public string Calcular(string material) => Convert.ToHexStringLower(HMACSHA256.HashData(_chave, Encoding.UTF8.GetBytes(material)));
+
+    public string Calcular(ReadOnlySpan<byte> material) => Convert.ToHexStringLower(HMACSHA256.HashData(_chave, material));
+}
+
+/// <summary>Onde o evento de cliente veio no webhook: campo, entry.id (WABA informada) e chaves de idempotência.</summary>
+/// <param name="ChaveRecusa">HMAC da mudança e do tipo: um registro por mudança e tipo quando o número é desconhecido.</param>
+/// <param name="ChaveEvento">HMAC do evento: um registro por evento quando ele não entra na conversa.</param>
+public sealed record OrigemWebhook(string Campo, string? WabaEntrada, string ChaveRecusa, string ChaveEvento);
+
+/// <summary>Evento operacional da conta (decisão 51): só valores enumerados da Meta, sem texto livre.</summary>
+public sealed record OcorrenciaConta(string WabaId, string Campo, string Evento, string? Detalhe, string Chave);
+
+/// <summary>Evento recusado sem empresa: só metadados (plataforma).</summary>
+public sealed record RecusaWebhook(string? Campo, string? Tipo, string? Identificador, string Motivo, string Chave);
+
+public sealed record LoteWebhook(IReadOnlyList<EventoWhatsApp> Eventos, IReadOnlyList<OcorrenciaConta> Contas, IReadOnlyList<RecusaWebhook> Recusas)
+{
+    public int Total => Eventos.Count + Contas.Count + Recusas.Count;
+}
+
+/// <summary>
+/// Lê o JSON do webhook (objeto whatsapp_business_account). Campos ausentes ou inesperados nunca fazem o leitor lançar
+/// por conteúdo do cliente; só JSON inválido gera <see cref="JsonException"/>.
+/// Assinados: "messages" (mensagens e status) e "smb_message_echoes" (coexistência). Da conta (M2, decisão 51):
+/// "account_update", "phone_number_quality_update" e "account_alerts". Qualquer outro campo, ou mudança sem os dados
+/// mínimos, vira recusa (registrada só com metadados na plataforma).
 /// </summary>
 public static class LeitorWebhookWhatsApp
 {
     public const int TamanhoMaximoTexto = 4096 * 4;
+
+    public static readonly IReadOnlySet<string> CamposDaConta = new HashSet<string>(StringComparer.Ordinal) { "account_update", "phone_number_quality_update", "account_alerts" };
 
     /// <summary>Evento com identificador fora do formato é descartado (revisão da F4, S6).</summary>
     private static bool WaIdValido(string? v) => v is { Length: >= 6 and <= 20 } && v.All(char.IsAsciiDigit);
 
     private static bool WamidValido(string? v) => v is { Length: > 0 and <= 128 } && v.All(ch => ch is > ' ' and < (char)127);
 
+    /// <summary>Identificador da Meta (número, WABA) no formato aceito pelo banco.</summary>
+    private static string? Identificador(string? v) => v is { Length: > 0 and <= 64 } && v.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-') ? v : null;
+
+    private static string? CampoSeguro(string? v) => v is { Length: > 0 and <= 60 } && v.All(ch => ch is (>= 'a' and <= 'z') or '_') ? v : null;
+
+    /// <summary>Valor enumerado da Meta (A-Z, 0-9, _). Texto livre não passa.</summary>
+    private static string? Enumerado(string? v) => v is { Length: > 0 and <= 60 } && v.All(ch => ch is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_') ? v : null;
+
     /// <summary>Texto sem caracteres que o banco recusa (NUL) nem de controle, exceto quebras de linha e tabulação.</summary>
     private static string? Limpo(string? v) => v is null ? null : new string(v.Where(ch => !char.IsControl(ch) || ch is '\n' or '\r' or '\t').ToArray());
 
-    public static IReadOnlyList<EventoWhatsApp> Ler(string json)
+    /// <summary>Só os eventos de cliente (testes e ferramentas).</summary>
+    public static IReadOnlyList<EventoWhatsApp> Ler(string json) => LerLote(json, null).Eventos;
+
+    /// <param name="chaves">Sem chave (testes), os eventos saem sem origem e nada além deles é produzido.</param>
+    public static LoteWebhook LerLote(string json, ChaveIdempotenciaWebhook? chaves)
     {
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
         var eventos = new List<EventoWhatsApp>();
+        var contas = new List<OcorrenciaConta>();
+        var recusas = new List<RecusaWebhook>();
+        var lote = new LoteWebhook(eventos, contas, recusas);
         if (Texto(doc.RootElement, "object") != "whatsapp_business_account" || !Lista(doc.RootElement, "entry", out var entradas))
         {
-            return eventos;
+            if (chaves is not null)
+            {
+                recusas.Add(new RecusaWebhook(null, null, null, "campo_nao_suportado", chaves.Calcular("objeto|" + json)));
+            }
+
+            return lote;
         }
 
         foreach (var entrada in entradas)
@@ -92,28 +156,114 @@ public static class LeitorWebhookWhatsApp
                 continue;
             }
 
+            var waba = Identificador(Texto(entrada, "id"));
             foreach (var mudanca in mudancas)
             {
-                if (!mudanca.TryGetProperty("value", out var valor) || valor.ValueKind != JsonValueKind.Object
-                    || !valor.TryGetProperty("metadata", out var meta) || Texto(meta, "phone_number_id") is not { } numero)
-                {
-                    continue;
-                }
-
+                var bruto = mudanca.GetRawText();
                 var campo = Texto(mudanca, "field");
-                if (campo == "messages")
+                var valor = mudanca.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Object ? v : default;
+                if (campo is "messages" or "smb_message_echoes")
                 {
-                    LerMensagens(valor, numero, eventos);
-                    LerStatus(valor, numero, eventos);
+                    if (valor.ValueKind != JsonValueKind.Object || !valor.TryGetProperty("metadata", out var meta) || Texto(meta, "phone_number_id") is not { } numero)
+                    {
+                        Recusar(chaves, recusas, campo, null, waba, "carga_invalida", bruto);
+                        continue;
+                    }
+
+                    var inicio = eventos.Count;
+                    if (campo == "messages")
+                    {
+                        LerMensagens(valor, numero, eventos);
+                        LerStatus(valor, numero, eventos);
+                    }
+                    else
+                    {
+                        LerEcos(valor, numero, eventos);
+                    }
+
+                    if (chaves is not null)
+                    {
+                        for (var i = inicio; i < eventos.Count; i++)
+                        {
+                            var e = eventos[i];
+                            var tipo = TipoDoEvento(e);
+                            eventos[i] = e with
+                            {
+                                Origem = new OrigemWebhook(campo, waba, chaves.Calcular("mudanca|" + tipo + "|" + bruto),
+                                    chaves.Calcular("evento|" + campo + "|" + tipo + "|" + e.Wamid + "|" + (e is StatusWhatsApp s ? s.Status : ""))),
+                            };
+                        }
+                    }
                 }
-                else if (campo == "smb_message_echoes")
+                else if (campo is not null && CamposDaConta.Contains(campo))
                 {
-                    LerEcos(valor, numero, eventos);
+                    if (LerConta(campo, valor) is not { } conta || waba is null)
+                    {
+                        Recusar(chaves, recusas, campo, null, waba, "carga_invalida", bruto);
+                    }
+                    else if (chaves is not null)
+                    {
+                        contas.Add(new OcorrenciaConta(waba, campo, conta.Evento, conta.Detalhe, chaves.Calcular("conta|" + bruto)));
+                    }
+                }
+                else
+                {
+                    Recusar(chaves, recusas, CampoSeguro(campo), null, waba, "campo_nao_suportado", bruto);
                 }
             }
         }
 
-        return eventos;
+        return lote;
+    }
+
+    /// <summary>Tipo do evento para os registros (enumerado simples).</summary>
+    public static string TipoDoEvento(EventoWhatsApp e) => e switch
+    {
+        MensagemTextoWhatsApp or MensagemNaoTextoWhatsApp => "mensagem",
+        StatusWhatsApp => "status",
+        EcoAppWhatsApp => "eco",
+        _ => "desconhecido",
+    };
+
+    private static void Recusar(ChaveIdempotenciaWebhook? chaves, List<RecusaWebhook> recusas, string? campo, string? tipo, string? identificador, string motivo, string bruto)
+    {
+        if (chaves is not null)
+        {
+            recusas.Add(new RecusaWebhook(CampoSeguro(campo), tipo, identificador, motivo, chaves.Calcular("recusa|" + motivo + "|" + bruto)));
+        }
+    }
+
+    /// <summary>
+    /// Evento e detalhe enumerados de cada campo da conta. Descrição, nome, telefone e qualquer texto livre são ignorados.
+    /// account_update: event e o estado de banimento ou o tipo de violação; phone_number_quality_update: event e o limite
+    /// atual; account_alerts: tipo e severidade do alerta.
+    /// </summary>
+    private static (string Evento, string? Detalhe)? LerConta(string campo, JsonElement valor)
+    {
+        if (valor.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        string? evento, detalhe;
+        switch (campo)
+        {
+            case "account_update":
+                evento = Enumerado(Texto(valor, "event"));
+                detalhe = valor.TryGetProperty("ban_info", out var ban) ? Enumerado(Texto(ban, "waba_ban_state")) : null;
+                detalhe ??= valor.TryGetProperty("violation_info", out var violacao) ? Enumerado(Texto(violacao, "violation_type")) : null;
+                break;
+            case "phone_number_quality_update":
+                evento = Enumerado(Texto(valor, "event"));
+                detalhe = Enumerado(Texto(valor, "current_limit"));
+                break;
+            default:
+                evento = Enumerado(Texto(valor, "alert_type"));
+                detalhe = Enumerado(Texto(valor, "alert_severity"));
+                break;
+        }
+
+        return evento is null ? null : (evento, detalhe);
     }
 
     private static void LerMensagens(JsonElement valor, string numero, List<EventoWhatsApp> eventos)
