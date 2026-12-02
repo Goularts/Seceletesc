@@ -337,6 +337,81 @@ public sealed class WebhookM2Testes(BancoFixture banco)
         Assert.Equal(0L, await b.ContarAsync("ocorrencias_whatsapp where tenant_id = @tenant"));
     }
 
+    // ------------------------------------------------------------------ revisão final da M2
+
+    [Theory]
+    [Trait("Regra", "INV-15")]
+    [InlineData("mudanca_numerica")]
+    [InlineData("erro_numerico_no_status")]
+    [InlineData("valor_lista")]
+    public async Task S_B1_elemento_de_tipo_inesperado_nao_derruba_o_lote_assinado(string caso)
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero = await amb.NumeroAsync();
+        var waba = await WabaAsync(numero);
+        var bom = "wamid.bom." + Guid.NewGuid().ToString("N");
+        var ts = Ts(amb.Relogio.Agora);
+        var mensagemValida = "{\"from\":\"" + WaIdDoCliente + "\",\"id\":\"" + bom + "\",\"timestamp\":\"" + ts + "\",\"type\":\"text\",\"text\":{\"body\":\"Qual o horário?\"}}";
+        var valorValido = "{\"metadata\":{\"phone_number_id\":\"" + numero + "\"},\"messages\":[" + mensagemValida + "]";
+        var corpo = caso switch
+        {
+            "mudanca_numerica" => "{\"object\":\"whatsapp_business_account\",\"entry\":["
+                + "{\"id\":\"" + waba + "\",\"changes\":[5]},"
+                + "{\"id\":\"" + waba + "\",\"changes\":[{\"field\":\"messages\",\"value\":" + valorValido + "}}]}]}",
+            "erro_numerico_no_status" => "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"" + waba + "\",\"changes\":[{\"field\":\"messages\",\"value\":"
+                + valorValido + ",\"statuses\":[{\"id\":\"wamid.st." + Guid.NewGuid().ToString("N") + "\",\"status\":\"failed\",\"timestamp\":\"" + ts + "\",\"errors\":[1]}]}}]}]}",
+            _ => "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"" + waba + "\",\"changes\":["
+                + "{\"field\":\"messages\",\"value\":{\"metadata\":[1],\"messages\":[7]}},"
+                + "{\"field\":\"account_update\",\"value\":{\"event\":\"X\",\"ban_info\":[1],\"violation_info\":\"y\"}},"
+                + "{\"field\":\"messages\",\"value\":" + valorValido + "}}]}]}",
+        };
+        await using var api = new ApiWebhookM2(banco, amb.Relogio);
+
+        var r = await PostarAssinadoAsync(api, corpo);
+
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal(1L, await amb.ContarAsync($"mensagens where tenant_id = @tenant and wamid = '{bom}'"));
+    }
+
+    [Theory]
+    [Trait("Regra", "INV-15")]
+    [InlineData("ocorrencias_whatsapp")]
+    [InlineData("eventos_webhook_recusados")]
+    public async Task S_B6_truncate_dos_registros_do_webhook_e_recusado_inclusive_para_o_dono(string tabela)
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        await banco.ConsultarComoAdminAsync($"select registrar_evento_recusado('messages', null, null, 'carga_invalida', '{new string('b', 32)}{Guid.NewGuid():N}')");
+
+        var erros = new Dictionary<string, string>();
+        foreach (var usuario in new[] { "seceletesc_dono", "app_teste", "worker_teste", "supervisao_teste" })
+        {
+            // Sempre dentro de uma transação desfeita no fim: se a trava falhar, nada é apagado de verdade.
+            await using var c = new Npgsql.NpgsqlConnection(banco.ConnectionString(usuario));
+            await c.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            try
+            {
+                await using var cmd = new Npgsql.NpgsqlCommand($"truncate {tabela}", c, tx);
+                await cmd.ExecuteNonQueryAsync();
+                erros[usuario] = "aceito";
+            }
+            catch (Npgsql.PostgresException e)
+            {
+                erros[usuario] = e.SqlState;
+            }
+            finally
+            {
+                await tx.RollbackAsync();
+            }
+        }
+
+        Assert.Equal("P0001", erros["seceletesc_dono"]);
+        Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, erros["app_teste"]);
+        Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, erros["worker_teste"]);
+        Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, erros["supervisao_teste"]);
+        Assert.True(await Escalar<long>("select count(*) from eventos_webhook_recusados") > 0);
+    }
+
     // ------------------------------------------------------------------ auxiliares
 
     private static string NovaWaba() => "7" + Random.Shared.NextInt64(10_000_000_000, 99_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);

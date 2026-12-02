@@ -287,6 +287,64 @@ public sealed class PainelM2Testes(BancoFixture banco)
         Assert.Equal(0L, await Contar(atendente.Id));
     }
 
+    // ------------------------------------------------------------------ revisão final da M2
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-7")]
+    public async Task Resposta_automatica_cancelada_na_reativacao_aparece_no_resumo_sem_mudar_o_estado()
+    {
+        // Decisão 45: cancelada, registrada e sinalizada no painel, sem transferência.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", SupervisaoApiTestes.Horario);
+        var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, SupervisaoApiTestes.Horario, "horario")));
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada,
+            await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = numero }));
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "retomada", true);
+        Assert.Equal(ResultadoCiclo.Cancelada, await amb.Worker().ProcessarProximoAsync());
+        var conversa = await amb.ConsultarAsync<Guid>($"select id from conversas where tenant_id = @tenant and numero_empresa = '{numero}'");
+        await using var api = amb.Api();
+
+        var resumo = Assert.Single((await ListarAsync(api.Cliente(amb.ChaveSupervisor), "")).EnumerateArray(), c => Id(c) == conversa);
+
+        Assert.Equal(1, resumo.GetProperty("enviosCanceladosNaReativacao").GetInt32());
+        Assert.True(resumo.GetProperty("temEnvioCanceladoNaReativacao").GetBoolean());
+        Assert.Equal("Automatico", resumo.GetProperty("estado").GetString());
+        Assert.False(resumo.GetProperty("naFila").GetBoolean());
+        Assert.Equal(1L, await amb.ContarAsync("outbox where tenant_id = @tenant and status = 'cancelada' and motivo_codigo = 'anterior_a_reativacao'"));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-26")]
+    public async Task S_B7_visto_lido_no_banco_respeita_o_papel_e_a_atribuicao()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var numero = await amb.NumeroAsync(operacional: false);
+        var (conversa, m1) = await SinalizadaAsync(amb, numero, ClienteA, "Sinalizada");
+        var (supervisor, chaveSupervisor) = await amb.CriarUsuarioAsync(PapelSupervisao.Supervisor);
+        var (atendente, _) = await amb.CriarUsuarioAsync(PapelSupervisao.Atendente);
+        await using var api = amb.Api();
+        Assert.Equal(HttpStatusCode.OK, (await PostarVistoAsync(api.Cliente(chaveSupervisor), conversa, m1)).StatusCode);
+
+        Task<long> Ler(Guid usuario) => AmbientePipeline.ExecutarComPapelAsync(amb.SupervisaoDs, amb.TenantId, usuario, async (c, tx, ct) =>
+        {
+            await using var cmd = new NpgsqlCommand("select count(*) from visualizacoes_sinal where conversa_id = @c", c, tx);
+            cmd.Parameters.AddWithValue("c", conversa);
+            return (long)(await cmd.ExecuteScalarAsync(ct))!;
+        });
+
+        Assert.Equal(0L, await Ler(atendente.Id));
+        Assert.Equal(1L, await Ler(supervisor.Id));
+        Assert.Equal(1L, await Ler(amb.Supervisor.Id));
+
+        Assert.Equal(SituacaoOperacao.Ok, (await amb.Supervisao.AssumirAsync(amb.Supervisor, conversa)).Situacao);
+        Assert.Equal(SituacaoOperacao.Ok, (await amb.Supervisao.AtribuirAsync(amb.Supervisor, conversa, atendente.Id)).Situacao);
+
+        Assert.Equal(1L, await Ler(atendente.Id));
+    }
+
     // ------------------------------------------------------------------ auxiliares
 
     private static Guid Id(JsonElement c) => c.GetProperty("id").GetGuid();

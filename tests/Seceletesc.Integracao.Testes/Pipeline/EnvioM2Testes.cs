@@ -677,6 +677,236 @@ public sealed class EnvioM2Testes(BancoFixture banco)
         Assert.Equal("Automatico", await EstadoAsync(amb, numero, AmbientePipeline.WaCliente));
     }
 
+    // ------------------------------------------------------------------ revisão final da M2
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-3")]
+    public async Task G_B1_numero_pausado_e_religado_durante_a_geracao_descarta_o_rascunho_sem_transferir()
+    {
+        // Decisão 47: resposta gerada durante uma pausa nunca fica elegível, mesmo que o número já tenha sido religado.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
+        var gerando = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var soltar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var motor = new MotorFalso(async ctx =>
+        {
+            gerando.SetResult();
+            await soltar.Task;
+            return MotorFalso.Rascunho(ctx, Horario, "horario");
+        });
+        var processamento = amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = numero });
+        await Task.WhenAny(gerando.Task, processamento);
+        Assert.True(gerando.Task.IsCompleted, "o motor não foi chamado");
+
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "retomada", true);
+        soltar.SetResult();
+        var r = await processamento;
+
+        Assert.Equal(ResultadoProcessamento.SemAcaoDaIa, r);
+        var conversa = await ConversaAsync(amb, numero, AmbientePipeline.WaCliente);
+        Assert.Equal(0L, await amb.ContarAsync($"outbox where tenant_id = @tenant and conversa_id = '{conversa}'"));
+        Assert.Equal(1L, await amb.ContarAsync($"mensagens_fora_de_operacao where tenant_id = @tenant and conversa_id = '{conversa}'"));
+        Assert.Equal("Automatico", await EstadoAsync(amb, numero, AmbientePipeline.WaCliente));
+        Assert.Equal(0L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'transferencia_iniciada'"));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-5")]
+    public async Task G_I1_mensagem_anterior_a_liberacao_nao_desatualiza_a_resposta_e_nao_a_tira_do_contexto()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
+        var motor = MotorHorario();
+        var orquestrador = amb.Orquestrador(motor);
+        await orquestrador.RegistrarAsync(amb.Mensagem("Oi") with { NumeroEmpresa = numero });
+        await amb.AssumirAsync();
+        await amb.LiberarAsync();
+        var liberadaEm = await LiberadaEmAsync(amb);
+        if (amb.Relogio.Agora < liberadaEm.AddSeconds(5))
+        {
+            amb.Relogio.Agora = liberadaEm.AddSeconds(5);
+        }
+
+        // Duas mensagens depois da liberação; a mais antiga fica na fila da IA para a reconciliação (fora de ordem).
+        var (_, antes) = await orquestrador.RegistrarAsync(amb.Mensagem("E no sábado?", em: amb.Relogio.Agora) with { NumeroEmpresa = numero });
+        var (_, depois) = await orquestrador.RegistrarAsync(amb.Mensagem("Qual o horário?", em: amb.Relogio.Agora.AddSeconds(5)) with { NumeroEmpresa = numero });
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await orquestrador.TratarAsync(amb.TenantId, depois!.Value));
+        var r1 = await amb.ConsultarAsync<Guid>("select id from outbox where tenant_id = @tenant and status = 'pendente'");
+
+        // M2: enviada antes da liberação, chega agora (a IA não a trata).
+        var (registroM2, _) = await orquestrador.RegistrarAsync(amb.Mensagem("Mensagem antiga", em: liberadaEm.AddSeconds(-5)) with { NumeroEmpresa = numero });
+        Assert.Equal(ResultadoProcessamento.SemAcaoDaIa, registroM2);
+
+        // Outra geração posterior (reconciliação da mensagem fora de ordem): R1, ainda pendente, continua no contexto.
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await orquestrador.TratarAsync(amb.TenantId, antes!.Value));
+        var ctx = motor.Contextos[^1];
+        Assert.Equal("E no sábado?", ctx.MensagemAResponder);
+        Assert.Contains(ctx.Historico, m => m.Autor == "atendimento" && m.TextoMascarado == Horario);
+
+        Assert.Equal(ResultadoCiclo.Enviada, await amb.Worker().ProcessarProximoAsync());
+        Assert.Equal(("enviada", (string?)null), await StatusAsync(r1));
+        Assert.Equal(0L, await amb.ContarAsync("outbox where tenant_id = @tenant and motivo_codigo = 'resposta_desatualizada'"));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task Decisao_49_contexto_da_nova_geracao_sem_a_resposta_que_sera_cancelada_e_com_as_duas_mensagens()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
+        var motor = MotorHorario();
+        var r1 = await RespostaNaFilaAsync(amb, motor, numero, AmbientePipeline.WaCliente, "Qual o horário?");
+
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await amb.Orquestrador(motor).ProcessarAsync(
+            amb.Mensagem("E no sábado?", em: amb.Relogio.Agora.AddSeconds(5)) with { NumeroEmpresa = numero }));
+
+        var ctx = motor.Contextos[^1];
+        Assert.Equal("E no sábado?", ctx.MensagemAResponder);
+        Assert.DoesNotContain(ctx.Historico, m => m.Autor == "atendimento");
+        Assert.Contains(ctx.Historico, m => m.Autor == "cliente" && m.TextoMascarado == "Qual o horário?");
+        Assert.Contains(ctx.Historico, m => m.Autor == "cliente" && m.TextoMascarado == "E no sábado?");
+        Assert.Equal(ResultadoCiclo.Cancelada, await amb.Worker().ProcessarProximoAsync());
+        Assert.Equal(("cancelada", "resposta_desatualizada"), await StatusAsync(r1));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task S_B5_contexto_exclui_envio_pendente_criado_antes_do_marco_de_reativacao()
+    {
+        // A geração é de uma mensagem fora de ordem registrada ANTES da resposta pendente: a regra da decisão 49 não a
+        // exclui; só o marco de reativação a tira do contexto.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
+        var motor = MotorHorario();
+        var orquestrador = amb.Orquestrador(motor);
+        var (_, antes) = await orquestrador.RegistrarAsync(amb.Mensagem("E no sábado?", em: amb.Relogio.Agora) with { NumeroEmpresa = numero });
+        var (_, depois) = await orquestrador.RegistrarAsync(amb.Mensagem("Qual o horário?", em: amb.Relogio.Agora.AddSeconds(5)) with { NumeroEmpresa = numero });
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await orquestrador.TratarAsync(amb.TenantId, depois!.Value));
+        var antiga = await amb.ConsultarAsync<Guid>("select id from outbox where tenant_id = @tenant and status = 'pendente'");
+
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "retomada", true);
+        await orquestrador.TratarAsync(amb.TenantId, antes!.Value);
+
+        Assert.Equal(2, motor.Contextos.Count);
+        var ctx = motor.Contextos[^1];
+        Assert.Equal("E no sábado?", ctx.MensagemAResponder);
+        Assert.DoesNotContain(ctx.Historico, m => m.Autor == "atendimento");
+        Assert.Equal(ResultadoCiclo.Cancelada, await amb.Worker().ProcessarProximoAsync());
+        Assert.Equal(("cancelada", "anterior_a_reativacao"), await StatusAsync(antiga));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-7")]
+    public async Task G_M1_nao_submetida_na_ultima_tentativa_e_decidida_pela_revalidacao()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
+        var outbox = await RespostaNaFilaAsync(amb, MotorHorario(), numero, AmbientePipeline.WaCliente);
+        await banco.ConsultarComoAdminAsync($"update outbox set tentativas = {ProcessadorEnvio.MaximoTentativasEnvio - 1} where id = '{outbox}'");
+        amb.Gateway.Respostas.Enqueue(() => new ResultadoEnvio(SituacaoEnvio.NaoEnviada, null, "número sem envio liberado no momento do envio"));
+        var worker = amb.Worker();
+
+        Assert.Equal(ResultadoCiclo.DevolvidaParaFila, await worker.ProcessarProximoAsync());
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "retomada", true);
+        await banco.ConsultarComoAdminAsync($"update fila_envio set disponivel_em = now() where outbox_id = '{outbox}'");
+
+        Assert.Equal(ResultadoCiclo.Cancelada, await worker.ProcessarProximoAsync());
+
+        Assert.Equal(("cancelada", "anterior_a_reativacao"), await StatusAsync(outbox));
+        Assert.Equal("Automatico", await EstadoAsync(amb, numero, AmbientePipeline.WaCliente));
+        Assert.Equal(0L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'transferencia_iniciada'"));
+        Assert.Single(amb.Gateway.NumerosOrigem);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task S_B4_credencial_nao_sai_com_o_numero_em_pausa_e_o_gateway_nao_chama_a_Meta()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await banco.ConsultarComoAdminAsync($"insert into pausas_envio (escopo, chave, ate, nivel) values ('numero', '{numero}', now() + interval '1 hour', 0)");
+        var http = new HttpQueConta(HttpStatusCode.OK, """{"messages":[{"id":"wamid.x"}]}""");
+        var gateway = new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
+            new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ExecutarComCredencialAsync<ResultadoEnvio>);
+
+        var r = await gateway.EnviarTextoAsync(amb.TenantId, numero, AmbientePipeline.WaCliente, "Olá", await amb.AgoraDoBancoAsync(), default);
+
+        Assert.Equal(SituacaoEnvio.NaoEnviada, r.Situacao);
+        Assert.Equal(0, http.Chamadas);
+        Assert.Equal(0L, await ContarCredencialAsync(amb, numero, await amb.AgoraDoBancoAsync()));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-7")]
+    public async Task S_M2_HTTP_500_torna_a_mensagem_incerta_e_pausa_a_WABA_sem_afetar_outra_WABA()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (waba, numero1) = await NumeroProntoAsync(amb);
+        var numero2 = NovoId();
+        var dono = banco.ConnectionStringDono;
+        await OperacoesPlataforma.RegistrarNumeroAsync(dono, amb.TenantId, numero2, waba, Operador);
+        await OperacoesPlataforma.AutorizarOperacaoAsync(dono, amb.TenantId, numero2, Operador, "cliente conferido", true);
+        await OperacoesPlataforma.AlterarEnvioAsync(dono, amb.TenantId, numero2, Operador, "autorizado para teste", true);
+        var (outraWaba, numero3) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", Horario);
+        var motor = MotorHorario();
+        var primeira = await RespostaNaFilaAsync(amb, motor, numero1, "5511900000601");
+        var mesmaWaba = await RespostaNaFilaAsync(amb, motor, numero2, "5511900000602");
+        var outra = await RespostaNaFilaAsync(amb, motor, numero3, "5511900000603");
+        var http = new HttpQueConta(HttpStatusCode.OK, """{"messages":[{"id":"wamid.ok"}]}""", primeira: (HttpStatusCode.InternalServerError, "{}"));
+        var gateway = new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
+            new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ExecutarComCredencialAsync<ResultadoEnvio>);
+        var worker = Worker(amb, gateway);
+
+        Assert.Equal(ResultadoCiclo.Incerta, await worker.ProcessarProximoAsync());
+        Assert.Equal(("incerta", "resultado_incerto"), await StatusAsync(primeira));
+        Assert.Equal(1L, await Escalar<long>($"select count(*) from pausas_envio where escopo = 'waba' and chave = '{waba}' and ate > now()"));
+        await banco.ConsultarComoAdminAsync($"update pausas_envio set ate = now() + interval '1 hour' where escopo = 'waba' and chave = '{waba}'");
+
+        Assert.Equal(ResultadoCiclo.Enviada, await worker.ProcessarProximoAsync());
+        Assert.Equal(ResultadoCiclo.FilaVazia, await worker.ProcessarProximoAsync());
+
+        Assert.Equal("enviada", (await StatusAsync(outra)).Status);
+        Assert.Equal(("pendente", (string?)null), await StatusAsync(mesmaWaba));
+        Assert.Equal(0, await Escalar<int>($"select tentativas from outbox where id = '{mesmaWaba}'"));
+        Assert.Equal(2, http.Chamadas);
+        Assert.EndsWith("/" + numero3 + "/messages", http.Ultima!.AbsolutePath, StringComparison.Ordinal);
+        Assert.NotEqual(waba, outraWaba);
+    }
+
+    private async Task<DateTimeOffset> LiberadaEmAsync(AmbientePipeline amb)
+    {
+        var v = await banco.ConsultarComoAdminAsync($"select liberada_em from conversas where tenant_id = '{amb.TenantId}'");
+        return new DateTimeOffset(DateTime.SpecifyKind((DateTime)v!, DateTimeKind.Utc));
+    }
+
+    private sealed class HttpQueConta(HttpStatusCode status, string corpo, (HttpStatusCode Status, string Corpo)? primeira = null) : HttpMessageHandler
+    {
+        public int Chamadas { get; private set; }
+
+        public Uri? Ultima { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Chamadas++;
+            Ultima = request.RequestUri;
+            var (s, c) = Chamadas == 1 && primeira is { } p ? (p.Status, p.Corpo) : (status, corpo);
+            return Task.FromResult(new HttpResponseMessage(s) { Content = new StringContent(c, Encoding.UTF8, "application/json") });
+        }
+    }
+
     // ------------------------------------------------------------------ auxiliares
 
     private static MotorFalso MotorHorario() => new(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, Horario, "horario")));
@@ -890,6 +1120,53 @@ public sealed class EnvioM2ClassificacaoTestes
 
         Assert.Equal(SituacaoEnvio.Incerta, r.Situacao);
         Assert.Null(r.Pausa);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task S_M1_pedido_sai_com_conexao_nova_e_HTTP_1_1_exato()
+    {
+        var http = new HttpQueCaptura();
+
+        await Gateway(http).EnviarTextoAsync(Guid.NewGuid(), "123456789", "5511999990000", "Olá", DateTimeOffset.UtcNow, default);
+
+        var pedido = Assert.Single(http.Pedidos);
+        Assert.True(pedido.ConnectionClose);
+        Assert.Equal(HttpVersion.Version11, pedido.Versao);
+        Assert.Equal(HttpVersionPolicy.RequestVersionExact, pedido.Politica);
+    }
+
+    [Theory]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-7")]
+    [InlineData("{\"messages\":[{\"id\":\"wamid.confirmado\"}]}", "Enviada")]
+    [InlineData("{}", "Incerta")]
+    public async Task S_B3_falha_no_fim_da_transacao_da_credencial_preserva_o_envio_confirmado(string corpo, string esperado)
+    {
+        var http = new HttpRespostaFixa(HttpStatusCode.OK, corpo);
+        ExecutarComCredencial<ResultadoEnvio> comFalhaNoCommit = async (_, _, _, acao, ct) =>
+        {
+            await acao(new LeituraCredencial(true, new CredencialEnvio("123456", "token-de-teste-EAAG0123456789abcdef")), ct);
+            throw new NpgsqlException("falha no commit da transação da credencial");
+        };
+        var gateway = new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true }, comFalhaNoCommit);
+
+        var r = await gateway.EnviarTextoAsync(Guid.NewGuid(), "123456789", "5511999990000", "Olá", DateTimeOffset.UtcNow, default);
+
+        Assert.Equal(1, http.Chamadas);
+        Assert.Equal(esperado, r.Situacao.ToString());
+        Assert.Equal(esperado == "Enviada" ? "wamid.confirmado" : null, r.Wamid);
+    }
+
+    private sealed class HttpQueCaptura : HttpMessageHandler
+    {
+        public List<(bool? ConnectionClose, Version Versao, HttpVersionPolicy Politica)> Pedidos { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Pedidos.Add((request.Headers.ConnectionClose, request.Version, request.VersionPolicy));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"messages\":[{\"id\":\"wamid.c\"}]}", Encoding.UTF8, "application/json") });
+        }
     }
 
     private static GatewayWhatsAppCloud Gateway(HttpMessageHandler http) =>
