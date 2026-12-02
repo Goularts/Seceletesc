@@ -41,6 +41,9 @@ public sealed class ProcessadorEnvio(
 
     private readonly ExecutorTenant _executor = new(dataSourceWorker);
 
+    /// <summary>Tentativas de uma mensagem não submetida (conexão não estabelecida, credencial) antes de cancelar e acionar a supervisão.</summary>
+    public const int MaximoTentativasEnvio = 5;
+
     public async Task<ResultadoCiclo> ProcessarProximoAsync(CancellationToken ct = default)
     {
         var reserva = await ReservarAsync(ct).ConfigureAwait(false);
@@ -62,7 +65,7 @@ public sealed class ProcessadorEnvio(
             if (item.Status == "enviando")
             {
                 // Reserva expirou durante um envio (queda do worker): não se sabe se saiu. Nunca reenviar.
-                await AtualizarAsync(c, tx, outboxId, "incerta", "lease expirado durante o envio", null, null, false, t, textoMascarado: Mascarado(item.Texto)).ConfigureAwait(false);
+                await AtualizarAsync(c, tx, outboxId, "incerta", "lease expirado durante o envio", null, null, false, t, textoMascarado: Mascarado(item.Texto), codigo: "lease_expirado").ConfigureAwait(false);
                 await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, item.ConversaId, "envio_incerto", new { outbox = outboxId, motivo = "lease expirado" }, t).ConfigureAwait(false);
                 return (ResultadoCiclo.Incerta, null);
             }
@@ -76,26 +79,46 @@ public sealed class ProcessadorEnvio(
             var politica = await RepositorioNucleo.ObterPoliticaVigenteAsync(c, tx, tenantId, t).ConfigureAwait(false);
             var agora = relogio.GetUtcNow();
 
-            var motivo = await MotivoParaCancelarAsync(c, tx, item, conversa, politica, agora, t).ConfigureAwait(false);
-            if (motivo is not null)
+            // Situação do número da conversa (decisões 36 e 45 a 47), na mesma transação que trava a conversa.
+            var situacao = await SituacaoDoNumeroAsync(c, tx, conversa.Id, item.CriadaEm, t).ConfigureAwait(false);
+            var cancelamento = situacao switch
             {
-                await AtualizarAsync(c, tx, outboxId, "cancelada", motivo, null, null, false, t, textoMascarado: Mascarado(item.Texto)).ConfigureAwait(false);
-                await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "envio_cancelado", new { outbox = outboxId, motivo }, t).ConfigureAwait(false);
-                if (motivo == MotivoForaDaJanela)
+                // Comportamento da M1: número sem envio autorizado cancela e aciona a supervisão.
+                "numero_inativo" => new Cancelamento("número sem envio autorizado nesta empresa", "numero_inativo", Transferir: true),
+
+                // Decisões 45 e 46: criada antes da reativação. Cancela, registra e sinaliza (painel), sem transferir.
+                // Vale para resposta, aviso e mensagem humana; a humana aparece para o autor e para a supervisão.
+                "anterior_a_reativacao" => new Cancelamento("mensagem criada antes da reativação do número", "anterior_a_reativacao", Transferir: false),
+                _ => await MotivoParaCancelarAsync(c, tx, item, conversa, politica, agora, t).ConfigureAwait(false),
+            };
+
+            if (cancelamento is not null)
+            {
+                await AtualizarAsync(c, tx, outboxId, "cancelada", cancelamento.Motivo, null, null, false, t, textoMascarado: Mascarado(item.Texto), codigo: cancelamento.Codigo).ConfigureAwait(false);
+                await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "envio_cancelado",
+                    new { outbox = outboxId, motivo = cancelamento.Motivo, codigo = cancelamento.Codigo, autor = item.AutorId }, t).ConfigureAwait(false);
+                if (cancelamento.Codigo == CodigoForaDaJanela)
                 {
                     await MarcarRetomadaHumanaAsync(c, tx, conversa.Id, t).ConfigureAwait(false);
-                    await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "retomada_humana_marcada", new { motivo }, t).ConfigureAwait(false);
+                    await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "retomada_humana_marcada", new { motivo = cancelamento.Motivo }, t).ConfigureAwait(false);
                 }
 
-                // A resposta não sairá: a automação é interrompida e a supervisão acionada (invariantes 3 e 7).
-                // Se o motivo é a intervenção humana, a conversa já está com o humano.
-                // Mensagem humana que não sai (vencida, fora da janela) também: o humano pode achar que respondeu.
-                if (item.Tipo is null or "resposta" or TipoHumana && motivo != MotivoEstadoMudou)
+                // A resposta não sairá: a automação é interrompida e a supervisão acionada (invariantes 3 e 7), salvo
+                // quando a decisão é não transferir (estado mudou, reativação, resposta desatualizada).
+                if (cancelamento.Transferir)
                 {
-                    await TransferirParaSupervisaoAsync(c, tx, conversa.Id, "envio_cancelado: " + motivo, t).ConfigureAwait(false);
+                    await TransferirParaSupervisaoAsync(c, tx, conversa.Id, "envio_cancelado: " + cancelamento.Motivo, t).ConfigureAwait(false);
                 }
 
                 return (ResultadoCiclo.Cancelada, null);
+            }
+
+            // Controle preventivo (decisão 48): o escopo foi pausado depois da reserva. Não submetida: espera a pausa,
+            // sem gastar tentativa e sem virar incerta.
+            if (situacao == "pausado")
+            {
+                await AdiarAsync(c, tx, outboxId, "pausa", t).ConfigureAwait(false);
+                return (ResultadoCiclo.DevolvidaParaFila, null);
             }
 
             await AtualizarAsync(c, tx, outboxId, "enviando", null, null, agora + Lease, true, t).ConfigureAwait(false);
@@ -112,7 +135,7 @@ public sealed class ProcessadorEnvio(
         {
             using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limite.CancelAfter(_timeoutGateway);
-            resultado = await gateway.EnviarTextoAsync(tenantId, envio.NumeroEmpresa, envio.WaIdCliente, envio.Texto, limite.Token).ConfigureAwait(false);
+            resultado = await gateway.EnviarTextoAsync(tenantId, envio.NumeroEmpresa, envio.WaIdCliente, envio.Texto, envio.CriadaEm, limite.Token).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Qualquer erro após iniciar o envio é ambíguo: tratado como incerto, nunca repetido.
         catch (Exception)
@@ -121,8 +144,16 @@ public sealed class ProcessadorEnvio(
             resultado = new ResultadoEnvio(SituacaoEnvio.Incerta, null, "exceção no gateway");
         }
 
+        // O resultado é gravado mesmo durante o desligamento: sem ele, a mensagem ficaria "enviando" e viraria incerta.
         return await _executor.ExecutarAsync(tenantId, async (c, tx, t) =>
         {
+            if (resultado.Pausa is { } pausa)
+            {
+                await PausarAsync(c, tx, outboxId, pausa, resultado.CodigoErro, t).ConfigureAwait(false);
+                await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, "envio_pausado",
+                    new { outbox = outboxId, escopo = pausa.Escopo.ToString(), tipo = pausa.Tipo.ToString(), codigo = resultado.CodigoErro }, t).ConfigureAwait(false);
+            }
+
             switch (resultado.Situacao)
             {
                 case SituacaoEnvio.Enviada:
@@ -133,42 +164,62 @@ public sealed class ProcessadorEnvio(
                     await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, confirmada ? "mensagem_enviada" : "mensagem_enviada_apos_incerta",
                         new { outbox = outboxId, decisao = envio.DecisaoId, autor = envio.AutorId }, t).ConfigureAwait(false);
                     return ResultadoCiclo.Enviada;
-                case SituacaoEnvio.NaoEnviada:
-                    // Com certeza não saiu: volta a "pendente" e será revalidada por completo na próxima reserva.
-                    await AtualizarAsync(c, tx, outboxId, "pendente", resultado.Detalhe, null, null, false, t).ConfigureAwait(false);
+                case SituacaoEnvio.NaoEnviada when envio.Tentativas + 1 < MaximoTentativasEnvio:
+                    // Com certeza não foi submetida: volta a "pendente" com espera crescente e é revalidada por completo.
+                    if (await AtualizarAsync(c, tx, outboxId, "pendente", resultado.Detalhe, null, null, false, t, exigirStatus: "enviando").ConfigureAwait(false))
+                    {
+                        await AdiarAsync(c, tx, outboxId, "nao_submetida", t).ConfigureAwait(false);
+                    }
+
                     return ResultadoCiclo.DevolvidaParaFila;
+                case SituacaoEnvio.NaoEnviada:
+                    // Tentativas esgotadas: não sairá. Registro e supervisão (decisão 32), sem aviso nem nova geração.
+                    await AtualizarAsync(c, tx, outboxId, "cancelada", "tentativas esgotadas: " + resultado.Detalhe, null, null, false, t,
+                        textoMascarado: Mascarado(envio.Texto), codigo: "tentativas_esgotadas").ConfigureAwait(false);
+                    await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, "envio_cancelado",
+                        new { outbox = outboxId, motivo = resultado.Detalhe, codigo = "tentativas_esgotadas", autor = envio.AutorId }, t).ConfigureAwait(false);
+                    await TransferirParaSupervisaoAsync(c, tx, envio.ConversaId, "tentativas de envio esgotadas", t).ConfigureAwait(false);
+                    return ResultadoCiclo.Cancelada;
                 case SituacaoEnvio.FalhaDefinitiva:
-                    await AtualizarAsync(c, tx, outboxId, "cancelada", "falha definitiva: " + resultado.Detalhe, null, null, false, t, textoMascarado: Mascarado(envio.Texto)).ConfigureAwait(false);
-                    await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, "envio_cancelado", new { outbox = outboxId, motivo = resultado.Detalhe }, t).ConfigureAwait(false);
+                    await AtualizarAsync(c, tx, outboxId, "cancelada", "falha definitiva: " + resultado.Detalhe, null, null, false, t,
+                        textoMascarado: Mascarado(envio.Texto), codigo: "rejeitada").ConfigureAwait(false);
+                    await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, "envio_cancelado",
+                        new { outbox = outboxId, motivo = resultado.Detalhe, codigo = "rejeitada", erro = resultado.CodigoErro, autor = envio.AutorId }, t).ConfigureAwait(false);
                     await TransferirParaSupervisaoAsync(c, tx, envio.ConversaId, "falha definitiva no envio", t).ConfigureAwait(false);
                     return ResultadoCiclo.Cancelada;
                 default:
-                    await AtualizarAsync(c, tx, outboxId, "incerta", resultado.Detalhe, null, null, false, t, textoMascarado: Mascarado(envio.Texto)).ConfigureAwait(false);
-                    await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, "envio_incerto", new { outbox = outboxId, motivo = resultado.Detalhe }, t).ConfigureAwait(false);
+                    await AtualizarAsync(c, tx, outboxId, "incerta", resultado.Detalhe, null, null, false, t, textoMascarado: Mascarado(envio.Texto), codigo: "resultado_incerto").ConfigureAwait(false);
+                    await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, "envio_incerto",
+                        new { outbox = outboxId, motivo = resultado.Detalhe, erro = resultado.CodigoErro, autor = envio.AutorId }, t).ConfigureAwait(false);
                     // Um humano precisa conferir se a mensagem chegou.
                     await TransferirParaSupervisaoAsync(c, tx, envio.ConversaId, "envio incerto", t).ConfigureAwait(false);
                     return ResultadoCiclo.Incerta;
             }
-        }, ct).ConfigureAwait(false);
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private const string MotivoForaDaJanela = "fora da janela de 24h";
-    private const string MotivoEstadoMudou = "estado da conversa mudou";
+    private const string CodigoForaDaJanela = "fora_da_janela";
     private const string TipoHumana = "humana";
 
-    private static async Task<string?> MotivoParaCancelarAsync(
+    private sealed record Cancelamento(string Motivo, string Codigo, bool Transferir);
+
+    private static async Task<Cancelamento?> MotivoParaCancelarAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, Item item, Conversa conversa, Dominio.Politicas.PoliticaTenant? politica, DateTimeOffset agora, CancellationToken ct)
     {
         // Falha fechado: mensagem automática cuja decisão não aparece não é tratada como humana nem enviada.
         if (item.Tipo is null)
         {
-            return "decisão da mensagem não encontrada";
+            return new("decisão da mensagem não encontrada", "decisao_ausente", Transferir: true);
         }
 
         if (agora >= item.ExpiraEm)
         {
-            return item.Tipo == TipoHumana ? "mensagem humana vencida" : "mensagem automática vencida";
+            return item.Tipo == TipoHumana
+                ? new("mensagem humana vencida", "vencida", Transferir: true)
+                : new("mensagem automática vencida", "vencida", Transferir: true);
         }
+
+        var foraDaJanela = new Cancelamento("fora da janela de 24h", CodigoForaDaJanela, Transferir: true);
 
         // Mensagem humana: escrita pela supervisão, que tem a palavra final. Sai mesmo que a conversa já tenha sido
         // liberada logo depois (responder e liberar). Só a janela de 24h e a validade da mensagem se aplicam.
@@ -182,23 +233,31 @@ public sealed class ProcessadorEnvio(
                 autor.Parameters.AddWithValue("a", item.AutorId!.Value);
                 if (await autor.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true)
                 {
-                    return "autor da mensagem humana sem permissão no envio";
+                    return new("autor da mensagem humana sem permissão no envio", "autor_sem_permissao", Transferir: true);
                 }
             }
 
-            return conversa.DentroDaJanela24h(agora) ? null : MotivoForaDaJanela;
+            return conversa.DentroDaJanela24h(agora) ? null : foraDaJanela;
         }
 
         if (politica is null)
         {
-            return "política ausente";
+            return new("política ausente", "politica_ausente", Transferir: true);
         }
 
+        var estadoMudou = new Cancelamento("estado da conversa mudou", "estado_mudou", Transferir: false);
         if (item.Tipo == "resposta")
         {
             if (conversa.Estado != EstadoConversa.Automatico || conversa.VersaoEstado != item.VersaoDecisao)
             {
-                return MotivoEstadoMudou;
+                return estadoMudou;
+            }
+
+            // Decisão 49: o cliente escreveu de novo depois desta resposta. Ela não sai; a nova mensagem recebe a própria
+            // resposta, gerada com todas as mensagens elegíveis (inclusive a que originou esta). Sem transferência.
+            if (await HaMensagemMaisNovaDoClienteAsync(c, tx, conversa.Id, item.CriadaEm, ct).ConfigureAwait(false))
+            {
+                return new("resposta desatualizada: nova mensagem do cliente", "resposta_desatualizada", Transferir: false);
             }
 
             // Trava compartilhada por item citado: uma revogação em andamento termina antes desta leitura (ou espera o fim
@@ -213,19 +272,62 @@ public sealed class ProcessadorEnvio(
             if (item.FontesCitadas.Count == 0
                 || item.FontesCitadas.Any(k => !fontes.TryGetValue(k, out var f) || !ElegibilidadeConhecimento.EhElegivel(f, politica, conversa, agora)))
             {
-                return "fonte citada deixou de ser elegível";
+                return new("fonte citada deixou de ser elegível", "fonte_inelegivel", Transferir: true);
             }
         }
         else if (conversa.Estado != EstadoConversa.TransferenciaPendente || conversa.VersaoEstado != item.VersaoDecisao)
         {
-            return MotivoEstadoMudou;
+            return estadoMudou;
         }
         else if (!string.Equals(item.Texto, politica.TextoAvisoTransferencia, StringComparison.Ordinal))
         {
-            return "texto do aviso diferente do configurado na política";
+            return new("texto do aviso diferente do configurado na política", "aviso_divergente", Transferir: true);
         }
 
-        return conversa.DentroDaJanela24h(agora) ? null : MotivoForaDaJanela;
+        return conversa.DentroDaJanela24h(agora) ? null : foraDaJanela;
+    }
+
+    /// <summary>
+    /// Mensagem do cliente inserida depois desta resposta (instante da inserção, tomado com a conversa travada). Reações e
+    /// mensagens sinalizadas (fora de operação) não contam: não vão à IA.
+    /// </summary>
+    internal static async Task<bool> HaMensagemMaisNovaDoClienteAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, DateTimeOffset criadaEm, CancellationToken ct)
+    {
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, """
+            select exists (select 1 from mensagens m
+                            where m.conversa_id = @c and m.direcao = 'entrada' and m.criada_em > @em and m.texto_mascarado <> @reacao
+                              and not exists (select 1 from mensagens_fora_de_operacao f where f.mensagem_id = m.id and f.tenant_id = m.tenant_id))
+            """);
+        cmd.Parameters.AddWithValue("c", conversaId);
+        cmd.Parameters.AddWithValue("em", criadaEm);
+        cmd.Parameters.AddWithValue("reacao", ProcessadorMensagemRecebida.TextoReacao);
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
+    }
+
+    private static async Task<string> SituacaoDoNumeroAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, DateTimeOffset criadaEm, CancellationToken ct)
+    {
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, "select situacao_envio_conversa(@c, @em)");
+        cmd.Parameters.AddWithValue("c", conversaId);
+        cmd.Parameters.AddWithValue("em", criadaEm);
+        return (string)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+    }
+
+    private static async Task AdiarAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid outboxId, string motivo, CancellationToken ct)
+    {
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, "select adiar_envio(@o, @m)");
+        cmd.Parameters.AddWithValue("o", outboxId);
+        cmd.Parameters.AddWithValue("m", motivo);
+        await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task PausarAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid outboxId, PausaEnvio pausa, int? codigo, CancellationToken ct)
+    {
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, "select pausar_envio(@o, @e, @t, @c)");
+        cmd.Parameters.AddWithValue("o", outboxId);
+        cmd.Parameters.AddWithValue("e", pausa.Escopo switch { EscopoPausa.App => "app", EscopoPausa.Waba => "waba", EscopoPausa.Numero => "numero", _ => "conversa" });
+        cmd.Parameters.AddWithValue("t", pausa.Tipo == TipoPausa.Limite ? "limite" : "configuracao");
+        cmd.Parameters.Add(new NpgsqlParameter("c", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)codigo ?? DBNull.Value });
+        await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
     }
 
     private async Task<(Guid OutboxId, Guid TenantId)?> ReservarAsync(CancellationToken ct)
@@ -243,7 +345,7 @@ public sealed class ProcessadorEnvio(
             select o.conversa_id, o.decisao_id, o.texto, o.status, o.expira_em,
                    case when o.decisao_id is null and o.autor_id is not null then 'humana' else d.tipo end,
                    coalesce(d.versao_estado, 0),
-                   coalesce(d.fontes_citadas::text, '[]'), cl.wa_id, o.autor_id, cv.numero_empresa
+                   coalesce(d.fontes_citadas::text, '[]'), cl.wa_id, o.autor_id, cv.numero_empresa, o.criada_em, o.tentativas
               from outbox o
               left join decisoes_envio d on d.id = o.decisao_id
               join conversas cv on cv.id = o.conversa_id
@@ -260,20 +362,21 @@ public sealed class ProcessadorEnvio(
 
         return new Item(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4),
             r.IsDBNull(5) ? null : r.GetString(5), r.GetInt64(6), RepositorioNucleo.LerChavesJson(r.GetString(7)), r.GetString(8), r.IsDBNull(9) ? null : r.GetGuid(9),
-            r.IsDBNull(10) ? null : r.GetString(10));
+            r.IsDBNull(10) ? null : r.GetString(10), r.GetFieldValue<DateTimeOffset>(11), r.GetInt32(12));
     }
 
     private static async Task<bool> AtualizarAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, Guid id, string status, string? motivo, string? wamid, DateTimeOffset? leaseAte, bool incrementar,
-        CancellationToken ct, string? exigirStatus = null, string? textoMascarado = null)
+        CancellationToken ct, string? exigirStatus = null, string? textoMascarado = null, string? codigo = null)
     {
         await using var cmd = RepositorioNucleo.Cmd(c, tx, """
-            update outbox set status = @s, motivo = coalesce(@m, motivo), wamid = coalesce(@w, wamid), lease_ate = @l,
+            update outbox set status = @s, motivo = coalesce(@m, motivo), motivo_codigo = coalesce(@cod::text, motivo_codigo), wamid = coalesce(@w, wamid), lease_ate = @l,
                    tentativas = tentativas + case when @inc then 1 else 0 end,
                    texto = coalesce(@tm::text, texto), texto_mascarado = texto_mascarado or @tm::text is not null
              where id = @id and (@exigir::text is null or status = @exigir::text)
             """);
         cmd.Parameters.AddWithValue("tm", (object?)textoMascarado ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("cod", (object?)codigo ?? DBNull.Value);
         cmd.Parameters.AddWithValue("exigir", (object?)exigirStatus ?? DBNull.Value);
         cmd.Parameters.AddWithValue("s", status);
         cmd.Parameters.AddWithValue("m", (object?)motivo ?? DBNull.Value);
@@ -324,5 +427,6 @@ public sealed class ProcessadorEnvio(
 
     private sealed record Item(
         Guid ConversaId, Guid? DecisaoId, string Texto, string Status, DateTimeOffset ExpiraEm,
-        string? Tipo, long VersaoDecisao, List<ChaveFonte> FontesCitadas, string WaIdCliente, Guid? AutorId, string? NumeroEmpresa);
+        string? Tipo, long VersaoDecisao, List<ChaveFonte> FontesCitadas, string WaIdCliente, Guid? AutorId, string? NumeroEmpresa,
+        DateTimeOffset CriadaEm, int Tentativas);
 }

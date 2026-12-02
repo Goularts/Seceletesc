@@ -98,14 +98,15 @@ internal static class RepositorioNucleo
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        // Motivo na auditoria (revisão da M1c, S5): número inativo agora, ou número operacional e mensagem anterior ao marco.
+        // Motivo na auditoria (revisão da M1c, S5; decisão 44): número inativo agora, mensagem anterior ao marco, ou
+        // ambígua (dentro da margem do marco de reativação).
         string motivo;
         await using (var m = Cmd(c, tx, """
-            select case when numero_empresa is not null and numero_operacional(numero_empresa) then 'anterior_a_reativacao' else 'numero_inativo' end
-              from conversas where id = @c
+            select motivo_fora_de_operacao(@c, (select ocorrida_em from mensagens where id = @m))
             """))
         {
             m.Parameters.AddWithValue("c", conversaId);
+            m.Parameters.AddWithValue("m", mensagemId);
             motivo = (string)(await m.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
         }
 
@@ -228,8 +229,16 @@ internal static class RepositorioNucleo
                where conversa_id = @c and not (direcao = 'entrada' and texto_mascarado = @reacao)
                  and not exists (select 1 from mensagens_fora_de_operacao f where f.mensagem_id = m.id and f.tenant_id = m.tenant_id)
               union all
-              select 'fila', texto, criada_em from outbox
+              select 'fila', texto, criada_em from outbox o
                where conversa_id = @c and status in ('pendente', 'enviando')
+                 -- Decisão 49: resposta automática ainda não submetida com mensagem do cliente posterior será cancelada;
+                 -- não entra como dita. A mensagem que a originou continua no contexto.
+                 and not (o.status = 'pendente'
+                          and exists (select 1 from decisoes_envio d where d.id = o.decisao_id and d.tipo = 'resposta')
+                          and exists (select 1 from mensagens n
+                                       where n.conversa_id = o.conversa_id and n.direcao = 'entrada' and n.criada_em > o.criada_em
+                                         and n.texto_mascarado <> @reacao
+                                         and not exists (select 1 from mensagens_fora_de_operacao x where x.mensagem_id = n.id and x.tenant_id = n.tenant_id)))
                order by em desc limit @lim) h
              order by em
             """);

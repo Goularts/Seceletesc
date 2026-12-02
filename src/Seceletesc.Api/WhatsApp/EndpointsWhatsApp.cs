@@ -81,7 +81,7 @@ public static class EndpointsWhatsApp
                 builder.Services.AddSingleton<Aplicacao.Envio.IGatewayWhatsApp>(sp =>
                 {
                     var credenciais = sp.GetRequiredService<RepositorioCredenciaisWhatsApp>();
-                    return new GatewayWhatsAppCloud(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GatewayWhatsAppCloud)), opcoes, credenciais.ObterParaEnvioAsync);
+                    return new GatewayWhatsAppCloud(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GatewayWhatsAppCloud)), opcoes, credenciais.ExecutarComCredencialAsync<Aplicacao.Envio.ResultadoEnvio>);
                 });
             }
             else

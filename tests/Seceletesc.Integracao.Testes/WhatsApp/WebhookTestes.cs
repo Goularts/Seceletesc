@@ -311,7 +311,9 @@ public sealed class WebhookTestes(BancoFixture banco)
     public async Task Mensagem_fora_de_ordem_e_reconciliada_com_o_historico_completo_e_registrada()
     {
         // Decisão do Victor (2026-11-25): reconciliar quando possível. A mensagem enviada antes chega depois da resposta
-        // à mais nova: é tratada agora, com a pergunta e a resposta já dadas no histórico, e passa pela validação.
+        // à mais nova: é tratada agora, com as duas perguntas no histórico, e passa pela validação.
+        // Decisão 49 (M2): a resposta à mais nova ainda não foi submetida, então é cancelada (sem transferência) e não
+        // entra no contexto como dita; a nova resposta considera as duas mensagens.
         await using var amb = await AmbientePipeline.CriarAsync(banco);
         await amb.ConhecimentoAsync("horario", Horario);
         var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, Horario, "horario")));
@@ -325,8 +327,15 @@ public sealed class WebhookTestes(BancoFixture banco)
         var ctx = motor.Contextos[^1];
         Assert.Equal("E no sábado?", ctx.MensagemAResponder);                       // o motor sabe qual responder
         Assert.Contains(ctx.Historico, m => m.TextoMascarado == "Qual o horário?");
-        Assert.Contains(ctx.Historico, m => m.Autor == "atendimento" && m.TextoMascarado == Horario); // resposta já dada, ainda na fila
+        Assert.DoesNotContain(ctx.Historico, m => m.Autor == "atendimento"); // a resposta pendente será cancelada
         Assert.Equal(1L, await amb.ContarAsync($"eventos_historico where tenant_id = '{amb.TenantId}' and tipo = 'mensagem_fora_de_ordem'"));
+
+        var worker = amb.Worker();
+        Assert.Equal(ResultadoCiclo.Cancelada, await worker.ProcessarProximoAsync());
+        Assert.Equal(ResultadoCiclo.Enviada, await worker.ProcessarProximoAsync());
+        Assert.Single(amb.Gateway.Enviadas);
+        Assert.Equal(1L, await amb.ContarAsync("outbox where tenant_id = @tenant and motivo_codigo = 'resposta_desatualizada'"));
+        Assert.Equal("Automatico", await amb.EstadoConversaAsync());
     }
 
     [Fact]
@@ -645,11 +654,13 @@ public sealed class WebhookTestes(BancoFixture banco)
         // O cadastro não devolve credencial para número que não é da empresa (M1: credencial_envio, testada com o banco
         // em ContasWhatsAppTestes): o gateway não chama a Meta.
         var gateway = new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
-            (_, _, _) => Task.FromResult<CredencialEnvio?>(null));
+            CredenciaisDeTeste.Fixa(null));
 
-        var r = await gateway.EnviarTextoAsync(tenant, "numero-de-outra-empresa", "5511999990000", "Olá", CancellationToken.None);
+        var r = await gateway.EnviarTextoAsync(tenant, "numero-de-outra-empresa", "5511999990000", "Olá", DateTimeOffset.UtcNow, CancellationToken.None);
 
-        Assert.Equal(SituacaoEnvio.FalhaDefinitiva, r.Situacao);
+        // M2 (decisão 47): sem credencial no momento do envio, nada é submetido; a mensagem volta e a validação, que
+        // confere o número com a conversa travada, cancela e aciona a supervisão.
+        Assert.Equal(SituacaoEnvio.NaoEnviada, r.Situacao);
         Assert.Null(http.Uri);
     }
 
@@ -727,17 +738,18 @@ public sealed class WebhookTestes(BancoFixture banco)
     [Trait("Regra", "INV-6")]
     [InlineData(200, """{"messages":[{"id":"wamid.ok"}]}""", SituacaoEnvio.Enviada)]
     [InlineData(200, """{}""", SituacaoEnvio.Incerta)]
-    [InlineData(429, """{}""", SituacaoEnvio.NaoEnviada)]
-    [InlineData(400, """{"error":{"code":131047}}""", SituacaoEnvio.FalhaDefinitiva)]
+    [InlineData(429, """{}""", SituacaoEnvio.Incerta)]
+    [InlineData(400, """{"error":{"code":131047}}""", SituacaoEnvio.Incerta)]
+    [InlineData(400, """{"error":{"code":130472}}""", SituacaoEnvio.FalhaDefinitiva)]
     [InlineData(500, """{}""", SituacaoEnvio.Incerta)]
     public async Task Gateway_real_classifica_o_resultado_sem_repetir_o_que_pode_ter_saido(int status, string resposta, SituacaoEnvio esperada)
     {
         var tenant = Guid.NewGuid();
         var http = new HttpFalso((HttpStatusCode)status, resposta);
         var gateway = new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
-            (_, _, _) => Task.FromResult<CredencialEnvio?>(new CredencialEnvio("1234567", "token-de-teste-0123456789")));
+            CredenciaisDeTeste.Fixa(new CredencialEnvio("1234567", "token-de-teste-0123456789")));
 
-        var r = await gateway.EnviarTextoAsync(tenant, "123", "5511999990000", "Olá", CancellationToken.None);
+        var r = await gateway.EnviarTextoAsync(tenant, "123", "5511999990000", "Olá", DateTimeOffset.UtcNow, CancellationToken.None);
 
         Assert.Equal(esperada, r.Situacao);
         using var pedido = JsonDocument.Parse(http.Corpo!);
@@ -750,20 +762,20 @@ public sealed class WebhookTestes(BancoFixture banco)
 
     [Theory]
     [Trait("Regra", "INV-6")]
-    [InlineData(false, "123", true)]
-    [InlineData(true, null, true)]
-    [InlineData(true, "123", false)]
-    public async Task Gateway_real_desligado_ou_sem_configuracao_nao_chama_a_Meta(bool habilitado, string? numeroOrigem, bool comCredencial)
+    [InlineData(false, "123", true, SituacaoEnvio.FalhaDefinitiva)]
+    [InlineData(true, null, true, SituacaoEnvio.FalhaDefinitiva)]
+    [InlineData(true, "123", false, SituacaoEnvio.NaoEnviada)]
+    public async Task Gateway_real_desligado_ou_sem_configuracao_nao_chama_a_Meta(bool habilitado, string? numeroOrigem, bool comCredencial, SituacaoEnvio esperada)
     {
         var tenant = Guid.NewGuid();
         var http = new HttpFalso(HttpStatusCode.OK, """{"messages":[{"id":"wamid.x"}]}""");
         var opcoes = new OpcoesWhatsApp { EnvioHabilitado = habilitado };
         var credencial = comCredencial ? new CredencialEnvio("1234567", "token-de-teste-0123456789") : null;
 
-        var r = await new GatewayWhatsAppCloud(new HttpClient(http), opcoes, (_, _, _) => Task.FromResult(credencial))
-            .EnviarTextoAsync(tenant, numeroOrigem, "5511999990000", "Olá", CancellationToken.None);
+        var r = await new GatewayWhatsAppCloud(new HttpClient(http), opcoes, CredenciaisDeTeste.Fixa(credencial))
+            .EnviarTextoAsync(tenant, numeroOrigem, "5511999990000", "Olá", DateTimeOffset.UtcNow, CancellationToken.None);
 
-        Assert.Equal(SituacaoEnvio.FalhaDefinitiva, r.Situacao);
+        Assert.Equal(esperada, r.Situacao);
         Assert.Null(http.Uri);
     }
 
@@ -788,7 +800,7 @@ public sealed class WebhookTestes(BancoFixture banco)
 
         Assert.NotNull(api.Services.GetService<ProcessadorEnvio>());
         var gateway = Assert.IsType<GatewaySemCredenciais>(api.Services.GetService<IGatewayWhatsApp>());
-        Assert.Equal(SituacaoEnvio.FalhaDefinitiva, (await gateway.EnviarTextoAsync(Guid.NewGuid(), "123456", "5511999990000", "Olá", default)).Situacao);
+        Assert.Equal(SituacaoEnvio.FalhaDefinitiva, (await gateway.EnviarTextoAsync(Guid.NewGuid(), "123456", "5511999990000", "Olá", DateTimeOffset.UtcNow, default)).Situacao);
     }
 
     [Fact]
