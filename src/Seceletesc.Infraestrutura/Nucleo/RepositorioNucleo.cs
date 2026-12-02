@@ -113,6 +113,14 @@ internal static class RepositorioNucleo
         await InserirEventoAsync(c, tx, tenantId, conversaId, "mensagem_em_numero_inativo", new { mensagem = mensagemId, motivo }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Marco de reativação do número da conversa (decisão 40), ou nulo.</summary>
+    public static async Task<DateTimeOffset?> MarcoReativacaoAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, CancellationToken ct)
+    {
+        await using var cmd = Cmd(c, tx, "select marco_reativacao_conversa(@c)");
+        cmd.Parameters.AddWithValue("c", conversaId);
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is DateTime d ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)) : null;
+    }
+
     public static Task<Conversa?> ObterConversaComTravaAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, CancellationToken ct) =>
         LerConversaAsync(c, tx, "id = @x", conversaId, ct);
 
@@ -231,14 +239,17 @@ internal static class RepositorioNucleo
               union all
               select 'fila', texto, criada_em from outbox o
                where conversa_id = @c and status in ('pendente', 'enviando')
-                 -- Decisão 49: resposta automática ainda não submetida com mensagem do cliente posterior será cancelada;
-                 -- não entra como dita. A mensagem que a originou continua no contexto.
+                 -- Decisão 49: resposta automática ainda não submetida com mensagem do cliente posterior (que a IA trata)
+                 -- será cancelada; não entra como dita. A mensagem que a originou continua no contexto.
                  and not (o.status = 'pendente'
                           and exists (select 1 from decisoes_envio d where d.id = o.decisao_id and d.tipo = 'resposta')
-                          and exists (select 1 from mensagens n
+                          and exists (select 1 from mensagens n join conversas cv on cv.id = n.conversa_id
                                        where n.conversa_id = o.conversa_id and n.direcao = 'entrada' and n.criada_em > o.criada_em
                                          and n.texto_mascarado <> @reacao
+                                         and (cv.liberada_em is null or n.ocorrida_em > cv.liberada_em)
                                          and not exists (select 1 from mensagens_fora_de_operacao x where x.mensagem_id = n.id and x.tenant_id = n.tenant_id)))
+                 -- Decisões 45 e 46: pendente criado antes da reativação será cancelado; não entra como dito (S-B5).
+                 and not (o.status = 'pendente' and o.criada_em < coalesce(marco_reativacao_conversa(o.conversa_id), '-infinity'::timestamptz))
                order by em desc limit @lim) h
              order by em
             """);

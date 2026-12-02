@@ -239,6 +239,8 @@ language sql volatile security definer set search_path = public, pg_temp as $$
      and n.envio_habilitado
      and a.situacao = 'conectada'
      and (n.operacional_desde is null or p_criada_em >= n.operacional_desde)
+     -- Pausa criada por outro trabalhador depois da validação: não submete (revisão final da M2, S-B4).
+     and envio_pausado_ate(null, n.phone_number_id) is null
      for share of n, a, k
 $$;
 
@@ -246,7 +248,8 @@ $$;
 -- O horário da mensagem vem da Meta em segundos inteiros (truncado: só antecipa a mensagem, o que é conservador) e o
 -- relógio da Meta pode estar adiantado em relação ao do banco. Só é processável a mensagem claramente posterior ao
 -- marco: operacional_desde + 2 s. Antes disso, é ambígua: registrada e sinalizada, sem IA. A margem só aumenta o que
--- fica sinalizado; nunca permite processar algo anterior ao marco.
+-- fica sinalizado. Limite residual: se o relógio da Meta estiver adiantado mais de 2 s em relação ao banco, uma
+-- mensagem anterior ao marco poderia ser processada; não há garantia documentada desse limite.
 create function margem_reativacao() returns interval
 language sql immutable as $$ select interval '2 seconds' $$;
 
@@ -262,6 +265,16 @@ language sql stable security definer set search_path = public, pg_temp as $$
        and n.envio_habilitado
        and a.situacao = 'conectada'
        and (n.operacional_desde is null or p_recebida_em >= n.operacional_desde + margem_reativacao()))
+$$;
+
+-- Marco de reativação do número da conversa (decisões 40 e 47). A IA lê antes e depois da geração: se mudou, o número
+-- foi pausado e religado durante a geração, e o rascunho é descartado (revisão final da M2, G-B1). O contexto da IA
+-- também exclui os envios pendentes anteriores ao marco, que serão cancelados (S-B5).
+create function marco_reativacao_conversa(p_conversa uuid) returns timestamptz
+language sql stable security definer set search_path = public, pg_temp as $$
+  select n.operacional_desde
+    from conversas cv join tenant_numeros_whatsapp n on n.phone_number_id = cv.numero_empresa and n.tenant_id = cv.tenant_id
+   where cv.id = p_conversa
 $$;
 
 -- Motivo da marca, para a auditoria: número inativo, anterior ao marco, ou dentro da margem (ambígua).
@@ -294,7 +307,13 @@ create table visualizacoes_sinal (
 );
 alter table visualizacoes_sinal enable row level security;
 alter table visualizacoes_sinal force row level security;
-create policy visualizacoes_sinal_isolamento on visualizacoes_sinal using (tenant_id = tenant_atual()) with check (tenant_id = tenant_atual());
+-- Leitura na supervisão (decisão 24): supervisor e administrador, ou o atendente a quem a conversa está atribuída.
+create policy visualizacoes_sinal_isolamento on visualizacoes_sinal
+  using (tenant_id = tenant_atual()
+         and (not pg_has_role(current_user, 'seceletesc_supervisao', 'member')
+              or papel_supervisor(tenant_id, usuario_autenticado()) in ('Supervisor', 'Administrador')
+              or exists (select 1 from conversas cv where cv.id = conversa_id and cv.atribuida_a = usuario_autenticado())))
+  with check (tenant_id = tenant_atual());
 create trigger tg_visualizacoes_sinal_imutaveis before update or delete on visualizacoes_sinal
   for each row execute function bloquear_alteracao_imutavel();
 create trigger tg_visualizacoes_sinal_sem_truncate before truncate on visualizacoes_sinal
@@ -351,6 +370,8 @@ create policy ocorrencias_whatsapp_isolamento on ocorrencias_whatsapp
   with check (tenant_id = tenant_atual());
 create trigger tg_ocorrencias_whatsapp_imutaveis before update or delete on ocorrencias_whatsapp
   for each row execute function bloquear_alteracao_imutavel();
+create trigger tg_ocorrencias_whatsapp_sem_truncate before truncate on ocorrencias_whatsapp
+  for each statement execute function bloquear_alteracao_imutavel();
 
 -- Empresa da WABA, pelos números cadastrados (tabela sem dado sensível, como resolver_tenant_por_phone_number_id).
 -- WABA sem número cadastrado não tem associação comprovada: o evento fica na plataforma.
@@ -380,6 +401,8 @@ create table eventos_webhook_recusados (
 );
 create trigger tg_eventos_recusados_imutaveis before update or delete on eventos_webhook_recusados
   for each row execute function bloquear_alteracao_imutavel();
+create trigger tg_eventos_recusados_sem_truncate before truncate on eventos_webhook_recusados
+  for each statement execute function bloquear_alteracao_imutavel();
 
 create function registrar_evento_recusado(p_campo text, p_tipo text, p_identificador text, p_motivo text, p_chave text) returns boolean
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -395,7 +418,7 @@ revoke all on pausas_envio, rodizio_envio, visualizacoes_sinal, ocorrencias_what
 revoke all on function envio_pausado_ate(uuid, text), pausar_envio(uuid, text, text, int), adiar_envio(uuid, text),
                        situacao_envio_conversa(uuid, timestamptz), credencial_envio(text, timestamptz), margem_reativacao(),
                        motivo_fora_de_operacao(uuid, timestamptz), conferir_visualizacao_sinal(), resolver_tenant_por_waba(text),
-                       waba_do_numero(text), registrar_evento_recusado(text, text, text, text, text)
+                       waba_do_numero(text), registrar_evento_recusado(text, text, text, text, text), marco_reativacao_conversa(uuid)
   from public;
 
 -- Trabalhador de envio.
@@ -406,7 +429,7 @@ grant update (motivo_codigo) on outbox to seceletesc_worker;
 grant select on mensagens_fora_de_operacao to seceletesc_worker;
 
 -- Aplicação (webhook e trabalhador da IA).
-grant execute on function motivo_fora_de_operacao(uuid, timestamptz), margem_reativacao(), resolver_tenant_por_waba(text),
+grant execute on function motivo_fora_de_operacao(uuid, timestamptz), margem_reativacao(), marco_reativacao_conversa(uuid), resolver_tenant_por_waba(text),
                           waba_do_numero(text), registrar_evento_recusado(text, text, text, text, text) to seceletesc_app;
 grant insert on ocorrencias_whatsapp to seceletesc_app;
 

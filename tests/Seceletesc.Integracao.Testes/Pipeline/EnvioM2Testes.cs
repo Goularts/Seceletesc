@@ -122,7 +122,7 @@ public sealed class EnvioM2Testes(BancoFixture banco)
 
         var worker = amb.Worker();
         var esperas = new List<double>();
-        for (var tentativa = 1; tentativa < ProcessadorEnvio.MaximoTentativasEnvio; tentativa++)
+        for (var tentativa = 1; tentativa <= ProcessadorEnvio.MaximoTentativasEnvio; tentativa++)
         {
             Assert.Equal(ResultadoCiclo.DevolvidaParaFila, await worker.ProcessarProximoAsync());
             Assert.Equal(("pendente", (string?)null), await StatusAsync(outbox));
@@ -143,6 +143,7 @@ public sealed class EnvioM2Testes(BancoFixture banco)
             Assert.True(esperas[i] > esperas[i - 1], "espera não cresceu: " + string.Join(", ", esperas.Select(e => e.ToString(CultureInfo.InvariantCulture))));
         }
 
+        // Revisão final da M2 (G-M1): o esgotamento é decidido na revalidação seguinte, sem chamar o gateway de novo.
         Assert.Equal(ResultadoCiclo.Cancelada, await worker.ProcessarProximoAsync());
 
         Assert.Equal(("cancelada", "tentativas_esgotadas"), await StatusAsync(outbox));
@@ -853,9 +854,9 @@ public sealed class EnvioM2ClassificacaoTestes
     [InlineData(401, 190, "Incerta", "Waba", "Configuracao")]
     [InlineData(400, 130472, "FalhaDefinitiva", null, null)]
     [InlineData(400, 131049, "FalhaDefinitiva", null, null)]
-    [InlineData(400, 131000, "Incerta", null, null)]
-    [InlineData(503, 131016, "Incerta", null, null)]
-    [InlineData(500, null, "Incerta", null, null)]
+    [InlineData(400, 131000, "Incerta", "Waba", "Limite")]
+    [InlineData(503, 131016, "Incerta", "Waba", "Limite")]
+    [InlineData(500, null, "Incerta", "Waba", "Limite")]
     [InlineData(400, -1, "Incerta", null, null)]                  // 400 sem corpo
     public async Task Erro_da_Meta_e_classificado_pelo_codigo_e_nunca_volta_como_nao_enviado(int status, int? codigo, string situacao, string? escopo, string? tipo)
     {

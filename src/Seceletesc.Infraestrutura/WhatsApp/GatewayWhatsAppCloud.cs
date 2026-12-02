@@ -55,6 +55,7 @@ public sealed class GatewayWhatsAppCloud(HttpClient http, OpcoesWhatsApp opcoes,
         }
 
         var submetida = false;
+        ResultadoEnvio? obtido = null;
         try
         {
             return await comCredencial(tenantId, numeroOrigem, criadaEm, async (leitura, t) =>
@@ -85,6 +86,14 @@ public sealed class GatewayWhatsAppCloud(HttpClient http, OpcoesWhatsApp opcoes,
                 };
                 pedido.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", credencial.Token);
 
+                // Sem reaproveitar conexão (revisão final da M2, S-M1): o HttpClient repete sozinho um pedido que falha numa
+                // conexão reaproveitada do pool, sem olhar o método; o POST poderia sair duas vezes, ou uma falha de
+                // reconexão seria lida como "não submetida". Com conexão nova a cada envio e HTTP/1.1 exato, não há
+                // repetição automática, e conexão não estabelecida prova que nada saiu.
+                pedido.Version = System.Net.HttpVersion.Version11;
+                pedido.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
+                pedido.Headers.ConnectionClose = true;
+
                 HttpResponseMessage resposta;
                 submetida = true;
                 try
@@ -105,9 +114,10 @@ public sealed class GatewayWhatsAppCloud(HttpClient http, OpcoesWhatsApp opcoes,
                 {
                     if (resposta.IsSuccessStatusCode)
                     {
-                        return await WamidAsync(resposta, t).ConfigureAwait(false) is { } wamid
+                        obtido = await WamidAsync(resposta, t).ConfigureAwait(false) is { } wamid
                             ? new ResultadoEnvio(SituacaoEnvio.Enviada, wamid, null)
                             : new ResultadoEnvio(SituacaoEnvio.Incerta, null, "resposta sem identificador da mensagem");
+                        return obtido;
                     }
 
                     return ClassificacaoErroMeta.Classificar((int)resposta.StatusCode, await CodigoErroAsync(resposta, t).ConfigureAwait(false));
@@ -118,6 +128,12 @@ public sealed class GatewayWhatsAppCloud(HttpClient http, OpcoesWhatsApp opcoes,
         catch (Exception)
 #pragma warning restore CA1031
         {
+            // Envio já confirmado pela Meta (wamid) não vira incerto por falha no fim da transação que só travava.
+            if (obtido is { Situacao: SituacaoEnvio.Enviada })
+            {
+                return obtido;
+            }
+
             return submetida
                 ? new ResultadoEnvio(SituacaoEnvio.Incerta, null, "falha depois de iniciar a chamada à Meta")
                 : new ResultadoEnvio(SituacaoEnvio.NaoEnviada, null, "falha ao ler a credencial do número");

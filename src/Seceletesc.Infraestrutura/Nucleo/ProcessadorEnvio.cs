@@ -123,6 +123,18 @@ public sealed class ProcessadorEnvio(
                 return (ResultadoCiclo.DevolvidaParaFila, null);
             }
 
+            // Tentativas esgotadas só depois da revalidação completa acima (revisão final da M2, G-M1): o motivo certo
+            // (reativação, número inativo, estado) prevalece. Não sairá: registro e supervisão (decisão 32).
+            if (item.Tentativas >= MaximoTentativasEnvio)
+            {
+                await AtualizarAsync(c, tx, outboxId, "cancelada", "tentativas de envio esgotadas", null, null, false, t,
+                    textoMascarado: Mascarado(item.Texto), codigo: "tentativas_esgotadas").ConfigureAwait(false);
+                await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "envio_cancelado",
+                    new { outbox = outboxId, motivo = "tentativas de envio esgotadas", codigo = "tentativas_esgotadas", autor = item.AutorId }, t).ConfigureAwait(false);
+                await TransferirParaSupervisaoAsync(c, tx, conversa.Id, "tentativas de envio esgotadas", t).ConfigureAwait(false);
+                return (ResultadoCiclo.Cancelada, null);
+            }
+
             await AtualizarAsync(c, tx, outboxId, "enviando", null, null, agora + Lease, true, t).ConfigureAwait(false);
             return (ResultadoCiclo.Enviada, item);
         }, ct).ConfigureAwait(false);
@@ -166,22 +178,15 @@ public sealed class ProcessadorEnvio(
                     await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, confirmada ? "mensagem_enviada" : "mensagem_enviada_apos_incerta",
                         new { outbox = outboxId, decisao = envio.DecisaoId, autor = envio.AutorId }, t).ConfigureAwait(false);
                     return ResultadoCiclo.Enviada;
-                case SituacaoEnvio.NaoEnviada when envio.Tentativas + 1 < MaximoTentativasEnvio:
-                    // Com certeza não foi submetida: volta a "pendente" com espera crescente e é revalidada por completo.
+                case SituacaoEnvio.NaoEnviada:
+                    // Com certeza não foi submetida: volta a "pendente" com espera crescente e é revalidada por completo; a
+                    // revalidação decide o motivo (inclusive tentativas esgotadas: registro e supervisão, sem aviso nem nova geração).
                     if (await AtualizarAsync(c, tx, outboxId, "pendente", resultado.Detalhe, null, null, false, t, exigirStatus: "enviando").ConfigureAwait(false))
                     {
                         await AdiarAsync(c, tx, outboxId, "nao_submetida", t).ConfigureAwait(false);
                     }
 
                     return ResultadoCiclo.DevolvidaParaFila;
-                case SituacaoEnvio.NaoEnviada:
-                    // Tentativas esgotadas: não sairá. Registro e supervisão (decisão 32), sem aviso nem nova geração.
-                    await AtualizarAsync(c, tx, outboxId, "cancelada", "tentativas esgotadas: " + resultado.Detalhe, null, null, false, t,
-                        textoMascarado: Mascarado(envio.Texto), codigo: "tentativas_esgotadas").ConfigureAwait(false);
-                    await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, envio.ConversaId, "envio_cancelado",
-                        new { outbox = outboxId, motivo = resultado.Detalhe, codigo = "tentativas_esgotadas", autor = envio.AutorId }, t).ConfigureAwait(false);
-                    await TransferirParaSupervisaoAsync(c, tx, envio.ConversaId, "tentativas de envio esgotadas", t).ConfigureAwait(false);
-                    return ResultadoCiclo.Cancelada;
                 case SituacaoEnvio.FalhaDefinitiva:
                     await AtualizarAsync(c, tx, outboxId, "cancelada", "falha definitiva: " + resultado.Detalhe, null, null, false, t,
                         textoMascarado: Mascarado(envio.Texto), codigo: "rejeitada").ConfigureAwait(false);
@@ -290,14 +295,16 @@ public sealed class ProcessadorEnvio(
     }
 
     /// <summary>
-    /// Mensagem do cliente inserida depois desta resposta (instante da inserção, tomado com a conversa travada). Reações e
-    /// mensagens sinalizadas (fora de operação) não contam: não vão à IA.
+    /// Mensagem do cliente inserida depois desta resposta (instante da inserção, tomado com a conversa travada). Reações,
+    /// mensagens sinalizadas (fora de operação) e mensagens anteriores à liberação não contam: não vão à IA.
     /// </summary>
     internal static async Task<bool> HaMensagemMaisNovaDoClienteAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, DateTimeOffset criadaEm, CancellationToken ct)
     {
         await using var cmd = RepositorioNucleo.Cmd(c, tx, """
-            select exists (select 1 from mensagens m
+            select exists (select 1 from mensagens m join conversas cv on cv.id = m.conversa_id
                             where m.conversa_id = @c and m.direcao = 'entrada' and m.criada_em > @em and m.texto_mascarado <> @reacao
+                              -- Só conta mensagem que a IA trata (posterior à liberação): sem nova resposta, nada é cancelado (G-I1).
+                              and (cv.liberada_em is null or m.ocorrida_em > cv.liberada_em)
                               and not exists (select 1 from mensagens_fora_de_operacao f where f.mensagem_id = m.id and f.tenant_id = m.tenant_id))
             """);
         cmd.Parameters.AddWithValue("c", conversaId);

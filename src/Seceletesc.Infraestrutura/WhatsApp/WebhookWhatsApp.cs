@@ -160,15 +160,15 @@ public static class LeitorWebhookWhatsApp
 
             // A chave de idempotência inclui a entrada (entry.id e entry.time): o mesmo conteúdo de outra WABA, ou o mesmo
             // evento em outro momento, é outro registro; o reenvio da mesma entrega pela Meta continua idempotente (REG-022).
-            var contexto = "entrada|" + (Texto(entrada, "id") ?? "") + "|" + (entrada.TryGetProperty("time", out var instante) ? instante.GetRawText() : "") + "|";
+            var contexto = "entrada|" + (Texto(entrada, "id") ?? "") + "|" + (Prop(entrada, "time", out var instante) ? instante.GetRawText() : "") + "|";
             foreach (var mudanca in mudancas)
             {
                 var bruto = contexto + mudanca.GetRawText();
                 var campo = Texto(mudanca, "field");
-                var valor = mudanca.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Object ? v : default;
+                var valor = Prop(mudanca, "value", out var v) && v.ValueKind == JsonValueKind.Object ? v : default;
                 if (campo is "messages" or "smb_message_echoes")
                 {
-                    if (valor.ValueKind != JsonValueKind.Object || !valor.TryGetProperty("metadata", out var meta) || Texto(meta, "phone_number_id") is not { } numero)
+                    if (valor.ValueKind != JsonValueKind.Object || !Prop(valor, "metadata", out var meta) || Texto(meta, "phone_number_id") is not { } numero)
                     {
                         Recusar(chaves, recusas, campo, null, waba, "carga_invalida", bruto);
                         continue;
@@ -254,8 +254,8 @@ public static class LeitorWebhookWhatsApp
         {
             case "account_update":
                 evento = Enumerado(Texto(valor, "event"));
-                detalhe = valor.TryGetProperty("ban_info", out var ban) ? Enumerado(Texto(ban, "waba_ban_state")) : null;
-                detalhe ??= valor.TryGetProperty("violation_info", out var violacao) ? Enumerado(Texto(violacao, "violation_type")) : null;
+                detalhe = Prop(valor, "ban_info", out var ban) ? Enumerado(Texto(ban, "waba_ban_state")) : null;
+                detalhe ??= Prop(valor, "violation_info", out var violacao) ? Enumerado(Texto(violacao, "violation_type")) : null;
                 break;
             case "phone_number_quality_update":
                 evento = Enumerado(Texto(valor, "event"));
@@ -285,7 +285,7 @@ public static class LeitorWebhookWhatsApp
             }
 
             var tipo = Texto(m, "type") ?? "desconhecido";
-            if (tipo == "text" && m.TryGetProperty("text", out var t) && Limpo(Texto(t, "body")) is { Length: > 0 and <= TamanhoMaximoTexto } corpo)
+            if (tipo == "text" && Prop(m, "text", out var t) && Limpo(Texto(t, "body")) is { Length: > 0 and <= TamanhoMaximoTexto } corpo)
             {
                 eventos.Add(new MensagemTextoWhatsApp(numero, wamid, em, de, corpo));
             }
@@ -315,7 +315,7 @@ public static class LeitorWebhookWhatsApp
             {
                 foreach (var e in erros)
                 {
-                    erro = e.TryGetProperty("code", out var codigo) ? codigo.ToString() : null;
+                    erro = Prop(e, "code", out var codigo) ? codigo.ToString() : null;
                     break;
                 }
             }
@@ -340,9 +340,16 @@ public static class LeitorWebhookWhatsApp
             }
 
             var tipo = Texto(m, "type") ?? "desconhecido";
-            var texto = tipo == "text" && m.TryGetProperty("text", out var t) ? Limpo(Texto(t, "body")) : null;
+            var texto = tipo == "text" && Prop(m, "text", out var t) ? Limpo(Texto(t, "body")) : null;
             eventos.Add(new EcoAppWhatsApp(numero, wamid, em, para, tipo, texto is { Length: <= TamanhoMaximoTexto } ? texto : null));
         }
+    }
+
+    /// <summary>Propriedade de um objeto JSON; falso (sem lançar) se o elemento não é objeto (revisão final da M2, S-B1).</summary>
+    private static bool Prop(JsonElement e, string nome, out JsonElement valor)
+    {
+        valor = default;
+        return e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nome, out valor);
     }
 
     /// <summary>

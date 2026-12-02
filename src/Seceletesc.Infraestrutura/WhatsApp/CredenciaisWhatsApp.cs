@@ -30,9 +30,23 @@ public sealed class RepositorioCredenciaisWhatsApp(NpgsqlDataSource dataSourceWo
 {
     private readonly ExecutorTenant _executor = new(dataSourceWorker);
 
+    /// <summary>Espera máxima por uma operação do operador que trava o número: depois disso, falha antes do HTTP (não submetida).</summary>
+    public static readonly TimeSpan EsperaMaximaTrava = TimeSpan.FromSeconds(5);
+
+    /// <remarks>
+    /// A transação abre, trava e confirma com <see cref="CancellationToken.None"/>; só a ação recebe <paramref name="ct"/>
+    /// (prazo do HTTP). Assim o fim do prazo nunca cancela o commit de uma transação que só travou (revisão final da M2, S-B3).
+    /// </remarks>
     public Task<T> ExecutarComCredencialAsync<T>(Guid tenantId, string phoneNumberId, DateTimeOffset criadaEm, Func<LeituraCredencial, CancellationToken, Task<T>> acao, CancellationToken ct) =>
-        _executor.ExecutarAsync(tenantId, async (c, tx, t) =>
+        _executor.ExecutarAsync(tenantId, async (c, tx, _) =>
         {
+            var t = ct;
+            await using (var espera = new NpgsqlCommand("select set_config('lock_timeout', @l, true)", c, tx))
+            {
+                espera.Parameters.AddWithValue("l", ((int)EsperaMaximaTrava.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture) + "ms");
+                await espera.ExecuteScalarAsync(t).ConfigureAwait(false);
+            }
+
             LeituraCredencial leitura;
             await using (var cmd = new NpgsqlCommand("select waba_id, token_cifrado, chave_id from credencial_envio(@p, @c)", c, tx))
             {
@@ -53,7 +67,7 @@ public sealed class RepositorioCredenciaisWhatsApp(NpgsqlDataSource dataSourceWo
             }
 
             return await acao(leitura, t).ConfigureAwait(false);
-        }, ct);
+        }, CancellationToken.None);
 
     /// <summary>Só a leitura (testes e diagnóstico). Nulo quando o número não está liberado ou a credencial não decifra.</summary>
     public Task<CredencialEnvio?> ObterParaEnvioAsync(Guid tenantId, string phoneNumberId, DateTimeOffset criadaEm, CancellationToken ct) =>

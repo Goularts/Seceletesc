@@ -28,6 +28,13 @@ public static class ClassificacaoErroMeta
         [131056] = new(EscopoPausa.Conversa, TipoPausa.Limite),  // par número e destinatário
         [131048] = new(EscopoPausa.Numero, TipoPausa.Limite),    // restrição de quantidade do número
 
+        // Instabilidade da Meta (revisão final da M2, S-M2): a mensagem é incerta, e as não submetidas da WABA esperam em
+        // vez de virarem incertas uma a uma. WABA, e não o app: limita o alcance a quem recebeu o erro.
+        [1] = new(EscopoPausa.Waba, TipoPausa.Limite),           // erro desconhecido da API
+        [2] = new(EscopoPausa.Waba, TipoPausa.Limite),           // serviço temporariamente indisponível
+        [131000] = new(EscopoPausa.Waba, TipoPausa.Limite),      // falha desconhecida no envio
+        [131016] = new(EscopoPausa.Waba, TipoPausa.Limite),      // serviço temporariamente indisponível
+
         // Configuração: insistir não resolve até alguém corrigir.
         [0] = new(EscopoPausa.Waba, TipoPausa.Configuracao),     // autenticação
         [3] = new(EscopoPausa.Waba, TipoPausa.Configuracao),     // capacidade ou permissão
@@ -50,6 +57,7 @@ public static class ClassificacaoErroMeta
             { } c when Pausas.TryGetValue(c, out var p) => p,
             { } c when c is >= 200 and <= 299 => new PausaEnvio(EscopoPausa.Waba, TipoPausa.Configuracao), // permissão
             _ when statusHttp == 429 => new PausaEnvio(EscopoPausa.Numero, TipoPausa.Limite),
+            _ when statusHttp >= 500 => new PausaEnvio(EscopoPausa.Waba, TipoPausa.Limite),
             _ => null,
         };
 

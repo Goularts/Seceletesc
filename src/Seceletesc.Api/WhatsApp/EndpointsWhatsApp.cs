@@ -151,9 +151,9 @@ public static class EndpointsWhatsApp
             {
                 lote = LeitorWebhookWhatsApp.LerLote(Encoding.UTF8.GetString(corpo), chaves);
             }
-            catch (JsonException)
+            catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
             {
-                // Assinada pela Meta, mas ilegível: registrada na plataforma só com o HMAC e respondida com 200, para a
+                // Assinada pela Meta, mas ilegível (o leitor não lança por conteúdo; isto é defesa a mais, S-B1): registrada na plataforma só com o HMAC e respondida com 200, para a
                 // Meta não reenviar por dias algo que nunca será lido.
                 LogRecusado(logger, "JSON inválido (assinado; registrado)", ip, null);
                 await processador.RegistrarCargaInvalidaAsync(chaves.Calcular(corpo), ct);
@@ -162,6 +162,8 @@ public static class EndpointsWhatsApp
 
             if (lote.Total > MaximoEventosPorLote)
             {
+                // Registrado na plataforma só com o HMAC antes do 413 (revisão final da M2, S-B6).
+                await processador.RegistrarCargaInvalidaAsync(chaves.Calcular(corpo), ct);
                 LogRecusado(logger, "lote grande demais", ip, null);
                 return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
             }
