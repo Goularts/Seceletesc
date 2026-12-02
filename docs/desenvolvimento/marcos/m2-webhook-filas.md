@@ -112,7 +112,8 @@ Nenhuma decisão pendente.
 - [ ] Rodízio: empresa B servida em poucos ciclos com A tendo 1000 itens; sem reserva dupla; empresa travada ou pausada não gera falsa fila vazia
 - [ ] Reativação: automática anterior ao marco cancelada e sinalizada sem transferência (decisão 45); humana cancelada e informada ao autor e à supervisão (decisão 46); critério da criação com as condições da decisão 47; número A não afeta B; nas três causas de pausa
 - [ ] Resposta desatualizada cancelada sem transferência; contexto da nova resposta sem a cancelada e com a mensagem que a originou; enviando não cancelada (decisão 49)
-- [ ] Validade: sem regra nova; espera nunca passa de - [ ] Eventos de conta lidos, associados à WABA cadastrada, idempotentes, sem texto livre; só o administrador da empresa lê (decisão 51)
+- [ ] Validade: sem regra nova; espera nunca passa de `expira_em`
+- [ ] Eventos de conta lidos, associados à WABA cadastrada, idempotentes, sem texto livre; só o administrador da empresa lê (decisão 51)
 - [ ] Recusados na plataforma só com metadados e HMAC, idempotentes, sem leitura pelos papéis da aplicação, nada antes da assinatura; evento de cliente com empresa comprovada registrado e visível ao administrador (decisão 50)
 - [ ] Decisão 44: margem de 2 s testada nos limites, ambígua sinalizada, sem IA e fora do contexto
 - [ ] Visto compartilhado por mensagem, autoria do banco, só quem vê o conteúdo, nova mensagem restabelece a pendência, sem mudar estado (decisões 43 e 52)
