@@ -155,8 +155,13 @@ Consulta única ao Victor (2026-12-03):
   - credencial fictícia;
   - transporte sem rede.
 
-  Fora dessas condições, nada muda. Pendente.
-- **Q-F5-2 (ciência, não bloqueia E0): conhecimento de semente.** A base do laboratório é criada pela API existente, com sugestão e aprovação feitas por usuários fictícios identificados como semente; é aprovação humana por procuração, em banco fictício. Nada do tráfego simulado vira conhecimento. Pendente.
+  Fora dessas condições, nada muda. **Respondida (2026-12-03): autorizada, com condições ampliadas** (instância e conexão registradas, servidor só local, segredos exclusivos, conferência antes de cada operação, inclusive da recriação; o nome do banco sozinho não basta; a interface não substitui verificações). Decisão 55; delegação D-LAB-1 em `governanca-orquestracao.md`, seção 4.
+- **Q-F5-2 (ciência, não bloqueia E0): conhecimento de semente.** A base do laboratório é criada pela API existente, com sugestão e aprovação feitas por usuários fictícios identificados como semente; é aprovação humana por procuração, em banco fictício. Nada do tráfego simulado vira conhecimento. **Respondida (2026-12-03): ciência e aprovação** (decisão 56), só para a preparação do laboratório.
+- **Acréscimos do Victor na aprovação (2026-12-03), decisão 57:** a janela do cliente não dá acesso a funções internas (separação nas APIs e no tempo real); o laboratório mostra quais violações do motor são bloqueadas, quais são encaminhadas e quais dependem de humano ou de evolução futura. Plano aprovado; E0 a E3 autorizados; merge da F5 não autorizado.
+
+Nenhuma decisão humana pendente.
+
+**Como a decisão 57 entra no desenho (técnico):** a janela do cliente não usa chave de usuário. Um usuário do laboratório abre uma **sessão de cliente simulado** (`POST /laboratorio/simulador/sessoes`), ligada a empresa, número `lab-` e waId fictício, guardada só em memória no servidor. O token dela vale só nas rotas `/laboratorio/cliente/*` (enviar como aquele cliente, ler as mensagens efetivamente entregues àquela conversa) e não é aceito em `/supervisao/*` nem no hub operacional. A janela consulta por sondagem (1 s) com o token no cabeçalho e nunca recebe eventos operacionais. Teste: token de cliente recusado em toda rota de supervisão e no hub; chave de usuário recusada nas rotas do cliente.
 
 ## 6. Plano e critérios de aceitação
 

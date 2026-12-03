@@ -246,6 +246,69 @@
       "riscoMinimo": "médio"
     },
     {
+      "padrao": "src/Seceletesc.Laboratorio/",
+      "nome": "servidor do laboratório (F5)",
+      "regras": [
+        "INV-6",
+        "INV-10",
+        "INV-12",
+        "INV-14",
+        "INV-16",
+        "INV-20",
+        "INV-26"
+      ],
+      "componentes": [
+        "laboratorio",
+        "envio",
+        "isolamento"
+      ],
+      "revisores": [
+        "seguranca",
+        "guardiao-regras"
+      ],
+      "testes": [
+        "tests/Seceletesc.Integracao.Testes/Laboratorio/"
+      ],
+      "riscoMinimo": "alto",
+      "aviso": "Delegação D-LAB-1 e decisões 55 a 57: só loopback, banco marcado, prefixo lab-, transporte sem rede; a janela do cliente não dá acesso interno."
+    },
+    {
+      "padrao": "src/Seceletesc.Web/",
+      "nome": "interface do laboratório (F5)",
+      "regras": [
+        "INV-10",
+        "INV-26"
+      ],
+      "componentes": [
+        "interface"
+      ],
+      "revisores": [
+        "seguranca"
+      ],
+      "testes": [
+        "src/Seceletesc.Web/src/"
+      ],
+      "riscoMinimo": "médio",
+      "aviso": "A interface só exibe o que a API autoriza; texto do cliente sempre escapado (sem dangerouslySetInnerHTML)."
+    },
+    {
+      "padrao": "ferramentas/laboratorio/",
+      "nome": "ferramenta local do laboratório (D-LAB-1)",
+      "regras": [
+        "INV-10"
+      ],
+      "componentes": [
+        "laboratorio"
+      ],
+      "revisores": [
+        "seguranca"
+      ],
+      "testes": [
+        "ferramentas/laboratorio/testes.cjs"
+      ],
+      "aviso": "Confere todas as condições da D-LAB-1 antes de cada operação sensível."
+    },
+    {
       "padrao": "docs/business-rules/",
       "nome": "regras do produto",
       "regras": [
