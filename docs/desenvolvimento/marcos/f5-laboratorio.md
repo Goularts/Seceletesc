@@ -5,124 +5,216 @@ Risco: alto
 
 ## 1. Contexto consultado
 
-- **Pedido do Victor (2026-12-03):**
-  - laboratório funcional ligado à arquitetura real: simulador de clientes, disparador de cenários, supervisão, painel, notificações e rastreabilidade, com motor de IA substituível;
-  - nada real: sem Meta, sem envio externo, sem credencial real, sem custo;
-  - M3 a M5 só com autorização.
+- **Pedido do Victor (2026-12-03):** laboratório funcional sobre a arquitetura real:
+  - simulador de clientes;
+  - disparador de cenários;
+  - supervisão;
+  - painel;
+  - notificações;
+  - rastreabilidade;
+  - motor de IA substituível.
+
+  Restrições: nada real (sem Meta, sem envio externo, sem credencial real, sem custo); sem permissões alternativas; papel ainda inexistente aparece como limitação; métricas fictícias nunca apresentadas como reais. M3 a M5 só com autorização.
 - **Decisões que valem por inteiro:**
-  - 1 a 6e: conversa natural, backend decide, sem regeneração, sem botões;
-  - 9 e 6a: conhecimento só por aprovação humana;
-  - 13: isolamento entre empresas;
-  - 18 e 22: secretária, não agente comercial;
-  - 19 e 26: dados protegidos;
-  - 21, 24 e 27: papéis, menor privilégio e atribuição;
-  - 30: segurança antes de expor;
-  - 31 e 34: nada real e envio desligado;
-  - 35 a 54: número, reativação, sinal, visto, envio da M2 e decisão 54.
-- **Invariantes:**
-  - todas, em especial 5, 6, 7, 10, 14, 16, 17, 20, 23 e 26;
-  - a interface nunca é mecanismo de autorização: o backend decide e o cliente só exibe.
-- **Pendências que NÃO são reabertas:**
-  - provedor de IA (o laboratório usa um motor determinístico identificado como simulado);
-  - autenticação de produção e login do operador (decisão 38): em desenvolvimento continua a chave de API por usuário, e o operador age pela linha de comando;
-  - retenção e LGPD (sem retenção nova);
-  - esclarecimento e mensagens não texto (continuam no padrão do plano).
+  - 1 a 6e;
+  - 9 e 6a;
+  - 13, 18, 19, 21, 22, 24, 26, 27, 30, 31 e 34;
+  - 35 a 54 (número, reativação, sinal, visto, envio da M2 e decisão 54).
+- **Invariantes:** todas, em especial 5, 6, 7, 10, 12, 14, 15, 16, 17, 20, 23 e 26. A interface nunca autoriza: o backend decide e a interface exibe.
+- **Pendências que não são reabertas:**
+  - provedor de IA;
+  - autenticação de produção e login do operador (decisão 38);
+  - retenção e LGPD;
+  - esclarecimento;
+  - mensagens que não são texto.
 - **Retrabalho que orienta este plano:**
-  - **RT-009:** corridas fora de transação. Ver a seção 3, "Corridas e estados que mudam".
-  - **RT-010:** nada de scripts para contornar confirmações.
-  - **Achado do CI do PR #15:** comando novo é classificado no portão antes de implementar.
-- **Código existente reaproveitado:**
-  - webhook assinado (`/whatsapp/webhook`) e `ProcessadorWebhookWhatsApp`;
-  - fila da IA (`TrabalhadorIaHospedado`), `ProcessadorMensagemRecebida`, `ValidadorEnvio` e `ProcessadorEnvio` com tudo da M2;
-  - `IMotorIA` e `IGatewayWhatsApp`, as duas costuras para o motor e o transporte;
-  - API de supervisão (rotas da F2 a M2, papéis no banco), `ServicoSinais` e comandos do operador;
-  - `ferramentas/demo/demo-local.cjs`, que sobe banco, migra, semeia e simula o webhook.
+  - RT-009: corridas fora de transação (seção 3, "Corridas");
+  - RT-010: nenhum script contorna confirmações (seção 5, Q-F5-0);
+  - CI do PR #15: comandos novos classificados no portão antes de implementar.
+- **Código reaproveitado sem mudança de regra:**
+  - webhook assinado e `ProcessadorWebhookWhatsApp`;
+  - fila da IA, `ProcessadorMensagemRecebida` e `ValidadorEnvio`;
+  - `ProcessadorEnvio`, `GatewayWhatsAppCloud` e `RepositorioCredenciaisWhatsApp` (trava e marco da M2);
+  - `IMotorIA`;
+  - API de supervisão (F2 a M2) e `ServicoSinais`;
+  - comandos do operador;
+  - `ferramentas/demo/demo-local.cjs`.
 
 ## 2. Dependências
 
 - **Depende de:**
-  - M2 integrada (PR #15, `979d487`);
-  - Docker local para o PostgreSQL (`docker-compose.yml`);
-  - Node 26 e npm (já usados pelo Ruflo).
+  - M2 integrada (`979d487`);
+  - Docker local (PostgreSQL), Node 26 e npm;
+  - certificado HTTPS de desenvolvimento do .NET (`dotnet dev-certs https`).
 - **Não depende de:** Meta, provedor de IA, hospedagem.
 - **Dependem deste marco:**
-  - avaliação de provedores de IA: o motor real entra pela mesma `IMotorIA`;
-  - interface comercial futura, que evolui a partir dos componentes do laboratório;
-  - M5 (rastreabilidade): o laboratório usa os registros existentes e não cria um sistema de correlação paralelo; a M5 completa depois.
-- **Conflitos com M3 e M4:** nenhum. O laboratório não toca Embedded Signup nem ciclo de vida da conta. O cadastro de empresas e números fictícios usa as funções de operador que já existem.
-- **Bibliotecas novas** (gratuitas, de código aberto, só de desenvolvimento ou empacotadas no build da interface):
-  - React, Vite e TypeScript;
-  - cliente do SignalR (`@microsoft/signalr`) e Recharts;
-  - no servidor, o SignalR já vem no ASP.NET Core, sem pacote novo.
-- **Migração nova:** `0013`, só se necessária: funções de leitura para tempo real e indicadores. Nenhuma tabela de negócio nova.
+  - a avaliação de provedores de IA, pela mesma `IMotorIA`;
+  - a interface comercial, que parte dos componentes do laboratório;
+  - a M5, que amplia a rastreabilidade sem duplicar a correlação feita aqui.
+- **Conflitos com M3 e M4:** nenhum. Nada de Embedded Signup nem de ciclo de vida da conta.
+- **Bibliotecas novas:**
+  - interface: React, Vite, TypeScript, `@microsoft/signalr` e Recharts, com versões exatas, lockfile, `ignore-scripts` e auditoria no CI;
+  - servidor: SignalR do ASP.NET Core, já incluído.
+- **Migração `0013`:** necessária, mas mínima.
+  - Índice `(tenant_id, id)` em `eventos_historico`, para o vigia de mudanças.
+  - Nada exclusivo do laboratório entra nas migrações numeradas. O marcador do banco do laboratório é gravado pela ferramenta de preparo, fora delas.
+- **Projetos novos:**
+  - `src/Seceletesc.Laboratorio` (servidor do laboratório);
+  - `src/Seceletesc.Web` (interface).
+- **Entradas novas no `mapa-impacto.json`:** laboratório com risco alto e interface com risco médio.
 
 ## 3. Impactos e casos extremos
 
 | Tema | Caso | Tratamento |
 |---|---|---|
-| Ambiente isolado | O laboratório não pode falar com a Meta nem ser ligado em produção | Modo `Laboratorio:Habilitado` só aceito com `ASPNETCORE_ENVIRONMENT=Laboratorio` ou `Development`; a API recusa subir com ele em `Production`. Em modo laboratório o transporte é o `GatewayLaboratorio`: o `GatewayWhatsAppCloud` não é registrado, nenhum HttpClient para a Graph API existe, e números e WABA têm de ser fictícios (prefixo `demo-`/`lab-`), senão o gateway recusa. Banco próprio (`seceletesc_lab` no contêiner local), chaves geradas por execução em `.local/laboratorio` (fora do Git). Faixa permanente "SANDBOX" na interface, vinda do backend (`/laboratorio/ambiente`), não de constante do cliente |
-| Entrada simulada | Mensagens do simulador precisam percorrer o caminho real | O simulador assina o webhook com o App Secret do laboratório e faz POST em `/whatsapp/webhook`: assinatura, leitor, idempotência, número, marco, fila da IA, todos reais. Nenhum atalho para o banco |
-| Saída simulada | Resposta precisa voltar à janela do cliente | O `GatewayLaboratorio` implementa `IGatewayWhatsApp`: devolve um wamid de laboratório e avisa o tempo real; o `ProcessadorEnvio` grava a mensagem de saída como hoje. A janela do cliente lê só as mensagens de entrada e saída daquela conversa, em rota exclusiva do laboratório. Status (enviada, entregue, lida) volta como webhook de status assinado, pelo caminho real |
-| Falhas injetadas | Cenários de limite de taxa, incerto, falha definitiva e não submetida | O `GatewayLaboratorio` aceita, só em modo laboratório, uma programação de próximos resultados por número (código de erro da Meta, incerta, sem conexão). O resultado passa por `ClassificacaoErroMeta` e pelo `ProcessadorEnvio` reais |
-| Motor de IA | Sem provedor aprovado | `MotorLaboratorio : IMotorIA`, determinístico e marcado como simulado: escolhe o conhecimento entregue pelo backend que melhor casa com a mensagem e devolve o rascunho com a fonte citada; sem casamento, pedido comercial ou tentativa de manipulação, devolve rascunho vazio (o validador bloqueia e a supervisão é acionada). Latência e indisponibilidade configuráveis para cenários. Não conta como evidência de qualidade conversacional |
-| Corridas e estados que mudam (RT-009) | Mensagem do simulador enquanto a IA gera; humano assume durante a geração ou o envio; número pausado durante a geração ou o envio; liberação; reconexão do navegador | Nada novo no caminho da decisão: tudo passa pelas travas da M2 (conversa travada, marco antes e depois da geração, credencial travada durante o envio). O tempo real só avisa "mudou algo" (tipo e ids); a interface sempre relê pela API autorizada, então um aviso perdido, duplicado ou fora de ordem nunca deixa estado errado. Na reconexão, a interface relê tudo do que está aberto |
-| Tempo real e permissões | Aviso de uma empresa chegando a outra; atendente recebendo aviso de conversa que não pode ver | Hub SignalR autenticado pela chave do usuário (validada no banco). Grupo por empresa; os avisos levam só tipo e ids, nunca conteúdo. Ao reler, a API aplica papel e atribuição (404/403 como hoje). Janela de cliente do simulador: grupo do laboratório, só com ids das próprias conversas |
-| Simulador e dados | Janela do cliente não pode mostrar nada interno | Rota `/laboratorio/cliente/conversa?numero=&waId=` (só em modo laboratório, chave do laboratório): devolve apenas os textos trocados (entrada e saída) daquela conversa, sem estado, política, conhecimento nem supervisão. Saída com dado protegido aparece mascarada (o histórico guarda só o mascarado), com rótulo |
-| Cadastro fictício e operações de operador | Criar empresas e números, autorizar, ligar, pausar e religar | Pelos comandos de operador que já existem, chamados pela ferramenta local `ferramentas/laboratorio` com a conexão do dono, como na demo. A interface mostra o que existe e como executar, mas não executa operação de operador: não há login de operador (decisão 38) e o laboratório não simula essa autoridade. Cenários de pausa e reativação rodam pela ferramenta local e aparecem no painel |
-| Disparador | Volume, concorrência e consumo | Execução no backend, só em modo laboratório, com limites: até 5 empresas, 20 números, 200 clientes, 2000 mensagens, 10 minutos e 20 envios simultâneos ao webhook. Semente registrada, intervalos fixos, aleatórios ou simultâneos, e pausar ou interromper sem desfazer o que já foi processado. Configuração, identificador, semente e resultado gravados por execução. As janelas visuais abrem só para as conversas escolhidas |
-| Supervisão | Interface não pode criar permissão nova | Telas usando as rotas existentes (assumir, responder, orientar, liberar, atribuir, visto, sugestões de conhecimento, política, ocorrências). Papel do usuário vem do backend; botões que o papel não pode usar aparecem desabilitados com o motivo, e a API recusa de qualquer forma. Operador da plataforma: indisponível, identificado como tal |
-| Indicadores | Métricas não podem ser fictícias | Rota de indicadores calculados no banco a partir de eventos, decisões, fila e mensagens, cada um com a definição publicada. Supervisor e administrador: a empresa; atendente: só o que é dele (decisões 24 e 27). Tokens, custo e latência do provedor: "indisponível" com o motor simulado. Separação por execução do disparador, simulação e operação |
-| Rastreabilidade | Linha do tempo por mensagem | Montada só com registros existentes: mensagem, eventos do histórico, fila, decisão e envio. Mesma permissão do detalhe da conversa. Sem conteúdo protegido, sem credencial, sem raciocínio do modelo. Correlação pelo id da mensagem e da conversa; a M5 amplia depois, sem duplicar |
-| Notificações | Excesso ou perda | Derivadas dos eventos do histórico (transferência, bloqueio, sinal, cancelamento, incerto, motor indisponível, execuções), agrupadas por conversa e tipo numa janela curta; cada uma navega para o item, que a API autoriza na hora |
-| Crescimento | Banco do laboratório cresce | Banco separado e descartável; comando para recriar. Sem política de retenção nova |
-| Testes | Frontend e backend | Backend: testes de integração do modo laboratório (recusa em produção, gateway fictício, rotas ausentes fora do laboratório, isolamento no tempo real, indicadores por papel, linha do tempo). Interface: testes de componentes e de contrato com a API. Ponta a ponta: ferramenta local que sobe tudo e roda os cenários de referência |
-| Comandos e operações novas | Achado do CI do PR #15 | Classificados no portão (`autorizacao.cjs`) antes de implementar: comando de semear o laboratório é livre (só dados fictícios, banco do laboratório); nenhum comando novo toca Meta, credencial real ou envio real |
+| Ambiente isolado | Laboratório ligado em produção, em homologação, com segredos reais ou no banco errado | **Ambiente:** só `ASPNETCORE_ENVIRONMENT=Laboratorio` ativa o laboratório, e esse ambiente o ativa sempre. `Development` não serve, porque carrega user-secrets. Homologação é tratada como produção.<br>**Subida recusada se qualquer um falhar:** (1) banco sem o marcador `app.ambiente=laboratorio`, gravado pela ferramenta de preparo no banco `seceletesc_lab`; (2) algum número ou WABA sem o prefixo `lab-`; (3) o manipulador HTTP da Graph não é o do laboratório; (4) escuta fora do loopback; (5) `ChaveCredenciais` ou `AppSecret` fora do arquivo gerado em `.local/laboratorio`.<br>**Caminho inverso:** a API fora do laboratório recusa um banco marcado.<br>Cada condição tem teste |
+| Transporte sem rede (decisões 34f e 47) | O laboratório precisa exercitar as travas da M2, não um atalho | **Não se troca `IGatewayWhatsApp`.** O `GatewayWhatsAppCloud` e o `RepositorioCredenciaisWhatsApp` seguem iguais (trava, marco, classificação, "sem reaproveitar conexão"). Só o manipulador primário do HttpClient da Graph é trocado, no laboratório, pelo `ManipuladorGraphLaboratorio`.<br>**O manipulador:** não abre socket; recusa host diferente de `graph.facebook.com` e número sem `lab-`; devolve `{"messages":[{"id":"wamid.lab..."}]}` ou o erro programado (código da Meta, conexão recusada, exceção).<br>**Credencial:** fictícia, cifrada com a chave do laboratório.<br>Teste: nenhum `SocketsHttpHandler` resolvido no laboratório |
+| Entrada simulada | O segredo não pode ir ao navegador, e o caminho tem de ser o real | **Rota:** a janela do cliente chama `POST /laboratorio/simulador/mensagens` (número `lab-` da empresa do usuário, waId fictício, texto limitado).<br>**Backend:** monta o lote, assina com o segredo do laboratório (gerado por execução, nunca sai do processo) e posta em loopback no `/whatsapp/webhook` real, passando por assinatura, limite de taxa, leitor, idempotência, marco e fila.<br>**Correlação:** wamid `wamid.lab.{execucao\|manual}.{seq}`.<br>**Limite de taxa do webhook:** mantido; o disparador mede o próprio ritmo abaixo dele, e um 429 é cenário observado |
+| Status de entrega | Corrida com o commit; `failed` sem aviso | O `EmissorStatusLaboratorio`, alimentado pelo vigia, só envia status (enviada, entregue, lida, falhou) assinados pelo caminho real depois de ver `mensagem_enviada` gravado. Teste: `failed` simulado transfere para a supervisão (decisão 32) |
+| Motor de IA (invariantes 12 e 14) | Evidência de bloqueio não pode vir do motor simulado | **Escolha única:** `Motor:Provedor` = `indisponivel` (padrão) ou `laboratorio`, este recusado fora do ambiente Laboratorio. O provedor real entra como mais um valor.<br>**`MotorLaboratorio`:** recebe só o `ContextoModelo` (sem ids de conversa, empresa ou número) e não acessa o banco.<br>**Modo normal:** devolve só o conteúdo da fonte entregue mais parecida, citada, sem frases próprias. Não filtra pedidos comerciais nem manipulação: isso é do validador.<br>**Modos adversariais, por marcador no texto (`#lab:...`) ou por execução:** obedece à injeção; cita fonte não entregue; responde sem fonte; inclui valor, prazo ou URL; declara assunto falso; JSON inválido; lento além do limite; exceção.<br>**Na tela:** o bloqueio aparece com o motivo do validador; resposta do motor simulado é rotulada como simulada e não conta como qualidade conversacional. `MotorMedido` (decorador) registra latência e resultado sem conteúdo |
+| Conhecimento (invariantes 16, 17 e 20) | Base de conhecimento do laboratório | Só pela API existente: sugestão por usuário fictício e aprovação por usuário fictício com papel adequado, identificados como semente (ver Q-F5-2). Nunca por SQL. O disparador e o motor não sugerem nem aprovam nada; o tráfego simulado não vira fonte. Teste: nenhuma versão aprovada sem aprovação pela API |
+| Corridas e estados que mudam (RT-009) | Mensagem durante a geração; humano assume durante a geração ou o envio; número pausado em cada etapa; liberação; reconexão | O caminho de decisão não muda; todas as travas da M2 são exercitadas, porque o transporte é o gateway real. O tempo real só avisa "mudou" (tipo e ids) e a interface relê pela API autorizada: aviso perdido, duplicado ou fora de ordem nunca deixa estado errado. A interface relê o que está aberto a cada 30 s e na reconexão |
+| Tempo real e permissões (decisões 24, 27, 50, 51 e 53) | Aviso vazando entre empresas, para o atendente ou para quem não é administrador | **Hub:** `/supervisao/tempo-real/hub`, dentro do perímetro (HTTPS, recusas).<br>**Entrada:** só com ingresso de uso único (30 s, ligado ao usuário, em memória), emitido por `POST /supervisao/tempo-real/ingresso` autenticado pelo cabeçalho; a chave nunca vai em URL e `access_token` é removido dos logs.<br>**Hub só empurra:** nenhum método invocável pelo cliente; usuário revalidado a cada 60 s.<br>**Grupos:** de gestão por empresa (supervisor e administrador) e por usuário. O atendente só recebe aviso de conversa que ele pode ver pela regra da API, conferida em lote; fora disso, só "fila mudou", sem id. Eventos da conta só para o administrador. Eventos da plataforma nunca chegam.<br>**Vigia:** varre `eventos_historico` por empresa com alguém conectado, via `ExecutorTenant` (RLS preservado), de 1 em 1 s, com sobreposição de 30 s e memória dos já avisados; nunca lê `dados` fora de uma lista fechada de campos |
+| Janela do cliente (decisão 35) | Acesso a conversas fora dos papéis | Sem credencial nova. `/laboratorio/*` exige um usuário do laboratório (chave Bearer existente) e responde só para números `lab-` da empresa dele. A rota do cliente (POST, sem telefone na query) devolve só entradas e saídas efetivamente enviadas daquela conversa (empresa, contato e número): nunca rascunho, bloqueio, cancelada, não submetida, orientação, sinal, estado ou motivo. Saída com dado protegido aparece mascarada, com rótulo. As rotas não existem fora do laboratório (teste: 404) |
+| Operações de operador (decisões 34a e 38) | Interface não pode ganhar autoridade de operador | A interface não executa operação de operador: mostra a limitação e o comando. Preparo, empresas e números fictícios, credencial fictícia, autorizar, habilitar, pausar, religar e recriar o banco do laboratório ficam na ferramenta local `ferramentas/laboratorio`.<br>**A ferramenta:** host fixo 127.0.0.1, banco fixo `seceletesc_lab`, marcador conferido antes de qualquer escrita, ids `lab-` gerados internamente (nunca por argumento). Ela chama os comandos de operador existentes e depende da delegação da Q-F5-0. Classificada no portão antes de implementar |
+| Disparador | Volume, consumo e autoridade | **Uso:** só usa empresas, números e usuários já preparados, e nunca cria nem altera autorização, envio ou conexão.<br>**Pela interface:** o administrador dispara cenários da própria empresa (números `lab-` dela). Cenários entre empresas rodam pela ferramenta local, com a chave de cada empresa.<br>**Limites no servidor (pedido acima do teto é recusado):** 20 números, 200 clientes, 2000 mensagens, 10 minutos e 20 envios simultâneos; uma execução por vez; teto de latência do motor simulado.<br>**Execução:** agenda gerada antes a partir da semente e gravada; pausar por portão assíncrono; interromper por cancelamento, sem desfazer o que já foi enviado.<br>**Registro:** arquivo JSON por execução em `.local/laboratorio/execucoes`. Se a API reiniciar, a execução fica "interrompida (reinício)". A semente reproduz a entrada, não o desfecho (concorrência e relógio) |
+| Indicadores (decisões 24, 27 e 51) | Vazamento por agregação; métrica fictícia | **Cálculo:** `ServicoIndicadores` com SQL sob demanda, intervalo obrigatório (até 24 h), cache de 5 s, sob a transação autenticada do usuário e reutilizando a mesma regra de visibilidade das rotas de supervisão (extraída antes, sem mudar comportamento).<br>**Por papel:** supervisor e administrador veem a empresa, sem uso de conhecimento NEG, EXC ou RES fora do papel; eventos da conta só para o administrador; atendente, só o que é dele.<br>**Rótulos:** cada indicador traz a definição publicada; no laboratório, todos são rotulados como medidos sobre tráfego simulado. Tokens e custo ficam "indisponível"; a latência do motor simulado aparece como configurada.<br>**Alcance:** rotas só no laboratório nesta fase; para a interface comercial, a visibilidade em produção será levada ao Victor quando for o caso |
+| Linha do tempo | "Só registros reais" | **Registro:** o id da mensagem passa a ir nos `dados` de `resposta_aprovada`, `resposta_bloqueada`, `transferencia_iniciada` e `mensagem_atrasada`, uma mudança pequena no `ProcessadorMensagemRecebida`, com teste.<br>**Montagem:** por conversa e mensagem, a partir de mensagens, eventos (lista fechada de campos por tipo), decisões (sem rascunho), envio e status.<br>**Permissão:** a mesma do detalhe da conversa (o atendente é recusado em sinalizada não atribuída). Fonte citada só se o papel puder ver o conhecimento; nada de conteúdo protegido, credencial ou raciocínio do modelo.<br>**Alcance:** rota só no laboratório nesta fase |
+| Notificações | Excesso ou perda | Derivadas dos eventos visíveis ao usuário (mesma regra do tempo real), agrupadas por conversa e tipo numa janela curta; cada uma navega para o item, que a API autoriza na hora |
+| Interface (XSS e engano) | Texto do cliente no painel | Só texto escapado (React), proibido `dangerouslySetInnerHTML` por lint, nenhuma linkificação, CSP estrita, caracteres bidi e de controle neutralizados, conteúdo do cliente separado visualmente do que é do sistema, ids validados como GUID antes de montar URL. Chave só em memória ou `sessionStorage`. Teste com carga XSS |
+| Origem e rede | CORS, proxy e exposição | **Mesma origem:** proxy do Vite em desenvolvimento e estáticos servidos pela API no laboratório; sem CORS.<br>**Vite:** em 127.0.0.1, `fs.strict`, `deny` para `.local`, `allowedHosts` restrito, e remove os `X-Forwarded-*`.<br>**API:** HTTPS de desenvolvimento, `AllowedHosts` local.<br>Nenhuma rota devolve chave; `/laboratorio/ambiente` devolve só que é laboratório e que motor e transporte são simulados |
+| Dados pessoais | Alguém cola conversa real no laboratório | Cenários só com dados fictícios, aviso na interface, waId em faixa fictícia; o risco fica ligado à pendência de retenção e LGPD |
+| Testes | Tudo acima | Backend: travas da subida, ausência do gateway com rede, rotas ausentes fora do laboratório, isolamento no tempo real por empresa, papel e atribuição, indicadores e linha do tempo por papel, motor adversarial bloqueado pelo validador, status `failed`, conhecimento só pela API. Interface: componentes, contrato com a API e XSS. Ponta a ponta: ferramenta local que prepara e roda os cenários de referência |
 
 ## 4. Revisão preventiva
 
-(preenchida depois das revisões de `arquiteto`, `seguranca` e `guardiao-regras` sobre este plano)
+Feita sobre a primeira versão deste plano, em 2026-12-03, com os três agentes em paralelo. Os relatórios estão no histórico da sessão.
+
+- **`arquiteto`** (7 altos, 7 médios, 4 baixos):
+  - trocar só o manipulador HTTP e não o gateway, senão as travas da M2 não são exercitadas;
+  - ambiente só `Laboratorio`, com travas na subida;
+  - a ativação de envio do laboratório é decisão humana bloqueante;
+  - ingresso de uso único no hub;
+  - grupos por papel e por usuário;
+  - a linha do tempo por mensagem exige o id da mensagem nos eventos;
+  - emissor de status depois do commit;
+  - entrada assinada no servidor;
+  - modos adversariais do motor;
+  - disparador com agenda prévia e registro em arquivo;
+  - indicadores reutilizando a visibilidade;
+  - projetos `Seceletesc.Laboratorio` e `Seceletesc.Web`;
+  - contrato OpenAPI fixado primeiro.
+- **`seguranca`** (4 altos, 10 médios, 3 baixos):
+  - marcador no banco do laboratório;
+  - host e ambiente isolados, sem `Development` (user-secrets);
+  - a "chave do laboratório" era permissão alternativa e foi retirada;
+  - o segredo do webhook não vai ao navegador;
+  - o gateway do laboratório não pode pular a trava;
+  - a chave não vai em URL no hub;
+  - grupos por empresa vazavam metadados ao atendente;
+  - disparador sem autoridade entre empresas;
+  - funções exclusivas do laboratório fora das migrações;
+  - ferramenta com a conexão do dono restrita e declarada;
+  - npm e Vite endurecidos;
+  - XSS;
+  - nenhuma rota devolve chave;
+  - motor hostil para provar o validador;
+  - rede e CORS.
+- **`guardiao-regras`** (13 achados):
+  - o bloqueio tem de vir do validador, não do motor;
+  - conhecimento só pela API;
+  - rota do cliente confinada e sem nada cancelado ou interno;
+  - avisos, notificações, indicadores e linha do tempo com a visibilidade do registro de origem (decisões 24, 27, 50, 51 e 53);
+  - rotas novas só no laboratório nesta fase;
+  - indicadores rotulados como simulados;
+  - disparador sem operações de operador;
+  - Q-F5-1 retirada (o pedido já decidiu que o operador aparece como limitação);
+  - critérios de aceitação ampliados.
+
+**O que mudou no plano:**
+- toda a seção 3;
+- a decisão humana consolidada da seção 5 (a Q-F5-1 saiu, entraram a Q-F5-0 e a Q-F5-2);
+- os critérios da seção 6;
+- a sequência E0 a E3 da seção 6.
 
 ## 5. Decisões humanas
 
-Nenhuma bloqueante. Ponto aberto para o Victor, sem bloquear o marco:
+Consulta única ao Victor (2026-12-03):
 
-- **Q-F5-1:** autorizar, só no modo laboratório e só com dados fictícios, que a interface execute operações de operador da plataforma (criar empresa e número fictício, pausar e religar), antes de existir o login do operador? Até lá, essas operações ficam na ferramenta local de linha de comando.
+- **Q-F5-0 (bloqueante): delegação para o laboratório.** "Ativação de envio" e "destruição no banco" nunca são autorizadas implicitamente (governança, seção 4). Para uma resposta voltar à janela do cliente, o laboratório precisa:
+  - conectar uma WABA fictícia;
+  - registrar uma credencial fictícia;
+  - autorizar e habilitar números fictícios;
+  - ligar o interruptor geral de envio no host do laboratório;
+  - recriar o banco do laboratório.
+
+  O pedido é uma delegação específica e registrada para a ferramenta local do laboratório fazer isso sem confirmação a cada execução, só sob estas condições:
+  - ambiente `Laboratorio`;
+  - banco `seceletesc_lab` marcado;
+  - números e WABA com prefixo `lab-`;
+  - credencial fictícia;
+  - transporte sem rede.
+
+  Fora dessas condições, nada muda. Pendente.
+- **Q-F5-2 (ciência, não bloqueia E0): conhecimento de semente.** A base do laboratório é criada pela API existente, com sugestão e aprovação feitas por usuários fictícios identificados como semente; é aprovação humana por procuração, em banco fictício. Nada do tráfego simulado vira conhecimento. Pendente.
 
 ## 6. Plano e critérios de aceitação
 
-Entregas em uma branch e um PR, em incrementos que funcionam sozinhos:
+**Uma branch, um PR em rascunho desde o E0, incrementos que funcionam sozinhos:**
+- **E0, fundação:**
+  - contrato OpenAPI das rotas novas e esquema dos avisos;
+  - projeto `Seceletesc.Laboratorio` com as travas da subida;
+  - `ManipuladorGraphLaboratorio`;
+  - `Motor:Provedor` e `MotorLaboratorio` com os modos;
+  - ferramenta de preparo, classificada no portão;
+  - interface base (Vite, navegação e faixa SANDBOX vindas do backend);
+  - CI da interface.
+- **E1, fatia vertical:**
+  - janela do cliente → webhook real → IA simulada → validador → envio sem rede → janela;
+  - hub com ingresso, vigia e emissor de status;
+  - linha do tempo da mensagem.
+- **E2, operação:**
+  - supervisão (filas, assumir, responder, orientar, liberar, atribuir, visto, sinais da M2, sugestões);
+  - notificações;
+  - indicadores.
+- **E3, disparador e validação:**
+  - cenários e limites, com reprodução dos cenários da M2;
+  - ponta a ponta;
+  - demonstração de um comando;
+  - revisão final.
 
-- **E1, fatia vertical:** modo laboratório protegido, `GatewayLaboratorio`, `MotorLaboratorio`, ferramenta de semear, rota do cliente, hub de tempo real, interface com navegação, faixa SANDBOX, simulador com janelas e linha do tempo da mensagem.
-- **E2, supervisão e operação:** filas, assumir e responder, liberar, orientar, visto, sinais da M2, sugestões; notificações; indicadores.
-- **E3, disparador e validação:** cenários, limites, execuções registradas e reprodução dos cenários da M2; testes de ponta a ponta; demonstração local de um comando.
-
-Critérios (seção 17 do pedido, com evidência):
+**Critérios** (pedido do Victor, seção 17, mais os das revisões), marcados só com evidência:
 
 - [ ] Ambiente com empresas e números fictícios criado por um comando
-- [ ] Várias janelas de cliente abertas, movíveis, minimizáveis, restauráveis e reabertas sem perder o histórico
-- [ ] Mensagem do simulador processada pelo caminho real (webhook assinado, fila, motor, validador, envio)
-- [ ] Conhecimento aprovado recuperado e citado; fora dele, bloqueio e supervisão
-- [ ] Resposta pelo motor configurado (determinístico, identificado como simulado)
-- [ ] Política validada antes da entrega simulada
-- [ ] Humano assume e responde pela interface; a IA não responde durante a intervenção
-- [ ] Simulações simultâneas com limites, semente e registro
-- [ ] Notificações, filas e indicadores com definição publicada; indisponível aparece como indisponível
-- [ ] Linha do tempo de cada mensagem só com registros reais
-- [ ] Isolamento entre empresas, contatos e números comprovado por teste (inclusive no tempo real)
-- [ ] Nenhuma chamada à Meta: teste prova que o gateway real não existe no modo laboratório e que a API não sobe em produção com ele
-- [ ] Cenários da M2 reproduzidos (ordem, desatualizada, pausa e reativação, incerto, limite de taxa, decisão 54)
-- [ ] Painel respeita o papel; a interface não contorna a API (teste de contrato com usuário sem permissão)
-- [ ] Reconexão do navegador sem estado inconsistente
-- [ ] Documentação: como iniciar o laboratório (CMD), arquitetura, indicadores, limites
+- [ ] Várias janelas de cliente, movíveis, minimizáveis e reabertas sem perder histórico
+- [ ] Mensagem do simulador pelo caminho real (assinatura no servidor, webhook, fila, motor, validador, gateway real com transporte sem rede)
+- [ ] Conhecimento aprovado só pela API, recuperado e citado; tráfego simulado não vira conhecimento
+- [ ] Motor adversarial bloqueado pelo validador, com o motivo do validador exibido; `MotorLaboratorio` ausente fora do laboratório
+- [ ] Humano assume e responde pela interface; a IA não responde durante a intervenção; aviso de transferência depois da tomada (ADV-18)
+- [ ] Revogação durante a fila não usa a fonte (ADV-19)
+- [ ] Simulações simultâneas com limites no servidor, semente e registro; disparador sem operações de operador
+- [ ] Notificações, filas e indicadores com definição publicada; indisponível aparece como indisponível; rótulo de tráfego simulado
+- [ ] Linha do tempo por mensagem só com registros reais, com a permissão do detalhe e a visibilidade de conhecimento do papel
+- [ ] Isolamento por empresa, contato e número, inclusive no tempo real (empresa contra empresa, atendente contra conversa de outro, janela contra outro waId)
+- [ ] Eventos da conta só para o administrador, também no tempo real e nos indicadores
+- [ ] Nenhuma chamada à Meta: subida recusada em cada condição; nenhum manipulador com socket no laboratório
+- [ ] Rotas do laboratório ausentes fora dele (404); janela do cliente sem nada interno, cancelado ou não submetido
+- [ ] Ingresso do hub fora de URL e de log; hub sem métodos do cliente
+- [ ] Cenários da M2 reproduzidos pelo caminho real (ordem, desatualizada, pausa e reativação, incerto, limite de taxa, decisão 54, `failed` transfere)
+- [ ] Interface não contorna a API (teste de contrato com usuário sem permissão); teste XSS
+- [ ] Reconexão sem estado inconsistente
+- [ ] Dependências npm com lockfile, `ignore-scripts` e auditoria no CI
+- [ ] Documentação: como iniciar (CMD), arquitetura, indicadores e limites
+- [ ] Testes com `[Trait("Regra", ...)]`, sem reduzir `cobertura-obrigatoria.txt`
 - [ ] Revisão final (`seguranca`, `guardiao-regras`) com disposição de cada achado; retrabalho registrado
 
 ## 7. Agentes
 
-- **Principal:** coordenação, backend do laboratório e integração.
-- **`arquiteto`, `seguranca` e `guardiao-regras`:** revisão preventiva deste plano e revisão final.
-- **`desenvolvedor`:** interface React, por componentes, em paralelo ao backend, quando o contrato da API estiver fixado.
-- **`testes`:** testes do modo laboratório, de isolamento no tempo real e de ponta a ponta.
-- **Ruflo:** tarefas E1, E2 e E3 com dependências; memória do marco; registro de participação e achados.
+- **Principal:** coordenação, servidor do laboratório e integração.
+- **`desenvolvedor`:** interface React em paralelo, a partir do contrato fixado no E0.
+- **`testes`:** travas, isolamento no tempo real, motor adversarial e ponta a ponta.
+- **`arquiteto`, `seguranca` e `guardiao-regras`:** revisão preventiva (feita) e final.
+- **Ruflo:** tarefas F5-R, E1, E2 e E3 com dependências; o E0 entra no E1. Memória do marco, participação e achados registrados.
 
 ## 8. Evidências
 
