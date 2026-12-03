@@ -213,7 +213,8 @@ caso('governança: pendências, regras e retrabalho são lidos do Git (fonte do 
   assert.ok(c.pendencias().length > 0);
   assert.ok(c.regrasGovernanca().some((g) => g.id === 'G4'));
   assert.ok(c.retrabalhos().some((r) => r.id === 'RT-001'));
-  const r = contexto.buscarNoGit('o atendente também deve ver as conversas sinalizadas de número inativo', 10);
+  // Pendência estável (retenção e LGPD): o teste não pode depender de uma pendência que vira decisão (G-I2 virou a 54).
+  const r = contexto.buscarNoGit('qual a política de retenção, auditoria e LGPD dos dados', 10);
   assert.ok(r.some((i) => i.ns === 'pendencias'), JSON.stringify(r.map((i) => i.id)));
   assert.ok(fs.existsSync(path.join(c.RAIZ, 'docs', 'governanca-orquestracao.md')));
 });

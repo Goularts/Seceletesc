@@ -8,14 +8,14 @@
 # Só entram aqui testes que verificam de fato a regra (revisão da F1a: rótulos errados foram removidos).
 
 # F0 Fundação
-INV-10 37  # isolamento entre empresas (RLS, papéis, pool) e escopo de conhecimento
+INV-10 58  # isolamento entre empresas (RLS, papéis, pool) e escopo de conhecimento
 INV-14 16   # restrições no backend: fronteiras, schema estrito do rascunho, normalização
-INV-15 21   # histórico append-only
+INV-15 30   # histórico append-only
 
 # F1a Domínio (validador, estados, elegibilidade, dados protegidos)
 INV-1 2    # sem menus/opções numeradas
 INV-5 23    # IA muda sob controle humano; só liberação explícita volta ao automático
-INV-6 25    # backend decide o envio
+INV-6 70    # backend decide o envio
 INV-8 6    # não inventar valores
 INV-9 2    # fora do escopo autorizado
 INV-11 14   # confidencial não vai ao modelo
@@ -57,8 +57,8 @@ ADV-21 1
 
 # F1b Pipeline, worker e travas do banco
 INV-2 1    # sem política, a IA não responde
-INV-3 11    # bloqueio aciona supervisão
-INV-7 3    # bloqueio nunca é regenerado; falha do motor = bloqueio
+INV-3 14    # bloqueio aciona supervisão
+INV-7 10    # bloqueio nunca é regenerado; falha do motor = bloqueio
 INV-12 2   # instrução do cliente não muda a decisão
 INV-16 6   # IA só sugere (Rev)
 INV-17 9   # só humano aprova
@@ -81,8 +81,10 @@ CTX-013 1  # conhecimento reutilizado tem origem, versão, escopo e autorizaçã
 
 # Pós-F3 (direcionamento do Victor, 2026-11-25)
 INV-25 8   # políticas fundamentais: piso que a política não desativa
-INV-26 23  # menor privilégio e identidade comprovada no banco (atribuição, visibilidade, autoria)
+INV-26 32  # menor privilégio e identidade comprovada no banco (atribuição, visibilidade, autoria)
 
 # F4 WhatsApp: webhook assinado, fila da IA, eco do app (INV-24), status, gateway (mínimos acima já incluem)
 
 # Pendentes: avaliação de pertinência/tom (F5), sugestão pela IA (F5, INV-16).
+
+# M2 Webhook e filas (decisões 44 a 53): mínimos acima elevados em 2026-12-02 (INV-3, 6, 7, 10, 15, 26).

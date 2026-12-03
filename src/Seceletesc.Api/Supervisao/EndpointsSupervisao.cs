@@ -16,6 +16,9 @@ public sealed record PedidoMotivo(string? Motivo);
 
 public sealed record PedidoAtribuir(Guid? Responsavel);
 
+/// <summary>Mensagens sinalizadas que o painel exibiu e o usuário marca como vistas (decisões 43 e 52).</summary>
+public sealed record PedidoVisto(Guid[]? Mensagens);
+
 public sealed record PedidoPermissoes(string[]? Classificacoes, string? EscopoTipo, Guid? EscopoRef, DateTimeOffset? ValidoAte, string? EscopoNumero = null)
 {
     public PermissoesConhecimento Converter() => new(Classificacoes, EscopoTipo, EscopoRef, ValidoAte, EscopoNumero);
@@ -75,9 +78,10 @@ public static class EndpointsSupervisao
         var g = app.MapGroup("/supervisao");
 
         // foraDeOperacao=true: só as conversas com mensagem recebida em número inativo (decisão 41, sinal do painel).
-        g.MapGet("/conversas", async (HttpContext h, ServicoSupervisao s, string? estado, bool? foraDeOperacao, CancellationToken ct) =>
+        // sinalPendente=true: só as conversas com mensagem sinalizada ainda sem "visto" (decisão 52).
+        g.MapGet("/conversas", async (HttpContext h, ServicoSupervisao s, string? estado, bool? foraDeOperacao, bool? sinalPendente, CancellationToken ct) =>
             estado is null or "Automatico" or "TransferenciaPendente" or "Humano"
-                ? Results.Ok(await s.ListarConversasAsync(Usuario(h), estado, foraDeOperacao == true, ct))
+                ? Results.Ok(await s.ListarConversasAsync(Usuario(h), estado, foraDeOperacao == true, sinalPendente == true, ct))
                 : Results.Problem("estado inválido", statusCode: StatusCodes.Status400BadRequest));
 
         g.MapGet("/conversas/{id:guid}", async (HttpContext h, ServicoSupervisao s, Guid id, CancellationToken ct) =>
@@ -97,6 +101,18 @@ public static class EndpointsSupervisao
 
         g.MapPost("/conversas/{id:guid}/atribuir", async (HttpContext h, ServicoSupervisao s, Guid id, PedidoAtribuir p, CancellationToken ct) =>
             Responder(await s.AtribuirAsync(Usuario(h), id, p.Responsavel, ct)));
+
+        // Visto compartilhado (decisões 43 e 52): não assume, não resolve, não encerra.
+        g.MapPost("/conversas/{id:guid}/sinais/visto", async (HttpContext h, ServicoSinais s, Guid id, PedidoVisto p, CancellationToken ct) =>
+            Responder(await s.MarcarVistoAsync(Usuario(h), id, p.Mensagens, ct)));
+
+        // Mensagens do próprio usuário que não saíram (canceladas ou incertas; decisão 46).
+        g.MapGet("/minhas-mensagens-nao-enviadas", async (HttpContext h, ServicoSinais s, CancellationToken ct) =>
+            Results.Ok(await s.ListarMinhasNaoEnviadasAsync(Usuario(h), ct)));
+
+        // Eventos da conta do WhatsApp e eventos de cliente que não entraram na conversa: só o administrador (decisões 50 e 51).
+        g.MapGet("/whatsapp/ocorrencias", async (HttpContext h, ServicoSinais s, CancellationToken ct) =>
+            await s.ListarOcorrenciasAsync(Usuario(h), ct) is var (r, itens) && r.Situacao == SituacaoOperacao.Ok ? Results.Ok(itens) : Responder(r));
 
         g.MapPost("/conversas/{id:guid}/encerrar-retomada", async (HttpContext h, ServicoSupervisao s, Guid id, PedidoMotivo p, CancellationToken ct) =>
             Responder(await s.EncerrarRetomadaAsync(Usuario(h), id, p.Motivo, ct)));

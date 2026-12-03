@@ -66,16 +66,16 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
 
         await OperacoesPlataforma.ConectarContaAsync(banco.ConnectionStringDono, amb.TenantId, waba, null, Operador);
         await OperacoesPlataforma.RegistrarNumeroAsync(banco.ConnectionStringDono, amb.TenantId, numero, waba, Operador);
-        Assert.Null(await repo.ObterParaEnvioAsync(amb.TenantId, numero, default));
+        Assert.Null(await repo.ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default));
 
         await OperacoesPlataforma.RegistrarCredencialAsync(banco.ConnectionStringDono, Cifrador, amb.TenantId, waba, Token, Operador);
-        Assert.Null(await repo.ObterParaEnvioAsync(amb.TenantId, numero, default));
+        Assert.Null(await repo.ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default));
 
         await OperacoesPlataforma.AutorizarOperacaoAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "cliente conferido", true);
-        Assert.Null(await repo.ObterParaEnvioAsync(amb.TenantId, numero, default));
+        Assert.Null(await repo.ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default));
 
         await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "autorizado pelo Victor", true);
-        var credencial = await repo.ObterParaEnvioAsync(amb.TenantId, numero, default);
+        var credencial = await repo.ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default);
 
         Assert.NotNull(credencial);
         Assert.Equal(Token, credencial.Token);
@@ -91,7 +91,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         var (_, numero) = await NumeroProntoAsync(amb, habilitar: false);
 
         Assert.False(await Escalar<bool>($"select envio_habilitado from tenant_numeros_whatsapp where phone_number_id = '{numero}'"));
-        Assert.Null(await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync(amb.TenantId, numero, default));
+        Assert.Null(await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default));
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         await OperacoesPlataforma.AutorizarOperacaoAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "contrato suspenso", false);
 
         Assert.False(await Escalar<bool>($"select envio_habilitado from tenant_numeros_whatsapp where phone_number_id = '{numero}'"));
-        Assert.Null(await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync(amb.TenantId, numero, default));
+        Assert.Null(await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default));
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
 
         await OperacoesPlataforma.DesconectarContaAsync(banco.ConnectionStringDono, amb.TenantId, waba, Operador, "cliente encerrou o contrato");
 
-        Assert.Null(await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync(amb.TenantId, numero, default));
+        Assert.Null(await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default));
         Assert.False(await Escalar<bool>($"select envio_habilitado from tenant_numeros_whatsapp where phone_number_id = '{numero}'"));
         Assert.Equal(0L, await Escalar<long>($"select count(*) from credenciais_whatsapp where waba_id = '{waba}' and revogada_em is null"));
         Assert.Equal(1L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'conta_whatsapp_desconectada'"));
@@ -183,7 +183,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         await OperacoesPlataforma.RegistrarCredencialAsync(banco.ConnectionStringDono, Cifrador, amb.TenantId, waba, "token-novo-EAAG9876543210fedcba", Operador);
 
         Assert.Equal(1L, await Escalar<long>($"select count(*) from credenciais_whatsapp where waba_id = '{waba}' and revogada_em is null"));
-        Assert.Equal("token-novo-EAAG9876543210fedcba", (await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync(amb.TenantId, numero, default))!.Token);
+        Assert.Equal("token-novo-EAAG9876543210fedcba", (await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default))!.Token);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         var (_, numero) = await NumeroProntoAsync(amb);
         var outraChave = new CifradorCredenciais(Enumerable.Repeat((byte)7, 32).ToArray());
 
-        Assert.Null(await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, outraChave).ObterParaEnvioAsync(amb.TenantId, numero, default));
+        Assert.Null(await new RepositorioCredenciaisWhatsApp(amb.WorkerDs, outraChave).ObterParaEnvioAsync(amb.TenantId, numero, DateTimeOffset.UtcNow, default));
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         await using var b = await AmbientePipeline.CriarAsync(banco);
         var (_, numeroA) = await NumeroProntoAsync(a);
 
-        Assert.Null(await new RepositorioCredenciaisWhatsApp(b.WorkerDs, Cifrador).ObterParaEnvioAsync(b.TenantId, numeroA, default));
+        Assert.Null(await new RepositorioCredenciaisWhatsApp(b.WorkerDs, Cifrador).ObterParaEnvioAsync(b.TenantId, numeroA, DateTimeOffset.UtcNow, default));
     }
 
     [Fact]
@@ -304,7 +304,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
 
         var erro = await Assert.ThrowsAsync<PostgresException>(() => new ExecutorTenant(ds).ExecutarAsync(amb.TenantId, async (c, tx, ct) =>
         {
-            await using var cmd = new NpgsqlCommand($"select token_cifrado from credencial_envio('{numero}')", c, tx);
+            await using var cmd = new NpgsqlCommand($"select token_cifrado from credencial_envio('{numero}', now())", c, tx);
             return await cmd.ExecuteScalarAsync(ct);
         }));
 
@@ -650,11 +650,18 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         var mensagem = Assert.Single(detalhe.GetProperty("mensagens").EnumerateArray());
         Assert.Equal("Pelo número inativo", mensagem.GetProperty("texto").GetString());
         Assert.True(mensagem.GetProperty("foraDeOperacao").GetBoolean());
-        // Sem resposta, transferência nem IA na conversa do número inativo; o atendente segue o menor privilégio
-        // (vê só as atribuídas a ele e a fila, e a conversa não entra na fila).
+        // Sem resposta, transferência nem IA na conversa do número inativo.
         Assert.Single(motor.Contextos);
         Assert.Equal(0L, await amb.ContarAsync($"outbox where tenant_id = @tenant and conversa_id = '{conversaInativa}'"));
-        Assert.Equal(0, doAtendente.GetArrayLength());
+        // Decisão 53 (M2): o atendente vê o resumo da sinalizada não atribuída, com telefone parcialmente oculto, mas
+        // não o conteúdo, e não a assume fora da fila (a conversa não entra na fila).
+        var resumo = Assert.Single(doAtendente.EnumerateArray());
+        Assert.Equal(conversaInativa, resumo.GetProperty("id").GetGuid());
+        Assert.StartsWith("****", resumo.GetProperty("waIdCliente").GetString(), StringComparison.Ordinal);
+        Assert.False(resumo.GetProperty("naFila").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await api.Cliente(chaveAtendente).GetAsync(new Uri($"/supervisao/conversas/{conversaInativa}", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.Cliente(chaveAtendente).PostAsync(new Uri($"/supervisao/conversas/{conversaInativa}/assumir", UriKind.Relative), null)).StatusCode);
+        Assert.Equal("Automatico", await amb.ConsultarAsync<string>($"select estado from conversas where id = '{conversaInativa}'"));
     }
 
     // ------------------------------------------------------------------ conhecimento do cliente por número (decisão 39)
@@ -797,13 +804,13 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
     [Fact]
     [Trait("Regra", "INV-6")]
     [Trait("Regra", "INV-7")]
-    public async Task Resposta_por_numero_sem_envio_habilitado_e_cancelada_e_vai_para_supervisao_sem_chamar_a_Meta()
+    public async Task Resposta_por_numero_sem_envio_habilitado_e_cancelada_e_sinalizada_sem_transferir_e_sem_chamar_a_Meta()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
         var (_, numero) = await NumeroProntoAsync(amb);
         var http = new HttpQueRegistra();
         var worker = await RespostaNaFilaAsync(amb, numero, new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
-            new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync));
+            new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ExecutarComCredencialAsync<ResultadoEnvio>));
         // O envio do número é desligado com a resposta já na fila: a barreira do envio ainda vale (decisão 36 barra a IA antes).
         await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
 
@@ -811,8 +818,10 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
 
         Assert.Equal(Infraestrutura.Nucleo.ResultadoCiclo.Cancelada, r);
         Assert.Null(http.Uri);
-        Assert.Equal("TransferenciaPendente", await amb.EstadoConversaAsync());
-        Assert.Equal(1L, await amb.ContarAsync("outbox where tenant_id = @tenant and status = 'cancelada' and motivo like 'falha definitiva:%'"));
+        // Decisão 54 (G-I2): cancelada, registrada e sinalizada, sem transferência automática.
+        Assert.Equal("Automatico", await amb.EstadoConversaAsync());
+        Assert.Equal(0L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'transferencia_iniciada'"));
+        Assert.Equal(1L, await amb.ContarAsync("outbox where tenant_id = @tenant and status = 'cancelada' and motivo_codigo = 'numero_inativo'"));
         Assert.Equal(0L, await amb.ContarAsync("mensagens where tenant_id = @tenant and direcao = 'saida'"));
     }
 
@@ -824,7 +833,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         var (_, numero) = await NumeroProntoAsync(amb);
         var http = new HttpQueRegistra();
         var worker = await RespostaNaFilaAsync(amb, numero, new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
-            (_, _, _) => throw new NpgsqlException("banco fora")));
+            CredenciaisDeTeste.Falha(new NpgsqlException("banco fora"))));
 
         var r = await worker.ProcessarProximoAsync();
 
@@ -857,9 +866,9 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         var (_, numero) = await NumeroProntoAsync(amb);
         var http = new HttpQueRegistra();
         var gateway = new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
-            new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ObterParaEnvioAsync);
+            new RepositorioCredenciaisWhatsApp(amb.WorkerDs, Cifrador).ExecutarComCredencialAsync<ResultadoEnvio>);
 
-        var r = await gateway.EnviarTextoAsync(amb.TenantId, numero, "5511999990000", "Olá", default);
+        var r = await gateway.EnviarTextoAsync(amb.TenantId, numero, "5511999990000", "Olá", DateTimeOffset.UtcNow, default);
 
         Assert.Equal(SituacaoEnvio.Enviada, r.Situacao);
         Assert.Equal("Bearer " + Token, http.Autorizacao);
@@ -875,9 +884,9 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
         var http = new HttpQueRegistra();
         var consultas = 0;
         var gateway = new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = false },
-            (_, _, _) => { consultas++; return Task.FromResult<CredencialEnvio?>(null); });
+            CredenciaisDeTeste.Fixa(null, () => consultas++));
 
-        var r = await gateway.EnviarTextoAsync(amb.TenantId, numero, "5511999990000", "Olá", default);
+        var r = await gateway.EnviarTextoAsync(amb.TenantId, numero, "5511999990000", "Olá", DateTimeOffset.UtcNow, default);
 
         Assert.Equal(SituacaoEnvio.FalhaDefinitiva, r.Situacao);
         Assert.Equal(0, consultas);
@@ -890,9 +899,9 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
     {
         var http = new HttpQueRegistra();
         var gateway = new GatewayWhatsAppCloud(new HttpClient(http), new OpcoesWhatsApp { EnvioHabilitado = true },
-            (_, _, _) => throw new NpgsqlException("banco fora"));
+            CredenciaisDeTeste.Falha(new NpgsqlException("banco fora")));
 
-        var r = await gateway.EnviarTextoAsync(Guid.NewGuid(), "123456", "5511999990000", "Olá", default);
+        var r = await gateway.EnviarTextoAsync(Guid.NewGuid(), "123456", "5511999990000", "Olá", DateTimeOffset.UtcNow, default);
 
         Assert.Equal(SituacaoEnvio.NaoEnviada, r.Situacao);
         Assert.Null(http.Uri);

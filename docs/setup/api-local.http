@@ -15,6 +15,25 @@ GET {{base}}/openapi/v1.json
 GET {{base}}/supervisao/conversas
 Authorization: Bearer {{chave}}
 
+### Conversas com sinal ainda sem "visto" (decisão 52)
+GET {{base}}/supervisao/conversas?sinalPendente=true
+Authorization: Bearer {{chave}}
+
+### Marcar como vistas as mensagens sinalizadas exibidas (troque os ids)
+POST {{base}}/supervisao/conversas/00000000-0000-0000-0000-000000000000/sinais/visto
+Authorization: Bearer {{chave}}
+Content-Type: application/json
+
+{"mensagens": ["00000000-0000-0000-0000-000000000000"]}
+
+### Minhas mensagens que não saíram (canceladas ou incertas)
+GET {{base}}/supervisao/minhas-mensagens-nao-enviadas
+Authorization: Bearer {{chave}}
+
+### Eventos da conta do WhatsApp (só administrador)
+GET {{base}}/supervisao/whatsapp/ocorrencias
+Authorization: Bearer {{chave}}
+
 ### Conhecimento
 GET {{base}}/supervisao/conhecimento
 Authorization: Bearer {{chave}}

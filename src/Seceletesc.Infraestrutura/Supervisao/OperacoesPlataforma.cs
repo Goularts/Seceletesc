@@ -52,6 +52,50 @@ public static class OperacoesPlataforma
         ExecutarAsync(conexaoDono, tenant, "select plataforma_alterar_envio(@t, @p, @o, @m, @x)",
             p => { p.AddWithValue("p", phoneNumberId); p.AddWithValue("o", operador); p.AddWithValue("m", motivo); p.AddWithValue("x", habilitar); }, ct);
 
+    /// <summary>Evento recusado do webhook, sem empresa (plataforma). Só metadados.</summary>
+    public sealed record EventoRecusado(string? Campo, string? Tipo, string? Identificador, string Motivo, DateTimeOffset RecebidoEm);
+
+    /// <summary>Eventos recusados do webhook (M2): só o dono lê (operadores da plataforma); nenhum papel da aplicação.</summary>
+    public static async Task<IReadOnlyList<EventoRecusado>> ListarEventosRecusadosAsync(string conexaoDono, int limite = 200, CancellationToken ct = default)
+    {
+        await using var ds = NpgsqlDataSource.Create(conexaoDono);
+        await using var c = await ds.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand("select campo, tipo, identificador, motivo, recebido_em from eventos_webhook_recusados order by recebido_em desc limit @l", c);
+        cmd.Parameters.AddWithValue("l", Math.Clamp(limite, 1, 1000));
+        var lista = new List<EventoRecusado>();
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            lista.Add(new EventoRecusado(r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
+                r.GetString(3), r.GetFieldValue<DateTimeOffset>(4)));
+        }
+
+        return lista;
+    }
+
+    /// <summary>Eventos da conta e eventos de cliente não registrados de uma empresa (decisões 50 e 51), para o operador.</summary>
+    public static async Task<IReadOnlyList<OcorrenciaWhatsApp>> ListarOcorrenciasAsync(string conexaoDono, Guid tenant, CancellationToken ct = default)
+    {
+        await using var ds = NpgsqlDataSource.Create(conexaoDono);
+        return await new ExecutorTenant(ds).ExecutarAsync<IReadOnlyList<OcorrenciaWhatsApp>>(tenant, async (c, tx, t) =>
+        {
+            await using var cmd = new NpgsqlCommand("""
+                select id, origem, waba_id, phone_number_id, campo, evento, detalhe, recebida_em
+                  from ocorrencias_whatsapp where tenant_id = @t order by recebida_em desc limit 200
+                """, c, tx);
+            cmd.Parameters.AddWithValue("t", tenant);
+            var lista = new List<OcorrenciaWhatsApp>();
+            await using var r = await cmd.ExecuteReaderAsync(t).ConfigureAwait(false);
+            while (await r.ReadAsync(t).ConfigureAwait(false))
+            {
+                lista.Add(new OcorrenciaWhatsApp(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
+                    r.GetString(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetFieldValue<DateTimeOffset>(7)));
+            }
+
+            return lista;
+        }, ct).ConfigureAwait(false);
+    }
+
     private static async Task ExecutarAsync(string conexaoDono, Guid tenant, string sql, Action<NpgsqlParameterCollection> parametros, CancellationToken ct)
     {
         await using var ds = NpgsqlDataSource.Create(conexaoDono);

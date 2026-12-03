@@ -232,7 +232,8 @@ public sealed class ProcessadorMensagemRecebida(
                 [.. politica.AssuntosAutonomos],
                 item.Value.TextoMascarado);
 
-            return new Preparo(conversa.Id, conversa.VersaoEstado, contexto, elegiveis.Select(f => f.Chave).ToHashSet(), politica, maisNovaConhecida);
+            var marco = await RepositorioNucleo.MarcoReativacaoAsync(c, tx, conversa.Id, t).ConfigureAwait(false);
+            return new Preparo(conversa.Id, conversa.VersaoEstado, contexto, elegiveis.Select(f => f.Chave).ToHashSet(), politica, maisNovaConhecida, marco);
         }, ct).ConfigureAwait(false);
 
         if (preparo == Preparo.JaTratada)
@@ -278,7 +279,10 @@ public sealed class ProcessadorMensagemRecebida(
 
             // O número deixou de estar operacional durante a geração (decisão 36; revisão da M1b, S4): o rascunho é
             // descartado sem validação, sem fila de envio e sem transferência (nem aviso ao cliente).
-            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, null, t).ConfigureAwait(false))
+            // Decisão 47: o número foi pausado e religado durante a geração (o marco mudou). O rascunho nasceu numa pausa e
+            // nunca fica elegível: mesmo desfecho do número inativo (revisão final da M2, G-B1).
+            if (!await RepositorioNucleo.NumeroDaConversaOperacionalAsync(c, tx, conversa.Id, null, t).ConfigureAwait(false)
+                || await RepositorioNucleo.MarcoReativacaoAsync(c, tx, conversa.Id, t).ConfigureAwait(false) != preparo.Marco)
             {
                 await RepositorioNucleo.MarcarForaDeOperacaoAsync(c, tx, tenantId, conversa.Id, mensagemId, t).ConfigureAwait(false);
                 return ResultadoProcessamento.SemAcaoDaIa;
@@ -612,7 +616,7 @@ public sealed class ProcessadorMensagemRecebida(
         }
     }
 
-    private sealed record Preparo(Guid ConversaId, long VersaoLida, ContextoModelo? Contexto, IReadOnlySet<ChaveFonte>? Entregues, Dominio.Politicas.PoliticaTenant? Politica = null, Guid? MaisNovaConhecida = null)
+    private sealed record Preparo(Guid ConversaId, long VersaoLida, ContextoModelo? Contexto, IReadOnlySet<ChaveFonte>? Entregues, Dominio.Politicas.PoliticaTenant? Politica = null, Guid? MaisNovaConhecida = null, DateTimeOffset? Marco = null)
     {
         public static readonly Preparo JaTratada = new(Guid.Empty, -1, null, null);
         public static readonly Preparo SemAcao = new(Guid.Empty, -2, null, null);

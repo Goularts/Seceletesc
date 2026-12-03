@@ -52,7 +52,7 @@ internal sealed class GatewayFalso : IGatewayWhatsApp
     /// <summary>Número de origem recebido em cada chamada (o número da conversa, decisão 35).</summary>
     public List<string?> NumerosOrigem { get; } = [];
 
-    public Task<ResultadoEnvio> EnviarTextoAsync(Guid tenantId, string? numeroOrigem, string waIdDestino, string texto, CancellationToken ct)
+    public Task<ResultadoEnvio> EnviarTextoAsync(Guid tenantId, string? numeroOrigem, string waIdDestino, string texto, DateTimeOffset criadaEm, CancellationToken ct)
     {
         NumerosOrigem.Add(numeroOrigem);
         var r = Respostas.Count > 0 ? Respostas.Dequeue()() : new ResultadoEnvio(SituacaoEnvio.Enviada, "wamid.saida." + Guid.NewGuid(), null);
@@ -234,7 +234,8 @@ internal sealed class AmbientePipeline : IAsyncDisposable
     /// </summary>
     public async Task AlinharRelogioAoBancoAsync()
     {
-        var agoraBanco = await AgoraDoBancoAsync();
+        // Mensagem claramente posterior ao marco: depois da margem da decisão 44 (as ambíguas ficam sinalizadas).
+        var agoraBanco = await AgoraDoBancoAsync() + Seceletesc.Infraestrutura.Nucleo.MarcoReativacao.Margem;
         if (agoraBanco > Relogio.Agora)
         {
             Relogio.Agora = agoraBanco;

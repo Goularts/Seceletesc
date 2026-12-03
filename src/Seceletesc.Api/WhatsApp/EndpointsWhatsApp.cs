@@ -81,7 +81,7 @@ public static class EndpointsWhatsApp
                 builder.Services.AddSingleton<Aplicacao.Envio.IGatewayWhatsApp>(sp =>
                 {
                     var credenciais = sp.GetRequiredService<RepositorioCredenciaisWhatsApp>();
-                    return new GatewayWhatsAppCloud(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GatewayWhatsAppCloud)), opcoes, credenciais.ObterParaEnvioAsync);
+                    return new GatewayWhatsAppCloud(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GatewayWhatsAppCloud)), opcoes, credenciais.ExecutarComCredencialAsync<Aplicacao.Envio.ResultadoEnvio>);
                 });
             }
             else
@@ -144,24 +144,31 @@ public static class EndpointsWhatsApp
                 return Results.StatusCode(StatusCodes.Status401Unauthorized);
             }
 
-            IReadOnlyList<EventoWhatsApp> eventos;
+            // Só depois da assinatura: chave de idempotência dos registros (HMAC derivado do App Secret, nada em claro).
+            var chaves = new ChaveIdempotenciaWebhook(opcoes.AppSecret);
+            LoteWebhook lote;
             try
             {
-                eventos = LeitorWebhookWhatsApp.Ler(Encoding.UTF8.GetString(corpo));
+                lote = LeitorWebhookWhatsApp.LerLote(Encoding.UTF8.GetString(corpo), chaves);
             }
-            catch (JsonException)
+            catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
             {
-                LogRecusado(logger, "JSON inválido", ip, null);
-                return Results.StatusCode(StatusCodes.Status400BadRequest);
+                // Assinada pela Meta, mas ilegível (o leitor não lança por conteúdo; isto é defesa a mais, S-B1): registrada na plataforma só com o HMAC e respondida com 200, para a
+                // Meta não reenviar por dias algo que nunca será lido.
+                LogRecusado(logger, "JSON inválido (assinado; registrado)", ip, null);
+                await processador.RegistrarCargaInvalidaAsync(chaves.Calcular(corpo), ct);
+                return Results.Ok();
             }
 
-            if (eventos.Count > MaximoEventosPorLote)
+            if (lote.Total > MaximoEventosPorLote)
             {
+                // Registrado na plataforma só com o HMAC antes do 413 (revisão final da M2, S-B6).
+                await processador.RegistrarCargaInvalidaAsync(chaves.Calcular(corpo), ct);
                 LogRecusado(logger, "lote grande demais", ip, null);
                 return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
             }
 
-            var r = await processador.ProcessarAsync(eventos, ct);
+            var r = await processador.ProcessarAsync(lote, ct);
             LogProcessado(logger, r.Registrados, r.Repetidos, r.Ignorados + r.Recusados, null);
             return Results.Ok();
         }).RequireRateLimiting(PoliticaLimiteTaxa);
