@@ -18,7 +18,8 @@ const COMANDOS_SENSIVEIS = [
   'registrar-credencial', 'registrar-numero', 'gerar-chaves', 'gerar-chave-credenciais', 'criar-supervisor',
   'desativar-supervisor', 'alterar-papel',
 ];
-const COMANDOS_LIVRES = ['migrar', 'criar-tenant']; // banco local: migrações e empresa sem número, credencial nem acesso
+// banco local: migrações e empresa sem número, credencial nem acesso; consultas do operador só de leitura (M2)
+const COMANDOS_LIVRES = ['migrar', 'criar-tenant', 'listar-eventos-recusados', 'listar-ocorrencias'];
 
 /** Operações sensíveis: nenhuma regra de autonomia as autoriza implicitamente. */
 const SENSIVEIS = [
