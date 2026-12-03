@@ -78,6 +78,7 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
 51. Eventos da conta do WhatsApp (2026-12-02, Q7 da M2): o administrador da empresa vê os eventos operacionais da própria WABA e dos próprios números; informações internas da plataforma, credenciais e dados de outras empresas continuam restritos.
 52. Visto compartilhado (2026-12-02, Q8 da M2): o "visto" vale para todos, com registro de quem marcou e quando; só quem pode ver o conteúdo marca; nova mensagem sinalizada restabelece a pendência; marcar como visto não assume, não resolve nem encerra o atendimento.
 53. Atendente e conversas sinalizadas (2026-12-02, Q9 da M2): o atendente vê as sinalizadas atribuídas a ele e o resumo das não atribuídas (telefone parcialmente oculto); as atribuídas a outros continuam fora. Não assume conversa sinalizada fora da fila enquanto o número estiver inativo, e a reativação não as coloca na fila.
+54. Número inativo no envio (2026-12-03, G-I2 da M2): resposta automática que encontra o número inativo na etapa de envio é cancelada, registrada e sinalizada no painel, sem transferência automática para a supervisão, quer o trabalhador a processe durante a pausa, quer depois da reativação. Continuam encaminhando a um humano: envio incerto, falha efetiva de entrega e as demais hipóteses legítimas já previstas.
 
 ## Etapa atual
 
@@ -96,7 +97,6 @@ Não presumir. Decisões puramente técnicas (estrutura da solução, estratégi
 - Retomada após liberação: a IA responde mensagens recebidas durante o controle humano? (Padrão no plano: não.)
 - Endereço particular sem CEP (ex.: "Rua X, 100") não é detectado como dado protegido: entra como texto. Ampliar o detector para endereços? (limite registrado na F4.5)
 - Mensagem que chega depois da liberação com horário anterior a ela: hoje é registrada e a IA não a trata (não pertence ao período da IA), sem acionar ninguém. Acionar a supervisão nesse caso? (F4.5)
-- Mensagem automática com o número inativo no momento do envio (durante a pausa): hoje é cancelada **e transfere** para a supervisão (M1); a mesma mensagem, se o envio for tentado depois da reativação, é cancelada **sem** transferência (decisão 45). Alinhar à decisão 45 (cancelar, registrar e sinalizar, sem transferência; recomendado pela revisão final da M2, G-I2) ou manter? (Padrão atual: manter a M1.)
 - Mensagens que não são texto (mídia, áudio, edição): a IA trata? (Padrão no plano: vão para supervisão. Reações: decididas, só registro.)
 - Esclarecimento: em quais assuntos é permitido e como é gerado? (Padrão no plano: desligado.)
 - Cliente identificado pelo telefone: como tratar número compartilhado ou reciclado?

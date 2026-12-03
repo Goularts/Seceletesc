@@ -804,7 +804,7 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
     [Fact]
     [Trait("Regra", "INV-6")]
     [Trait("Regra", "INV-7")]
-    public async Task Resposta_por_numero_sem_envio_habilitado_e_cancelada_e_vai_para_supervisao_sem_chamar_a_Meta()
+    public async Task Resposta_por_numero_sem_envio_habilitado_e_cancelada_e_sinalizada_sem_transferir_e_sem_chamar_a_Meta()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
         var (_, numero) = await NumeroProntoAsync(amb);
@@ -818,7 +818,9 @@ public sealed class ContasWhatsAppTestes(BancoFixture banco)
 
         Assert.Equal(Infraestrutura.Nucleo.ResultadoCiclo.Cancelada, r);
         Assert.Null(http.Uri);
-        Assert.Equal("TransferenciaPendente", await amb.EstadoConversaAsync());
+        // Decisão 54 (G-I2): cancelada, registrada e sinalizada, sem transferência automática.
+        Assert.Equal("Automatico", await amb.EstadoConversaAsync());
+        Assert.Equal(0L, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'transferencia_iniciada'"));
         Assert.Equal(1L, await amb.ContarAsync("outbox where tenant_id = @tenant and status = 'cancelada' and motivo_codigo = 'numero_inativo'"));
         Assert.Equal(0L, await amb.ContarAsync("mensagens where tenant_id = @tenant and direcao = 'saida'"));
     }

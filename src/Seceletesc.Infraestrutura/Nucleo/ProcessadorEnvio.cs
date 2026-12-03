@@ -85,8 +85,11 @@ public sealed class ProcessadorEnvio(
             var situacao = await SituacaoDoNumeroAsync(c, tx, conversa.Id, item.CriadaEm, t).ConfigureAwait(false);
             var cancelamento = situacao switch
             {
-                // Comportamento da M1: número sem envio autorizado cancela e aciona a supervisão.
-                "numero_inativo" => new Cancelamento("número sem envio autorizado nesta empresa", "numero_inativo", Transferir: true),
+                // Decisão 54 (G-I2): resposta automática que encontra o número inativo no envio é cancelada, registrada e
+                // sinalizada no painel, sem transferência, com o mesmo desfecho durante a pausa ou depois da reativação
+                // (decisão 45). A decisão vale só para a mensagem automática: a humana mantém o encaminhamento (o humano
+                // pode ter liberado a conversa logo depois de responder). Incerta e falha efetiva continuam transferindo.
+                "numero_inativo" => new Cancelamento("número sem envio autorizado nesta empresa", "numero_inativo", Transferir: item.Tipo == TipoHumana),
 
                 // Decisões 45 e 46: criada antes da reativação. Cancela, registra e sinaliza (painel), sem transferir.
                 // Vale para resposta, aviso e mensagem humana; a humana aparece para o autor e para a supervisão.

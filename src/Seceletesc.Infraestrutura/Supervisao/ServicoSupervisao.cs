@@ -69,8 +69,11 @@ public sealed record ResumoConversa(
     Guid Id, string WaIdCliente, string Estado, long VersaoEstado, DateTimeOffset? UltimaMensagemClienteEm,
     bool DentroDaJanela24h, bool MarcadaRetomadaHumana, DateTimeOffset? RetomadaEncerradaEm, string? RetomadaMotivo, Guid? AtribuidaA,
     string? NumeroEmpresa = null, int MensagensForaDeOperacao = 0, DateTimeOffset? UltimaForaDeOperacaoEm = null,
-    int SinaisPendentes = 0, int EnviosCanceladosNaReativacao = 0)
+    int SinaisPendentes = 0, int EnviosCanceladosNaReativacao = 0, int EnviosCanceladosNumeroInativo = 0)
 {
+    /// <summary>Mensagens canceladas porque o número estava inativo na hora do envio (decisão 54): sinal, sem transferência.</summary>
+    public bool TemEnvioCanceladoNumeroInativo => EnviosCanceladosNumeroInativo > 0;
+
     /// <summary>Mensagens sinalizadas ainda sem "visto" (decisões 43 e 52). Nova mensagem sinalizada restabelece a pendência.</summary>
     public bool TemSinalPendente => SinaisPendentes > 0;
 
@@ -824,7 +827,7 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
     private const string SelectResumo = """
         select cv.id, cl.wa_id, cv.estado, cv.versao_estado, cv.ultima_mensagem_cliente_em, cv.marcada_retomada_humana,
                cv.cliente_id, cv.tenant_id, cv.liberada_em, cv.retomada_encerrada_em, cv.retomada_motivo, cv.atribuida_a, cv.numero_empresa,
-               fo.quantidade, fo.ultima, fo.pendentes, ec.cancelados
+               fo.quantidade, fo.ultima, fo.pendentes, ec.cancelados, ec.inativo
           from conversas cv join clientes cl on cl.id = cv.cliente_id
           cross join lateral (
             select count(*)::int as quantidade, max(m.ocorrida_em) as ultima, (count(*) filter (where v.mensagem_id is null))::int as pendentes
@@ -832,8 +835,10 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
               left join visualizacoes_sinal v on v.mensagem_id = f.mensagem_id and v.tenant_id = f.tenant_id
              where f.conversa_id = cv.id and f.tenant_id = cv.tenant_id) fo
           cross join lateral (
-            select count(*)::int as cancelados from outbox o
-             where o.conversa_id = cv.id and o.tenant_id = cv.tenant_id and o.motivo_codigo = 'anterior_a_reativacao') ec
+            select (count(*) filter (where o.motivo_codigo = 'anterior_a_reativacao'))::int as cancelados,
+                   (count(*) filter (where o.motivo_codigo = 'numero_inativo'))::int as inativo
+              from outbox o
+             where o.conversa_id = cv.id and o.tenant_id = cv.tenant_id and o.motivo_codigo in ('anterior_a_reativacao', 'numero_inativo')) ec
         """;
 
     private async Task<List<ResumoConversa>> LerResumosAsync(NpgsqlCommand cmd, CancellationToken ct)
@@ -849,7 +854,7 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
                 ultima, r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetBoolean(5), r.IsDBNull(12) ? null : r.GetString(12));
             lista.Add(new ResumoConversa(conversa.Id, r.GetString(1), estado, conversa.VersaoEstado, ultima, conversa.DentroDaJanela24h(agora), conversa.MarcadaRetomadaHumana,
                 r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetGuid(11),
-                r.IsDBNull(12) ? null : r.GetString(12), r.GetInt32(13), r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), r.GetInt32(15), r.GetInt32(16)));
+                r.IsDBNull(12) ? null : r.GetString(12), r.GetInt32(13), r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), r.GetInt32(15), r.GetInt32(16), r.GetInt32(17)));
         }
 
         return lista;

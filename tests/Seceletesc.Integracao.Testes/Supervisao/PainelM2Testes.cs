@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Npgsql;
+using Seceletesc.Aplicacao.Envio;
 using Seceletesc.Infraestrutura.Criptografia;
 using Seceletesc.Infraestrutura.Nucleo;
 using Seceletesc.Infraestrutura.Supervisao;
@@ -314,6 +315,86 @@ public sealed class PainelM2Testes(BancoFixture banco)
         Assert.Equal("Automatico", resumo.GetProperty("estado").GetString());
         Assert.False(resumo.GetProperty("naFila").GetBoolean());
         Assert.Equal(1L, await amb.ContarAsync("outbox where tenant_id = @tenant and status = 'cancelada' and motivo_codigo = 'anterior_a_reativacao'"));
+    }
+
+    [Theory]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-7")]
+    [InlineData(false, "numero_inativo")]          // trabalhador processa durante a pausa
+    [InlineData(true, "anterior_a_reativacao")]    // trabalhador processa depois da reativação
+    public async Task Decisao_54_numero_inativo_no_envio_cancela_e_sinaliza_sem_transferir_nos_dois_momentos(bool religar, string codigo)
+    {
+        // Decisão 54 (G-I2): mesmo desfecho (cancelada, registrada, sinalizada, sem transferência) quer o trabalhador pegue
+        // a resposta durante a pausa, quer depois da reativação.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", SupervisaoApiTestes.Horario);
+        var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, SupervisaoApiTestes.Horario, "horario")));
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada,
+            await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = numero }));
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+        if (religar)
+        {
+            await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "retomada", true);
+        }
+
+        Assert.Equal(ResultadoCiclo.Cancelada, await amb.Worker().ProcessarProximoAsync());
+        var conversa = await amb.ConsultarAsync<Guid>($"select id from conversas where tenant_id = @tenant and numero_empresa = '{numero}'");
+        await using var api = amb.Api();
+        var resumo = Assert.Single((await ListarAsync(api.Cliente(amb.ChaveSupervisor), "")).EnumerateArray(), c => Id(c) == conversa);
+
+        Assert.Equal(1L, await amb.ContarAsync($"outbox where tenant_id = @tenant and status = 'cancelada' and motivo_codigo = '{codigo}'"));
+        Assert.Equal("Automatico", resumo.GetProperty("estado").GetString());
+        Assert.False(resumo.GetProperty("naFila").GetBoolean());
+        Assert.Equal(0L, await amb.ContarAsync($"eventos_historico where tenant_id = @tenant and conversa_id = '{conversa}' and tipo = 'transferencia_iniciada'"));
+        Assert.Equal(1L, await amb.ContarAsync($"eventos_historico where tenant_id = @tenant and conversa_id = '{conversa}' and tipo = 'envio_cancelado' and dados->>'codigo' = '{codigo}'"));
+        Assert.True(resumo.GetProperty(religar ? "temEnvioCanceladoNaReativacao" : "temEnvioCanceladoNumeroInativo").GetBoolean());
+        Assert.Empty(amb.Gateway.NumerosOrigem);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-5")]
+    [Trait("Regra", "INV-6")]
+    public async Task Decisao_54_vale_so_para_resposta_automatica_a_humana_com_numero_inativo_e_cancelada_e_informada_ao_autor()
+    {
+        // A decisão 54 trata da resposta automática. A humana com o número inativo é cancelada, aparece para o autor e a
+        // conversa continua com o humano (a liberação é recusada enquanto há resposta humana na fila).
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        var motor = new MotorFalso(_ => Task.FromResult("{}"));
+        await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Quero falar com alguém") with { NumeroEmpresa = numero });
+        var conversa = await amb.ConsultarAsync<Guid>($"select id from conversas where tenant_id = @tenant and numero_empresa = '{numero}'");
+        await amb.Supervisao.AssumirAsync(amb.Supervisor, conversa);
+        Assert.Equal(SituacaoOperacao.Ok, (await amb.Supervisao.ResponderAsync(amb.Supervisor, conversa, "Olá, aqui é a equipe.")).Situacao);
+        await amb.Banco.ConsultarComoAdminAsync($"update outbox set status = 'cancelada' where conversa_id = '{conversa}' and autor_id is null and status = 'pendente'");
+        await OperacoesPlataforma.AlterarEnvioAsync(banco.ConnectionStringDono, amb.TenantId, numero, Operador, "pausa", false);
+
+        Assert.Equal(ResultadoCiclo.Cancelada, await amb.Worker().ProcessarProximoAsync());
+
+        Assert.Equal(1L, await amb.ContarAsync($"outbox where tenant_id = @tenant and conversa_id = '{conversa}' and autor_id is not null and motivo_codigo = 'numero_inativo'"));
+        Assert.Equal("Humano", await amb.ConsultarAsync<string>($"select estado from conversas where id = '{conversa}'"));
+        await using var api = amb.Api();
+        var minhas = await (await api.Cliente(amb.ChaveSupervisor).GetAsync(new Uri("/supervisao/minhas-mensagens-nao-enviadas", UriKind.Relative))).JsonAsync();
+        Assert.Contains(minhas.EnumerateArray(), m => m.GetProperty("motivoCodigo").GetString() == "numero_inativo");
+        Assert.Empty(amb.Gateway.NumerosOrigem);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-3")]
+    [Trait("Regra", "INV-6")]
+    public async Task Decisao_54_nao_muda_o_envio_incerto_que_continua_transferindo()
+    {
+        // Preservado: resultado incerto continua indo a um humano (decisão 54 só trata do número inativo).
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var (_, numero) = await NumeroProntoAsync(amb);
+        await amb.ConhecimentoAsync("horario", SupervisaoApiTestes.Horario);
+        var motor = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, SupervisaoApiTestes.Horario, "horario")));
+        await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem("Qual o horário?") with { NumeroEmpresa = numero });
+        amb.Gateway.Respostas.Enqueue(() => new ResultadoEnvio(SituacaoEnvio.Incerta, null, "timeout"));
+
+        Assert.Equal(ResultadoCiclo.Incerta, await amb.Worker().ProcessarProximoAsync());
+
+        Assert.Equal("TransferenciaPendente", await amb.ConsultarAsync<string>($"select estado from conversas where tenant_id = @tenant and numero_empresa = '{numero}'"));
     }
 
     [Fact]

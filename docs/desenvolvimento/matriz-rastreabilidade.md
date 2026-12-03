@@ -120,3 +120,4 @@ Todo bloqueio sem permissão de esclarecimento segue para `SUPERVISÃO`. Nunca h
 | 52: visto compartilhado, autoria do banco, só quem vê o conteúdo, imutável | `PainelM2Testes.Visto_*`, `Atendente_so_marca_*`, `Banco_recusa_visto_*` |
 | 42 e 53: atendente vê resumo oculto, sem detalhe nem assumir; reativação não muda a fila | `PainelM2Testes.Atendente_ve_resumo_oculto_*`; `ContasWhatsAppTestes.Painel_sinaliza_mensagem_em_numero_inativo_*` |
 | Permissões mínimas da 0012 | `EnvioM2Testes.Papeis_da_aplicacao_nao_tem_acesso_direto_as_funcoes_e_tabelas_do_envio`; `SupervisaoTravasTestes.Todas_as_tabelas_de_negocio_terminam_as_migracoes_com_RLS_forcado` |
+| 54: resposta automática com número inativo no envio cancelada e sinalizada, sem transferência, nos dois momentos; humana e incerta preservadas | `PainelM2Testes.Decisao_54_*`; `ContasWhatsAppTestes.Resposta_por_numero_sem_envio_habilitado_e_cancelada_e_sinalizada_sem_transferir_e_sem_chamar_a_Meta` |
