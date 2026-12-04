@@ -4,5 +4,6 @@ import { afterEach } from 'vitest';
 
 afterEach(() => {
   cleanup();
-  sessionStorage.clear();
+  // Testes no ambiente node (lint.test.ts) não têm sessionStorage, salvo em versões do Node que o expõem globalmente.
+  if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
 });

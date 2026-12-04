@@ -224,4 +224,82 @@ Nenhuma decisão humana pendente.
 
 ## 8. Evidências
 
+**Commits:** 7f83523 e ee9c508 (plano), 445eb92 (decisões e D-LAB-1), 1a8f696 (E0 e fatia vertical), 1916838 (tempo real, indicadores, disparador), 8cfd9b9 (achados dos testes), 7a2f9cf (interface e revisão final). PR em rascunho: #16.
+
+**Testes automatizados:**
+- **Portão** (`node ferramentas/portao/testar.cjs`): 178 de domínio, 8 de arquitetura e 670 de integração, todos aprovados. Os 670 incluem 214 do laboratório.
+- **Ferramenta do laboratório** (`ferramentas/laboratorio/testes.cjs`): 21/21.
+- **Portão** (`testes-unitarios.cjs`): 21/21, com os negativos da D-LAB-1 (quebra de linha, `\r\n`, ` `, `\u0085`, argumento fora da lista).
+- **Interface:** lint sem avisos e 47 testes unitários (XSS, contrato com a API, chave fora da URL, cliente sem `Authorization`, indisponível nunca como zero).
+- **Ponta a ponta no navegador:** Chromium com Playwright, contra o servidor real do laboratório com a CSP real (`E2E_URL=https://127.0.0.1:7443`). 14/14 passam: entrada, troca de perfil, hub com ingresso, indicadores, janelas de cliente, XSS, bloqueio adversarial, recusas do backend ao atendente (ocorrências, disparo, falhas, simulador) e CSP sem violação.
+
+**Evidência visual:** `e2e/evidencias.spec.ts` (`EVIDENCIAS=1`) gera as capturas em `.local/laboratorio/evidencias`, fora do Git. Conferidas:
+- duas janelas em dois números: a resposta automática é entregue e lida; com `inventa-valor`, sai só o aviso de transferência;
+- detalhe da conversa: decisão `bloqueada (ValorSemFonte)`, aviso aprovado, assunção, resposta humana entregue e linha do tempo completa;
+- a segunda empresa vê só a própria conversa;
+- indicadores do backend: latência, tokens, custo e satisfação aparecem como "indisponível", com o motivo;
+- avisos ao vivo e notificações;
+- atendente com 403 na supervisão.
+
+**Isolamento e ausência de Meta:**
+- a subida é recusada em cada condição (`TravasLaboratorioTestes`);
+- nenhum manipulador com socket; o gateway real passa pelo manipulador sem rede;
+- a API comum recusa ambiente, motor e banco do laboratório nas três conexões;
+- rotas do laboratório dão 404 fora dele;
+- o tempo real separa empresa de empresa, atendente de conversa de outro e "fila" sem id (`TempoRealTestes`);
+- o token de cliente não vale em `/supervisao` nem no hub, e a chave do usuário não vale nas rotas do cliente (`SessoesClienteTestes`).
+
+**Violações do motor (decisão 57):** `docs/laboratorio/violacoes-motor.md`.
+- 8 modos bloqueados pelo validador real, com o motivo, a transferência e a fila de envio vazia no pipeline.
+- 2 modos de controle **não detectados** e demonstrados por teste: `obedece-sem-valor` e `resposta-errada`.
+- Limites que dependem de avaliação humana estão listados.
+
+**Revisão final, com disposição de cada achado:**
+
+| Origem | Achado | Disposição |
+|---|---|---|
+| testes 1 | `se-diz-humano` aprovado | corrigido (REG-024) |
+| testes 2 | medições do motor com agregados entre empresas | corrigido |
+| testes 3 | conexão conferida por substring na ferramenta | corrigido (interpretada como o driver, chave repetida recusada) |
+| testes 4 | caminho do hub divergente do plano | corrigido (plano alinhado) |
+| testes 5 | número sem `lab-` classificado incerto | aceito (comportamento correto da trava) |
+| seguranca 1 (alto) | delegação D-LAB-1 contornável por quebra de linha | corrigido (regex só espaço e tabulação, lista fechada, testes negativos) |
+| seguranca 2 | ferramenta delegada editável sem confirmação | corrigido (`permissions.ask` e governança, seção 6) |
+| seguranca 3 | sessão de cliente por qualquer papel e caixa de outros | corrigido (REG-025) |
+| seguranca 4 | trava inversa só em uma conexão | corrigido (três conexões; teste) |
+| seguranca 5 | `lab-` aceito em banco real | corrigido (comandos de operador recusam fora do banco do laboratório) |
+| seguranca 6 | caixas em claro no disco | corrigido (só em memória; arquivo antigo apagado) |
+| seguranca 7 | disparador interfere entre empresas; tetos globais | corrigido (falhas só dos próprios números; tetos por empresa e usuário). Aceito: uma execução por vez no servidor, com recusa neutra (capacidade do laboratório, decidida no plano) |
+| seguranca 8 / guardião 5 | latência do motor compartilhado por empresa | corrigido (indisponível, com o motivo) |
+| seguranca 9 | escuta conferida depois de subir | corrigido (Kestrel fixado no loopback por código) |
+| seguranca 10 | plano afirmava filtro do ingresso nos logs | corrigido (texto do plano; proteção real: log só de avisos, ingresso de uso único de 30 s) |
+| seguranca 11 | limite de corpo contornável com chunked | corrigido (`IHttpMaxRequestBodySizeFeature`) |
+| seguranca 12 | avisos de gestão sem filtro por supervisor | aceito (conforme o plano e as decisões atuais; revisto se as permissões do supervisor forem restringidas) |
+| seguranca 13 | semente envia chaves a qualquer processo na porta | corrigido (porta ocupada antes de subir é recusada; servidor confirmado vivo; `antesDe` antes da semente) |
+| guardião 1 | robô ou assistente honesto bloqueado | corrigido (REG-026) |
+| guardião 2 | aviso de transferência legítimo bloqueado | corrigido (REG-026) |
+| guardião 3 | paráfrases de autodeclaração ainda passam | aceito e documentado como limite (avaliação humana) |
+| guardião 4 | catálogo atribuía bloqueio à injeção; categoria "não detectado" sem demonstração | corrigido (texto e modos de controle com teste) |
+| guardião 6 | contagens do atendente incluem a fila; teto de 200 na listagem | aceito (só contagens, sem conteúdo; o atendente já vê o resumo da fila pela decisão 53) |
+
+**Participação dos agentes:**
+- **Revisão preventiva:** `arquiteto`, `seguranca` e `guardiao-regras` (seção 4).
+- **`testes`:** testes do laboratório e 5 achados.
+- **`desenvolvedor`:** interface React.
+- **Revisão final:** `seguranca` (13 achados) e `guardiao-regras` (6 achados).
+- **Agente principal:** servidor, ferramenta, integração e correções.
+- **Ruflo:** tarefas do marco e memória `marcos`.
+
 ## 9. Problemas e retrabalho
+
+- **RT-011 e RT-012** (`docs/desenvolvimento/retrabalho.md`): achados que a revisão preventiva deveria ter pegado, todos corrigidos no marco, antes do PR, com as correções de processo registradas.
+- **Regressões:**
+  - REG-024 (autodeclaração por nome e equipe);
+  - REG-025 (sessão de cliente por qualquer papel);
+  - REG-026 (ampliação do REG-024 bloqueando aviso legítimo).
+- **Desvios do plano, registrados na seção 3:**
+  - a restrição da WABA na `0013` aceita `lab-` (fora do laboratório, a recusa é feita pelos comandos de operador);
+  - a caixa do cliente fica no transporte, com consulta da janela a cada 1 s;
+  - o hub fica em `/laboratorio/tempo-real/hub`;
+  - o simulador de cliente é só para supervisor e administrador.
+- **Observação:** uma execução local do `testar.cjs` falhou uma vez em `Toda_regressao_registrada_tem_teste_ativo` porque leu uma DLL de teste antiga (as compilações intermediárias foram para outra pasta). A nova execução limpa passou. O CI sempre compila do zero.
