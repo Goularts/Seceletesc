@@ -288,7 +288,10 @@ function construirInterface() {
   const opcoes = { cwd: web, encoding: 'utf8', shell: process.platform === 'win32', stdio: 'inherit' };
   for (const args of [['ci', '--ignore-scripts', '--no-audit', '--no-fund'], ['run', 'build']]) {
     const r = spawnSync(npm, args, opcoes);
-    if (r.status !== 0) throw new Error('falha ao construir a interface: npm ' + args.join(' '));
+    if (r.status !== 0) {
+      console.log(`- aviso: interface não construída (npm ${args.join(' ')} falhou); o servidor sobe só com a API`);
+      return;
+    }
   }
 }
 

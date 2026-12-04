@@ -123,6 +123,57 @@ public static class EndpointsLaboratorio
             });
         });
 
+        // ---------------------------------------------------------------- tempo real, linha do tempo, indicadores
+        g.MapPost("/tempo-real/ingresso", (HttpContext h, TempoReal.IngressosTempoReal ingressos) =>
+        {
+            var (ingresso, expira) = ingressos.Emitir(EndpointsSupervisao.Usuario(h));
+            return Results.Ok(new { ingresso, expiraEm = expira });
+        });
+
+        g.MapGet("/conversas/{id:guid}/linha-do-tempo", async (HttpContext h, Guid id, Analise.ServicoAnalise analise, CancellationToken ct) =>
+            await analise.LinhaDoTempoAsync(EndpointsSupervisao.Usuario(h), id, ct) is { } itens
+                ? Results.Ok(new { conversaId = id, itens })
+                : Results.NotFound());
+
+        g.MapGet("/indicadores", async (HttpContext h, int? horas, Analise.ServicoAnalise analise, CancellationToken ct) =>
+        {
+            var i = await analise.IndicadoresAsync(EndpointsSupervisao.Usuario(h), horas ?? 1, ct);
+            return Results.Ok(new
+            {
+                rotulo = i.Rotulo, de = i.De, ate = i.Ate, indicadores = i.Lista, serie = i.Serie,
+                bloqueiosPorMotivo = i.BloqueiosPorMotivo.Select(x => new { motivo = x.Chave, total = x.Total }),
+                conversasPorEstado = i.ConversasPorEstado.Select(x => new { estado = x.Chave, total = x.Total }),
+            });
+        });
+
+        // ---------------------------------------------------------------- disparador
+        g.MapGet("/disparos/cenarios", () => Results.Ok(Disparador.ServicoDisparador.Cenarios));
+        g.MapGet("/disparos/limites", () => Results.Ok(Disparador.ServicoDisparador.Limites));
+        g.MapGet("/disparos", (HttpContext h, Disparador.ServicoDisparador d) => Results.Ok(d.Listar(EndpointsSupervisao.Usuario(h).TenantId)));
+        g.MapGet("/disparos/{id}", (HttpContext h, string id, Disparador.ServicoDisparador d) =>
+            d.Obter(EndpointsSupervisao.Usuario(h).TenantId, id) is { } e ? Results.Ok(e) : Results.NotFound());
+        g.MapPost("/disparos", async (HttpContext h, Disparador.PedidoDisparo p, Disparador.ServicoDisparador d, CancellationToken ct) =>
+        {
+            var u = EndpointsSupervisao.Usuario(h);
+            if (!u.EhAdministrador)
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var (e, recusa, status) = await d.IniciarAsync(u, p, ct);
+            return e is not null ? Results.Ok(new { id = e.Id }) : Results.Problem(recusa, statusCode: status);
+        });
+        g.MapPost("/disparos/{id}/{acao}", (HttpContext h, string id, string acao, Disparador.ServicoDisparador d) =>
+        {
+            var u = EndpointsSupervisao.Usuario(h);
+            if (!u.EhAdministrador)
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            return d.Controlar(u.TenantId, id, acao) is { } situacao ? Results.Ok(new { situacao }) : Results.NotFound();
+        });
+
         // ---------------------------------------------------------------- perspectiva do cliente (decisão 57)
         var cliente = app.MapGroup("/laboratorio/cliente");
 

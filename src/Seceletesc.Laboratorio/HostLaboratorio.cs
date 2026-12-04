@@ -96,6 +96,25 @@ public static class HostLaboratorio
         builder.Services.AddSingleton(sp => new EntradaSimulada(
             sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<OpcoesWhatsApp>(), sp.GetRequiredService<TransporteLaboratorio>(), sp.GetRequiredService<TimeProvider>()));
         builder.Services.AddHostedService<EmissorStatusLaboratorio>();
+
+        // Tempo real: hub só empurra; nenhum detalhe de erro vai ao cliente.
+        builder.Services.AddSignalR(o =>
+        {
+            o.EnableDetailedErrors = false;
+            o.MaximumReceiveMessageSize = 4 * 1024;
+        });
+        builder.Services.AddSingleton(sp => new TempoReal.IngressosTempoReal(sp.GetRequiredService<TimeProvider>()));
+        builder.Services.AddSingleton<TempoReal.ConexoesTempoReal>();
+        builder.Services.AddSingleton(sp => new Infraestrutura.Banco.ExecutorTenant(sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsWhatsApp.ChaveDataSourceWorker)));
+        builder.Services.AddHostedService<TempoReal.VigiaEventos>();
+        builder.Services.AddSingleton<Analise.ServicoAnalise>();
+        builder.Services.AddSingleton(sp =>
+        {
+            var d = new Disparador.ServicoDisparador(sp.GetRequiredService<EntradaSimulada>(), sp.GetRequiredService<CatalogoLaboratorio>(),
+                sp.GetRequiredService<TransporteLaboratorio>(), lab, sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<TimeProvider>());
+            d.Carregar();
+            return d;
+        });
     }
 
     public static void Mapear(WebApplication app)
@@ -104,6 +123,7 @@ public static class HostLaboratorio
         app.UsarPerimetroCliente();
         ComposicaoApi.Mapear(app);
         app.MapLaboratorio();
+        app.MapHub<TempoReal.HubTempoReal>(TempoReal.HubTempoReal.Rota);
         ServirInterface(app);
     }
 

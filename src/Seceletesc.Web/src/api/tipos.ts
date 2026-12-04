@@ -1,0 +1,280 @@
+// Formatos do contrato (docs/laboratorio/contrato-api.md) e das rotas da supervisão (JSON em camelCase).
+
+export type Papel = 'Atendente' | 'Supervisor' | 'Administrador' | string;
+
+export interface Ambiente {
+  laboratorio: boolean;
+  motor: string;
+  transporte: string;
+  aviso: string;
+}
+
+export interface SessaoUsuario {
+  usuario: string;
+  empresa: string;
+  papel: Papel;
+  limitacoes: string[];
+}
+
+export interface NumeroLab {
+  numero: string;
+  operacional: boolean;
+}
+
+export interface ModoMotor {
+  modo: string;
+  descricao: string;
+  marcador: string;
+}
+
+export interface MedicoesMotor {
+  rotulo: string;
+  chamadas: number;
+  porResultado: Record<string, number>;
+  porModo: Record<string, number>;
+  latenciaMediaMs: number | null;
+  tokens: string;
+  custo: string;
+}
+
+export interface SessaoCliente {
+  token: string;
+  numero: string;
+  waId: string;
+  expiraEm: string;
+}
+
+export type StatusSaida = null | 'aceita' | 'enviada' | 'entregue' | 'lida' | 'falhou';
+
+export interface ItemCaixa {
+  id: string;
+  direcao: 'cliente' | 'empresa';
+  texto: string;
+  em: string;
+  status: StatusSaida;
+}
+
+export interface CaixaCliente {
+  versao: number;
+  numero: string;
+  waId: string;
+  itens: ItemCaixa[];
+}
+
+export type EstadoConversa = 'Automatico' | 'TransferenciaPendente' | 'Humano';
+
+export interface ResumoConversa {
+  id: string;
+  waIdCliente: string;
+  estado: EstadoConversa | string;
+  versaoEstado: number;
+  ultimaMensagemClienteEm: string | null;
+  dentroDaJanela24h: boolean;
+  marcadaRetomadaHumana: boolean;
+  retomadaEncerradaEm: string | null;
+  retomadaMotivo: string | null;
+  atribuidaA: string | null;
+  numeroEmpresa: string | null;
+  mensagensForaDeOperacao: number;
+  ultimaForaDeOperacaoEm: string | null;
+  sinaisPendentes: number;
+  enviosCanceladosNaReativacao: number;
+  enviosCanceladosNumeroInativo: number;
+  temEnvioCanceladoNumeroInativo: boolean;
+  temSinalPendente: boolean;
+  temEnvioCanceladoNaReativacao: boolean;
+  temMensagemForaDeOperacao: boolean;
+  naFila: boolean;
+}
+
+export interface MensagemConversa {
+  direcao: 'entrada' | 'saida' | string;
+  texto: string;
+  ocorridaEm: string;
+  foraDeOperacao: boolean;
+  id: string;
+  vistaPor: string | null;
+  vistaEm: string | null;
+}
+
+export interface DecisaoConversa {
+  tipo: string;
+  resultado: string;
+  motivo: string | null;
+  criadaEm: string;
+}
+
+export interface EnvioConversa {
+  id: string;
+  origem: string;
+  status: string;
+  motivo: string | null;
+  criadaEm: string;
+  motivoCodigo: string | null;
+  autorId: string | null;
+}
+
+export interface DetalheConversa {
+  conversa: ResumoConversa;
+  mensagens: MensagemConversa[];
+  decisoes: DecisaoConversa[];
+  envios: EnvioConversa[];
+}
+
+export type CategoriaLinha = 'entrada' | 'ia' | 'validacao' | 'envio' | 'entrega' | 'humano' | 'estado' | 'sinal';
+
+export interface ItemLinhaDoTempo {
+  em: string;
+  categoria: CategoriaLinha | string;
+  tipo: string;
+  mensagemId?: string | null;
+  descricao: string;
+}
+
+export interface LinhaDoTempo {
+  conversaId: string;
+  itens: ItemLinhaDoTempo[];
+}
+
+export interface Indicador {
+  id: string;
+  nome: string;
+  valor: number | null;
+  unidade: string;
+  definicao: string;
+  disponivel: boolean;
+  motivo?: string | null;
+}
+
+export interface Indicadores {
+  rotulo: string;
+  de: string;
+  ate: string;
+  indicadores: Indicador[];
+  serie: { minuto: string; entrada: number; saida: number }[];
+  bloqueiosPorMotivo: { motivo: string; total: number }[];
+  conversasPorEstado: { estado: string; total: number }[];
+}
+
+export interface Cenario {
+  id: string;
+  nome: string;
+  descricao: string;
+}
+
+export interface LimitesDisparo {
+  numeros: number;
+  clientes: number;
+  mensagens: number;
+  duracaoMaximaS: number;
+  simultaneos: number;
+}
+
+export interface PedidoDisparo {
+  cenario: string;
+  numeros: string[];
+  clientes: number;
+  mensagensPorCliente: number;
+  intervaloMs: number;
+  semente: number;
+  duracaoMaximaS: number;
+}
+
+export type SituacaoExecucao = 'agendada' | 'rodando' | 'pausada' | 'concluida' | 'interrompida' | string;
+
+export interface Execucao {
+  id: string;
+  cenario: string;
+  situacao: SituacaoExecucao;
+  enviadas: number;
+  total: number;
+  respondidas: number;
+  erros: number;
+  inicio: string | null;
+  fim: string | null;
+  semente: number;
+  parametros: unknown;
+}
+
+export interface PedidoFalha {
+  numero: string;
+  tipo: 'codigo-meta' | 'conexao-recusada' | 'excecao' | 'falha-entrega';
+  codigoMeta?: number;
+  quantidade: number;
+}
+
+export interface MensagemNaoEnviada {
+  id: string;
+  conversaId: string;
+  status: string;
+  motivoCodigo: string | null;
+  motivo: string | null;
+  criadaEm: string;
+  atualizadaEm: string;
+}
+
+export interface OcorrenciaWhatsApp {
+  id: string;
+  origem: string;
+  wabaId: string | null;
+  phoneNumberId: string | null;
+  campo: string;
+  evento: string;
+  detalhe: string | null;
+  recebidaEm: string;
+}
+
+export interface ResumoConhecimento {
+  id: string;
+  assunto: string;
+  status: 'Rev' | 'Aprovado' | 'Rejeitado' | 'Revogado' | string;
+  versaoVigente: number;
+  ultimaVersao: number;
+  temEdicaoPendente: boolean;
+  criadoEm: string;
+  precisaReavaliacao: boolean;
+}
+
+export interface VersaoConhecimento {
+  versao: number;
+  conteudo: string;
+  classificacoes: string[];
+  escopoTipo: string;
+  escopoRef: string | null;
+  validoAte: string | null;
+  origem: string;
+  aprovadaPor: string | null;
+  aprovadaEm: string | null;
+  criadaEm: string;
+  escopoNumero: string | null;
+}
+
+export interface DetalheConhecimento {
+  item: ResumoConhecimento;
+  versoes: VersaoConhecimento[];
+  auditoria: { tipo: string; dados: unknown; ocorridoEm: string }[];
+}
+
+export interface PermissoesConhecimento {
+  classificacoes: string[];
+  escopoTipo: string | null;
+  escopoRef: string | null;
+  validoAte: string | null;
+  escopoNumero?: string | null;
+}
+
+export interface ResultadoAcao {
+  versao: number | null;
+  id: string | null;
+  detalhe: string | null;
+}
+
+export const CLASSIFICACOES = ['Publico', 'Interno', 'Temporario', 'Cliente', 'Negociacao', 'Excecao', 'Restrito'] as const;
+export const ESCOPOS = ['Empresa', 'Cliente', 'Atendimento', 'Proposta'] as const;
+
+export interface Aviso {
+  tipo: string;
+  conversaId: string | null;
+  evento: string;
+  em: string;
+}
