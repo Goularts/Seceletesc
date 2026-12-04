@@ -210,7 +210,7 @@ internal sealed class HostLaboratorioDeTeste : IAsyncDisposable
 
     public WebApplication App { get; }
 
-    public static async Task<HostLaboratorioDeTeste> CriarAsync(LaboratorioFixture f)
+    public static async Task<HostLaboratorioDeTeste> CriarAsync(LaboratorioFixture f, bool comEntrada = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -221,10 +221,39 @@ internal sealed class HostLaboratorioDeTeste : IAsyncDisposable
         builder.WebHost.UseTestServer();
         HostLaboratorio.Compor(builder, f.Lab);
         builder.Services.RemoveAll<IHostedService>();
+        if (comEntrada)
+        {
+            // Entrada simulada pelo caminho real (assinatura, /whatsapp/webhook, fila), mas em memória: o mesmo
+            // TestServer no lugar do loopback. Só o manipulador primário muda; o resto é o do laboratório.
+            builder.Services.AddHttpClient(global::Seceletesc.Laboratorio.Simulador.EntradaSimulada.ClienteHttp)
+                .ConfigurePrimaryHttpMessageHandler(sp => ((TestServer)sp.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()).CreateHandler());
+        }
+
         var app = builder.Build();
         HostLaboratorio.Mapear(app);
         await app.StartAsync();
+        if (comEntrada)
+        {
+            app.Services.GetRequiredService<global::Seceletesc.Laboratorio.Simulador.EntradaSimulada>().Base = new Uri("https://localhost/");
+        }
+
         return new HostLaboratorioDeTeste(app);
+    }
+
+    /// <summary>
+    /// Roda o trabalhador real da fila da IA (o mesmo do serviço em segundo plano, com o motor do laboratório) até a
+    /// fila esvaziar. Os serviços em segundo plano ficam desligados no host de teste; aqui o teste decide quando.
+    /// </summary>
+    public async Task<int> ProcessarFilaDaIaAsync(int maximo = 50)
+    {
+        var trabalhador = Servico<global::Seceletesc.Infraestrutura.Nucleo.TrabalhadorIa>();
+        var n = 0;
+        while (n < maximo && await trabalhador.ProcessarProximoAsync() is not null)
+        {
+            n++;
+        }
+
+        return n;
     }
 
     public T Servico<T>()

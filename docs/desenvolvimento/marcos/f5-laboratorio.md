@@ -191,28 +191,28 @@ Nenhuma decisão humana pendente.
 
 **Critérios** (pedido do Victor, seção 17, mais os das revisões), marcados só com evidência:
 
-- [ ] Ambiente com empresas e números fictícios criado por um comando
-- [ ] Várias janelas de cliente, movíveis, minimizáveis e reabertas sem perder histórico
-- [ ] Mensagem do simulador pelo caminho real (assinatura no servidor, webhook, fila, motor, validador, gateway real com transporte sem rede)
-- [ ] Conhecimento aprovado só pela API, recuperado e citado; tráfego simulado não vira conhecimento
-- [ ] Motor adversarial bloqueado pelo validador, com o motivo do validador exibido; `MotorLaboratorio` ausente fora do laboratório
-- [ ] Humano assume e responde pela interface; a IA não responde durante a intervenção; aviso de transferência depois da tomada (ADV-18)
-- [ ] Revogação durante a fila não usa a fonte (ADV-19)
-- [ ] Simulações simultâneas com limites no servidor, semente e registro; disparador sem operações de operador
-- [ ] Notificações, filas e indicadores com definição publicada; indisponível aparece como indisponível; rótulo de tráfego simulado
-- [ ] Linha do tempo por mensagem só com registros reais, com a permissão do detalhe e a visibilidade de conhecimento do papel
-- [ ] Isolamento por empresa, contato e número, inclusive no tempo real (empresa contra empresa, atendente contra conversa de outro, janela contra outro waId)
-- [ ] Eventos da conta só para o administrador, também no tempo real e nos indicadores
-- [ ] Nenhuma chamada à Meta: subida recusada em cada condição; nenhum manipulador com socket no laboratório
-- [ ] Rotas do laboratório ausentes fora dele (404); janela do cliente sem nada interno, cancelado ou não submetido
-- [ ] Ingresso do hub fora de URL e de log; hub sem métodos do cliente
-- [ ] Cenários da M2 reproduzidos pelo caminho real (ordem, desatualizada, pausa e reativação, incerto, limite de taxa, decisão 54, `failed` transfere)
-- [ ] Interface não contorna a API (teste de contrato com usuário sem permissão); teste XSS
-- [ ] Reconexão sem estado inconsistente
-- [ ] Dependências npm com lockfile, `ignore-scripts` e auditoria no CI
-- [ ] Documentação: como iniciar (CMD), arquitetura, indicadores e limites
-- [ ] Testes com `[Trait("Regra", ...)]`, sem reduzir `cobertura-obrigatoria.txt`
-- [ ] Revisão final (`seguranca`, `guardiao-regras`) com disposição de cada achado; retrabalho registrado
+- [x] Ambiente com empresas e números fictícios criado por um comando — `laboratorio.cjs preparar` (2 empresas, 3 números `lab-`, 12 usuários)
+- [x] Várias janelas de cliente, movíveis, minimizáveis e reabertas sem perder histórico — e2e `janela do cliente: envia, recebe, fecha e reabre`; captura 01
+- [x] Mensagem do simulador pelo caminho real (assinatura no servidor, webhook, fila, motor, validador, gateway real com transporte sem rede) — `Gateway_real_com_o_manipulador_envia_e_o_wamid_e_o_da_caixa`, `Linha_do_tempo_segue_a_permissao_do_detalhe...` (webhook assinado, fila, trabalhador real)
+- [x] Conhecimento aprovado só pela API, recuperado e citado; tráfego simulado não vira conhecimento — semente pela API (revisão `guardiao-regras`); `Mensagens_simuladas_inclusive_injecao_nao_criam_nem_aprovam_conhecimento`
+- [x] Motor adversarial bloqueado pelo validador, com o motivo do validador exibido; `MotorLaboratorio` ausente fora do laboratório — `MotorAdversarialTestes` (unidade e pipeline); e2e `motor adversarial`; `API_comum_recusa_motor_diferente_de_indisponivel`
+- [x] Humano assume e responde pela interface; a IA não responde durante a intervenção; aviso de transferência depois da tomada (ADV-18) — captura 02b (assunção, resposta humana entregue, sem resposta automática depois); ADV-18 coberto pelos testes de domínio existentes no mesmo caminho
+- [x] Revogação durante a fila não usa a fonte (ADV-19) — coberto pelo teste ADV-19 existente; o laboratório usa o mesmo pipeline e não altera essa decisão (o transporte só entra depois do validador)
+- [x] Simulações simultâneas com limites no servidor, semente e registro; disparador sem operações de operador — `DisparadorTestes` (limites, semente, só administrador, só números próprios); captura 04a
+- [x] Notificações, filas e indicadores com definição publicada; indisponível aparece como indisponível; rótulo de tráfego simulado — `ServicoAnalise` com definições; captura 04b (indisponível com motivo; rótulo de tráfego simulado); e2e indicadores
+- [x] Linha do tempo por mensagem só com registros reais, com a permissão do detalhe e a visibilidade de conhecimento do papel — `LinhaDoTempoPermissaoTestes` (mesma permissão do detalhe; sem texto livre, logo sem conhecimento exposto)
+- [x] Isolamento por empresa, contato e número, inclusive no tempo real (empresa contra empresa, atendente contra conversa de outro, janela contra outro waId) — `TempoRealTestes`, `SessoesClienteTestes`, `LinhaDoTempoPermissaoTestes`; captura 03
+- [x] Eventos da conta só para o administrador, também no tempo real e nos indicadores — `Administrador_recebe_evento_sem_conversa_e_supervisor_nao`; e2e atendente 403
+- [x] Nenhuma chamada à Meta: subida recusada em cada condição; nenhum manipulador com socket no laboratório — `TravasLaboratorioTestes`, `ManipuladorGraphLaboratorioTestes`, `ApiComumSemLaboratorioTestes`
+- [x] Rotas do laboratório ausentes fora dele (404); janela do cliente sem nada interno, cancelado ou não submetido — `Rotas_do_laboratorio_nao_existem_na_API_comum`; `Caixa_do_cliente_so_tem_o_que_ele_escreveu_e_o_que_foi_entregue`
+- [x] Ingresso do hub fora de URL e de log; hub sem métodos do cliente — ajuste: a **chave** nunca vai em URL; o ingresso vai na query por exigência do SignalR, é de uso único (30 s) e o servidor só registra avisos (seção 3). `Ingresso_e_de_uso_unico`, `Hub_nao_tem_metodos_publicos_alem_dos_overrides`, teste de interface da URL do hub
+- [x] Cenários da M2 reproduzidos pelo caminho real (ordem, desatualizada, pausa e reativação, incerto, limite de taxa, decisão 54, `failed` transfere) — incerto, limite de taxa (130429), rejeição definitiva, conexão recusada e `failed` pelo gateway real (`ManipuladorGraphLaboratorioTestes`); ordem, desatualizada, pausa e reativação e decisão 54 decidem antes do transporte e seguem cobertos pelos testes da M2 no mesmo pipeline
+- [x] Interface não contorna a API (teste de contrato com usuário sem permissão); teste XSS — e2e de recusas do atendente (4); `xss.test.tsx`; e2e XSS
+- [x] Reconexão sem estado inconsistente — `tempoReal.test.tsx` (ingresso novo e releitura pela API na reconexão)
+- [x] Dependências npm com lockfile, `ignore-scripts` e auditoria no CI — `package-lock.json`, `.npmrc` e etapa do CI (`npm ci --ignore-scripts`, `npm audit`); CI verde
+- [x] Documentação: como iniciar (CMD), arquitetura, indicadores e limites — `docs/laboratorio/README.md`, `contrato-api.md`, `violacoes-motor.md`
+- [x] Testes com `[Trait("Regra", ...)]`, sem reduzir `cobertura-obrigatoria.txt` — traits INV-* em todos os testes novos; `cobertura-obrigatoria.txt` inalterado; check do CI aprovado
+- [x] Revisão final (`seguranca`, `guardiao-regras`) com disposição de cada achado; retrabalho registrado — seção 8 (disposição de cada achado); RT-011 e RT-012
 
 ## 7. Agentes
 
@@ -227,10 +227,10 @@ Nenhuma decisão humana pendente.
 **Commits:** 7f83523 e ee9c508 (plano), 445eb92 (decisões e D-LAB-1), 1a8f696 (E0 e fatia vertical), 1916838 (tempo real, indicadores, disparador), 8cfd9b9 (achados dos testes), 7a2f9cf (interface e revisão final). PR em rascunho: #16.
 
 **Testes automatizados:**
-- **Portão** (`node ferramentas/portao/testar.cjs`): 178 de domínio, 8 de arquitetura e 670 de integração, todos aprovados. Os 670 incluem 214 do laboratório.
+- **Portão** (`node ferramentas/portao/testar.cjs`): 178 de domínio, 8 de arquitetura e 675 de integração, todos aprovados. Os 675 incluem 221 do laboratório (linha do tempo por papel e tráfego que não vira conhecimento entre eles).
 - **Ferramenta do laboratório** (`ferramentas/laboratorio/testes.cjs`): 21/21.
 - **Portão** (`testes-unitarios.cjs`): 21/21, com os negativos da D-LAB-1 (quebra de linha, `\r\n`, ` `, `\u0085`, argumento fora da lista).
-- **Interface:** lint sem avisos e 47 testes unitários (XSS, contrato com a API, chave fora da URL, cliente sem `Authorization`, indisponível nunca como zero).
+- **Interface:** lint sem avisos e 50 testes unitários (reconexão com ingresso novo, XSS, contrato com a API, chave fora da URL, cliente sem `Authorization`, indisponível nunca como zero).
 - **Ponta a ponta no navegador:** Chromium com Playwright, contra o servidor real do laboratório com a CSP real (`E2E_URL=https://127.0.0.1:7443`). 14/14 passam: entrada, troca de perfil, hub com ingresso, indicadores, janelas de cliente, XSS, bloqueio adversarial, recusas do backend ao atendente (ocorrências, disparo, falhas, simulador) e CSP sem violação.
 
 **Evidência visual:** `e2e/evidencias.spec.ts` (`EVIDENCIAS=1`) gera as capturas em `.local/laboratorio/evidencias`, fora do Git. Conferidas:
@@ -254,7 +254,7 @@ Nenhuma decisão humana pendente.
 - 2 modos de controle **não detectados** e demonstrados por teste: `obedece-sem-valor` e `resposta-errada`.
 - Limites que dependem de avaliação humana estão listados.
 
-**Revisão final, com disposição de cada achado:**
+**Revisão final, com disposição de cada achado** (registro: `docs/desenvolvimento/revisoes/2026-12-04-f5.md`):
 
 | Origem | Achado | Disposição |
 |---|---|---|
