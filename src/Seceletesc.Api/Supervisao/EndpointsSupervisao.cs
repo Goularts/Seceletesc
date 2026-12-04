@@ -209,7 +209,8 @@ public static class EndpointsSupervisao
         await next(http);
     }
 
-    private static UsuarioSupervisao Usuario(HttpContext h) =>
+    /// <summary>Usuário autenticado pelo perímetro de /supervisao (também usado pelas rotas do laboratório sob /supervisao).</summary>
+    public static UsuarioSupervisao Usuario(HttpContext h) =>
         h.Items[ItemUsuario] as UsuarioSupervisao ?? throw new InvalidOperationException("Rota de supervisão sem autenticação.");
 
     private static IResult Responder(ResultadoOperacao r, int statusOk = StatusCodes.Status200OK) => r.Situacao switch

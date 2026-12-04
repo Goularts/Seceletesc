@@ -4,6 +4,7 @@
     <Project Path="src/Seceletesc.Aplicacao/Seceletesc.Aplicacao.csproj" />
     <Project Path="src/Seceletesc.Dominio/Seceletesc.Dominio.csproj" />
     <Project Path="src/Seceletesc.Infraestrutura/Seceletesc.Infraestrutura.csproj" />
+    <Project Path="src/Seceletesc.Laboratorio/Seceletesc.Laboratorio.csproj" />
     <Project Path="src/Seceletesc.MotorIA/Seceletesc.MotorIA.csproj" />
   </Folder>
   <Folder Name="/tests/">

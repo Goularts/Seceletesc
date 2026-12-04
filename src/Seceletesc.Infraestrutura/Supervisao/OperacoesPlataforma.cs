@@ -11,9 +11,16 @@ namespace Seceletesc.Infraestrutura.Supervisao;
 /// </summary>
 public static class OperacoesPlataforma
 {
-    /// <summary>Formato dos identificadores da Meta (numéricos); "demo-" só para a demonstração local.</summary>
+    /// <summary>
+    /// Formato dos identificadores da Meta (numéricos); "demo-" só para a demonstração local e "lab-" só para o
+    /// laboratório (decisão 55), ambos fictícios e em hexadecimal.
+    /// </summary>
     public static bool IdentificadorValido(string? id) =>
-        id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, @"^(\d{5,30}|demo-[a-f0-9]{4,32})$");
+        id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, @"^(\d{5,30}|demo-[a-f0-9]{4,32}|lab-[a-f0-9]{4,32})$");
+
+    /// <summary>Identificador fictício do laboratório (decisão 55).</summary>
+    public static bool IdentificadorDoLaboratorio(string? id) =>
+        id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, @"^lab-[a-f0-9]{4,32}$");
 
     /// <summary>Token com formato aceitável (caracteres visíveis, sem espaços); o conteúdo nunca é exibido.</summary>
     public static bool TokenValido(string? token) =>
