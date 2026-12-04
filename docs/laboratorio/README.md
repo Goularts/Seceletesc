@@ -31,13 +31,25 @@ Outros comandos:
 |---|---|
 | `node ferramentas\laboratorio\laboratorio.cjs situacao` | mostra a instância registrada e se as condições da D-LAB-1 estão atendidas |
 | `node ferramentas\laboratorio\laboratorio.cjs recriar` | apaga e recria **só** o banco do laboratório registrado: empresas, números, conversas e chaves novas |
+| `node ferramentas\laboratorio\laboratorio.cjs reconhecer` | **só uma pessoa, no terminal**: reconhece o contêiner do banco depois que o Docker o recriou (ver abaixo) |
+
+### Se aparecer "contêiner do banco diferente do registrado"
+
+O Docker recriou o contêiner do PostgreSQL (por exemplo, depois de `docker compose up` ou de uma atualização do Docker Desktop) e o volume com o banco continuou. A delegação D-LAB-1 recusa qualquer operação até uma pessoa confirmar a troca:
+
+```cmd
+node ferramentas\laboratorio\laboratorio.cjs reconhecer
+```
+
+O comando só aceita a troca se o banco observado for o mesmo do laboratório: banco `seceletesc_lab`, marca `app.ambiente=laboratorio`, marcador igual ao registrado, mesma porta e publicação só no loopback. Mostra o contêiner antigo e o novo e só grava depois de você digitar `sim`. Não faz parte da delegação: o agente não o executa, e ele recusa rodar fora de um terminal interativo. O reconhecimento fica registrado em `delegacao.log`. Depois, rode `iniciar` normalmente.
 
 Tudo o que é gerado fica em `.local\laboratorio\`, fora do Git:
 - chaves e configuração;
 - `instancia.json`;
-- `caixas.json` (o que os clientes simulados viram);
 - `execucoes\` (registro do disparador);
-- `delegacao.log` (cada uso da delegação).
+- `delegacao.log` (cada uso da delegação e cada reconhecimento humano).
+
+As caixas dos clientes simulados ficam só na memória do servidor e somem ao reiniciá-lo.
 
 ## O que existe no laboratório
 

@@ -332,10 +332,38 @@ function situacao() {
   }
 }
 
-const comandos = { preparar, recriar, iniciar, situacao };
+/**
+ * Reconhecimento HUMANO de um contêiner recriado pelo Docker (mesmo volume, mesmo banco, mesmo marcador).
+ * Não faz parte da D-LAB-1: exige um terminal interativo e a palavra "sim" digitada por uma pessoa. Sem terminal
+ * (agente, script, redirecionamento), recusa. Confere tudo o mais antes de perguntar e registra o reconhecimento.
+ */
+async function reconhecer() {
+  cond.exigir(process.stdin.isTTY && process.stdout.isTTY, 'reconhecer exige uma pessoa num terminal interativo (sem redirecionamento)');
+  const registrada = ler('instancia.json');
+  const observada = observarInstancia();
+  cond.conferirReconhecimento(registrada, observada, observarBanco());
+  console.log('O contêiner do banco foi recriado; banco, marca, marcador, porta e loopback conferem com a instância registrada.');
+  console.log(`  contêiner registrado: ${String(registrada.conteiner).slice(0, 12)}`);
+  console.log(`  contêiner atual:      ${observada.conteiner.slice(0, 12)}  (${observada.host}:${observada.porta}/${cond.BANCO})`);
+  const readline = require('node:readline/promises');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const resposta = (await rl.question('Reconhecer o contêiner atual como a instância autorizada do laboratório? Digite "sim": ')).trim();
+  rl.close();
+  cond.exigir(resposta === 'sim', 'reconhecimento não confirmado; nada foi alterado');
+  // Confere de novo depois da resposta (o estado pode ter mudado enquanto a pessoa lia).
+  const agora = observarInstancia();
+  cond.exigir(agora.conteiner === observada.conteiner, 'o contêiner mudou durante a confirmação; nada foi alterado');
+  cond.conferirReconhecimento(registrada, agora, observarBanco());
+  gravar('instancia.json', { ...registrada, conteiner: agora.conteiner, reconhecidaEm: new Date().toISOString() });
+  fs.appendFileSync(arq('delegacao.log'), JSON.stringify({ em: new Date().toISOString(), operacao: 'reconhecimento humano do contêiner', anterior: registrada.conteiner, atual: agora.conteiner }) + '\n');
+  antesDe('conferência depois do reconhecimento');
+  console.log('Contêiner reconhecido. Próximo passo: node ferramentas\\laboratorio\\laboratorio.cjs iniciar');
+}
+
+const comandos = { preparar, recriar, iniciar, situacao, reconhecer };
 const nome = process.argv[2] || 'situacao';
 if (!comandos[nome] || process.argv.length > 3) {
-  console.error('Uso: node ferramentas\\laboratorio\\laboratorio.cjs preparar|iniciar|recriar|situacao');
+  console.error('Uso: node ferramentas\\laboratorio\\laboratorio.cjs preparar|iniciar|recriar|situacao|reconhecer');
   process.exitCode = 2;
 } else {
   Promise.resolve().then(comandos[nome]).catch((e) => { console.error('\nLaboratório: ' + e.message); process.exitCode = 1; });

@@ -37,7 +37,8 @@ function conferirInstancia(registrada, observada) {
   exigir(registrada.banco === BANCO, 'banco registrado diferente de seceletesc_lab');
   exigir(registrada.host === HOST, 'host registrado não é o loopback');
   exigir(UUID.test(String(registrada.marcador)), 'marcador registrado inválido');
-  exigir(observada && observada.conteiner && observada.conteiner === registrada.conteiner, 'contêiner do banco diferente do registrado');
+  exigir(observada && observada.conteiner && observada.conteiner === registrada.conteiner,
+    'contêiner do banco diferente do registrado (se o Docker recriou o contêiner, uma pessoa confirma com: node ferramentas\\laboratorio\\laboratorio.cjs reconhecer)');
   exigir(observada.host === HOST, 'banco publicado fora do loopback');
   exigir(Number(observada.porta) === Number(registrada.porta), 'porta do banco diferente da registrada');
 }
@@ -47,6 +48,23 @@ function conferirMarcador(registrada, banco) {
   exigir(banco && banco.existe, 'banco do laboratório não existe');
   exigir(banco.ambiente === 'laboratorio', 'banco sem a marca app.ambiente=laboratorio');
   exigir(banco.marcador === registrada.marcador, 'marcador do banco diferente do registrado (o nome do banco sozinho não autoriza)');
+}
+
+/**
+ * Reconhecimento humano de um contêiner recriado (o Docker recriou o contêiner e o volume sobreviveu). Exige todas as
+ * condições da instância registrada, menos a igualdade do contêiner, e exige que o banco observado seja o mesmo
+ * banco do laboratório (marca e marcador iguais). Não é delegado: só roda com confirmação digitada por uma pessoa.
+ */
+function conferirReconhecimento(registrada, observada, banco) {
+  exigir(registrada && typeof registrada === 'object', 'instância do laboratório não registrada (use preparar)');
+  exigir(registrada.banco === BANCO, 'banco registrado diferente de seceletesc_lab');
+  exigir(registrada.host === HOST, 'host registrado não é o loopback');
+  exigir(UUID.test(String(registrada.marcador)), 'marcador registrado inválido');
+  exigir(observada && typeof observada.conteiner === 'string' && /^[a-f0-9]{12,64}$/.test(observada.conteiner), 'contêiner do banco não encontrado');
+  exigir(observada.conteiner !== registrada.conteiner, 'o contêiner já é o registrado: nada a reconhecer');
+  exigir(observada.host === HOST, 'banco publicado fora do loopback');
+  exigir(Number(observada.porta) === Number(registrada.porta), 'porta do banco diferente da registrada');
+  conferirMarcador(registrada, banco);
 }
 
 /**
@@ -84,4 +102,4 @@ function conferirConfiguracao(cfg, registrada) {
   exigir(typeof w.ChaveCredenciais === 'string' && w.ChaveCredenciais.length >= 40, 'chave das credenciais do laboratório ausente');
 }
 
-module.exports = { BANCO, HOST, PREFIXO, CondicaoNaoAtendida, exigir, lerConexao, conferirIdentificador, conferirCredencialFicticia, conferirInstancia, conferirMarcador, conferirConfiguracao };
+module.exports = { BANCO, HOST, PREFIXO, CondicaoNaoAtendida, exigir, lerConexao, conferirIdentificador, conferirCredencialFicticia, conferirInstancia, conferirMarcador, conferirReconhecimento, conferirConfiguracao };

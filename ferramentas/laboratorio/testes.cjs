@@ -159,6 +159,32 @@ caso('conexão com chave repetida, apelido ou formato ambíguo recusa', () => {
   assert.deepEqual(cond.lerConexao(' host = 127.0.0.1 ; PORT=55432;Database=seceletesc_lab;'), { host: '127.0.0.1', port: '55432', database: 'seceletesc_lab' });
 });
 
+// ------------------------------------------------------------------ reconhecimento humano de contêiner recriado
+const recriado = () => ({ ...observada(), conteiner: 'fed987cba654' });
+
+caso('reconhecimento: contêiner recriado com o mesmo banco e marcador passa', () => {
+  cond.conferirReconhecimento(registrada(), recriado(), bancoObservado());
+  // A conferência normal da delegação continua recusando até a pessoa reconhecer.
+  recusa(() => cond.conferirInstancia(registrada(), recriado()), 'contêiner do banco diferente do registrado');
+});
+
+caso('reconhecimento: recusa banco, marca, marcador, porta ou host diferentes', () => {
+  recusa(() => cond.conferirReconhecimento(registrada(), recriado(), { ...bancoObservado(), marcador: '11111111-2222-3333-4444-555555555555' }), 'marcador do banco diferente');
+  recusa(() => cond.conferirReconhecimento(registrada(), recriado(), { ...bancoObservado(), ambiente: '' }), 'sem a marca app.ambiente');
+  recusa(() => cond.conferirReconhecimento(registrada(), recriado(), { existe: false }), 'banco do laboratório não existe');
+  recusa(() => cond.conferirReconhecimento(registrada(), { ...recriado(), porta: 5432 }), 'porta do banco diferente');
+  recusa(() => cond.conferirReconhecimento(registrada(), { ...recriado(), host: '0.0.0.0' }), 'fora do loopback');
+  recusa(() => cond.conferirReconhecimento({ ...registrada(), banco: 'seceletesc' }, recriado(), bancoObservado()), 'banco registrado diferente');
+  recusa(() => cond.conferirReconhecimento(null, recriado(), bancoObservado()), 'instância do laboratório não registrada');
+});
+
+caso('reconhecimento: recusa contêiner igual, ausente ou com identificador inválido', () => {
+  recusa(() => cond.conferirReconhecimento(registrada(), observada(), bancoObservado()), 'nada a reconhecer');
+  for (const conteiner of ['', 'x', 'abc;rm -rf', undefined]) {
+    recusa(() => cond.conferirReconhecimento(registrada(), { ...recriado(), conteiner }, bancoObservado()), 'contêiner do banco não encontrado');
+  }
+});
+
 caso('configuração ausente recusa', () => {
   recusa(() => cond.conferirConfiguracao(null, registrada()), 'configuração do laboratório ausente');
 });
