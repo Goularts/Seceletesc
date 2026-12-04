@@ -22,38 +22,23 @@ public sealed class TransporteLaboratorio
 {
     public const int MaximoItensPorCaixa = 500;
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
-
     private readonly ConcurrentDictionary<string, List<ItemCaixa>> _caixas = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, FalhaProgramada> _falhas = new(StringComparer.Ordinal);
     private readonly Channel<StatusPendente> _status = Channel.CreateUnbounded<StatusPendente>();
-    private readonly string? _arquivo;
     private readonly Lock _trava = new();
     private long _sequencia;
     private long _versao;
 
+    /// <summary>
+    /// As caixas ficam só em memória (revisão final da F5, segurança 6): o texto do cliente não vai para disco em claro.
+    /// As sessões de cliente também são só de memória, então nada se perde no que é visível depois de reiniciar; o
+    /// histórico real continua no banco, mascarado e cifrado como em produção. Cópia antiga em disco é apagada.
+    /// </summary>
     public TransporteLaboratorio(string? pasta)
     {
-        if (pasta is null)
+        if (pasta is not null && File.Exists(Path.Combine(pasta, "caixas.json")))
         {
-            return;
-        }
-
-        _arquivo = Path.Combine(pasta, "caixas.json");
-        if (File.Exists(_arquivo))
-        {
-            try
-            {
-                var salvo = JsonSerializer.Deserialize<Dictionary<string, List<ItemCaixa>>>(File.ReadAllText(_arquivo), Json);
-                foreach (var (k, v) in salvo ?? [])
-                {
-                    _caixas[k] = v;
-                }
-            }
-            catch (JsonException)
-            {
-                // Cópia corrompida: o laboratório começa com as caixas vazias (o banco continua com o histórico real).
-            }
+            File.Delete(Path.Combine(pasta, "caixas.json"));
         }
     }
 
@@ -67,7 +52,8 @@ public sealed class TransporteLaboratorio
 
     public static string Chave(string numero, string waId) => numero + "|" + waId;
 
-    public IReadOnlyList<ItemCaixa> Caixa(string numero, string waId)
+    /// <summary>Caixa do cliente a partir de <paramref name="desde"/> (início da sessão): nada de sessões anteriores.</summary>
+    public IReadOnlyList<ItemCaixa> Caixa(string numero, string waId, DateTimeOffset desde)
     {
         if (!_caixas.TryGetValue(Chave(numero, waId), out var lista))
         {
@@ -76,7 +62,7 @@ public sealed class TransporteLaboratorio
 
         lock (_trava)
         {
-            return [.. lista];
+            return [.. lista.Where(i => i.Em >= desde)];
         }
     }
 
@@ -122,7 +108,15 @@ public sealed class TransporteLaboratorio
 
     public void ProgramarFalha(string numero, FalhaProgramada falha) => _falhas[numero] = falha;
 
-    public void LimparFalhas() => _falhas.Clear();
+    /// <summary>Limpa só as falhas dos números indicados (as de outra empresa ficam como estão).</summary>
+    public void LimparFalhas(IEnumerable<string> numeros)
+    {
+        ArgumentNullException.ThrowIfNull(numeros);
+        foreach (var n in numeros)
+        {
+            _falhas.TryRemove(n, out _);
+        }
+    }
 
     public IReadOnlyDictionary<string, FalhaProgramada> FalhasProgramadas => _falhas;
 
@@ -166,18 +160,5 @@ public sealed class TransporteLaboratorio
         Mudou();
     }
 
-    private void Mudou()
-    {
-        Interlocked.Increment(ref _versao);
-        if (_arquivo is null)
-        {
-            return;
-        }
-
-        lock (_trava)
-        {
-            var copia = _caixas.ToDictionary(kv => kv.Key, kv => kv.Value);
-            File.WriteAllText(_arquivo, JsonSerializer.Serialize(copia, Json));
-        }
-    }
+    private void Mudou() => Interlocked.Increment(ref _versao);
 }

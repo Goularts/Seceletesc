@@ -83,13 +83,28 @@ public static class ComposicaoApi
     }
 
     /// <summary>
-    /// Caminho inverso da decisão 55: a API comum recusa um banco marcado como do laboratório. Sem banco acessível na
-    /// subida, segue (a verificação de saúde não depende dele) e as rotas falham como antes.
+    /// Caminho inverso da decisão 55: a API comum recusa um banco marcado como do laboratório, em qualquer das três
+    /// conexões (supervisão, aplicação e trabalhador). Sem banco acessível na subida, segue (a verificação de saúde não
+    /// depende dele) e as rotas falham como antes; os comandos de operador ainda recusam identificador "lab-" fora do
+    /// banco do laboratório (<see cref="ConexaoEhDoLaboratorioAsync"/>).
     /// </summary>
     public static async Task<bool> BancoEhDoLaboratorioAsync(IConfiguration configuracao, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(configuracao);
-        var conexao = configuracao.GetConnectionString("Supervisao");
+        foreach (var nome in (string[])["Supervisao", "App", "Worker"])
+        {
+            if (await ConexaoEhDoLaboratorioAsync(configuracao.GetConnectionString(nome), ct).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>A conexão aponta para um banco com o esquema ou a marca do laboratório (falso se inacessível ou vazia).</summary>
+    public static async Task<bool> ConexaoEhDoLaboratorioAsync(string? conexao, CancellationToken ct = default)
+    {
         if (string.IsNullOrWhiteSpace(conexao))
         {
             return false;

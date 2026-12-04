@@ -1,5 +1,5 @@
 import { chamar, type OpcoesChamada, type Resultado } from './http';
-import { ehGuid } from '../util/texto';
+import { ehGuid, ehIdExecucao } from '../util/texto';
 import type {
   Ambiente, Cenario, DetalheConhecimento, DetalheConversa, Execucao, Indicadores, LimitesDisparo,
   LinhaDoTempo, MedicoesMotor, MensagemNaoEnviada, ModoMotor, NumeroLab, OcorrenciaWhatsApp, PedidoDisparo, PedidoFalha,
@@ -39,7 +39,7 @@ export class ApiSupervisao {
   }
 
   #disparo<T>(id: string, sufixo: string, op?: OpcoesChamada): Promise<Resultado<T>> {
-    return ehGuid(id) ? this.#chamar<T>(`/supervisao/laboratorio/disparos/${id}${sufixo}`, { podeNaoExistir: true, ...op }) : ID_INVALIDO<T>();
+    return ehIdExecucao(id) ? this.#chamar<T>(`/supervisao/laboratorio/disparos/${encodeURIComponent(id)}${sufixo}`, { podeNaoExistir: true, ...op }) : ID_INVALIDO<T>();
   }
 
   // ------------------------------------------------------------------ laboratório

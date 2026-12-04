@@ -42,6 +42,13 @@ export class ErroIdInvalido extends Error {
   }
 }
 
+/** Id de execução do disparador: não é GUID no servidor (ex.: 20261204-013109-c20cc2); só letras, dígitos e hífen. */
+const ID_EXECUCAO = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
+
+export function ehIdExecucao(v: unknown): v is string {
+  return typeof v === 'string' && ID_EXECUCAO.test(v);
+}
+
 /** waId fictício do laboratório: 55000 seguido de 6 a 8 dígitos (contrato). */
 export const WAID_FICTICIO = /^55000\d{6,8}$/;
 

@@ -57,6 +57,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
     sourcemap: false,
+    chunkSizeWarningLimit: 1000, // laboratório local; um pacote só simplifica a CSP
   },
   test: {
     environment: 'jsdom',

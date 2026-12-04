@@ -46,4 +46,13 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
+  {
+    // Os testes usam cargas maliciosas como texto e conferem que o localStorage fica vazio.
+    files: ['src/testes/**', 'e2e/**'],
+    rules: {
+      'no-script-url': 'off',
+      'no-restricted-globals': ['error', { name: 'eval', message: 'eval é proibido.' }],
+      'no-restricted-properties': ['error', { object: 'window', property: 'eval', message: 'eval é proibido.' }],
+    },
+  },
 );

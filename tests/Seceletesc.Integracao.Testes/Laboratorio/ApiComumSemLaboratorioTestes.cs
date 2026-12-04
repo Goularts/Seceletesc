@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -54,6 +55,25 @@ public sealed class ApiComumSemLaboratorioTestes(LaboratorioFixture f)
         var erro = Record.Exception(() => api.CreateClient());
 
         Assert.True(Contem(erro, "O banco configurado é do laboratório"), erro?.ToString());
+    }
+
+    // Revisão final da F5 (segurança 4): o banco do laboratório só na conexão do trabalhador também é recusado.
+    [Theory]
+    [Trait("Regra", "INV-6")]
+    [Trait("Regra", "INV-10")]
+    [InlineData("App")]
+    [InlineData("Worker")]
+    public async Task Conferencia_inversa_olha_as_tres_conexoes(string nome)
+    {
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Supervisao"] = f.Banco.ConnectionString("supervisao_teste"),
+            ["ConnectionStrings:" + nome] = f.ConexaoLab("supervisao_teste"),
+        }).Build();
+
+        Assert.True(await Seceletesc.Api.ComposicaoApi.BancoEhDoLaboratorioAsync(cfg));
+        Assert.False(await Seceletesc.Api.ComposicaoApi.ConexaoEhDoLaboratorioAsync(f.Banco.ConnectionString("supervisao_teste")));
+        Assert.True(await Seceletesc.Api.ComposicaoApi.ConexaoEhDoLaboratorioAsync(f.ConexaoLab("supervisao_teste")));
     }
 
     [Fact]

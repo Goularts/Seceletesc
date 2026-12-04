@@ -41,6 +41,19 @@ public static class HostLaboratorio
             return Recusar(falhas);
         }
 
+        // Escuta fixada no loopback por código (revisão final da F5, segurança 9): nenhuma outra forma de ligação
+        // (variável de ambiente, argumento) abre o servidor fora da máquina, nem por um instante antes da conferência.
+        // As portas vêm das Urls já conferidas (https://127.0.0.1:porta).
+        var portas = (builder.Configuration["Urls"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(u => new Uri(u).Port).Distinct().ToList();
+        builder.WebHost.ConfigureKestrel(k =>
+        {
+            foreach (var porta in portas)
+            {
+                k.Listen(System.Net.IPAddress.Loopback, porta, l => l.UseHttps());
+            }
+        });
+
         Compor(builder, lab);
         var app = builder.Build();
 

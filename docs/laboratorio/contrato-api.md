@@ -37,13 +37,19 @@ Ver `src/Seceletesc.Api/Supervisao/EndpointsSupervisao.cs`. As principais:
 | `GET /supervisao/laboratorio/conversas/{id}/linha-do-tempo` | `{ conversaId, itens: [{ em, categoria, tipo, mensagemId?, descricao }] }`. A categoria é `entrada`, `ia`, `validacao`, `envio`, `entrega`, `humano`, `estado` ou `sinal` |
 | `GET /supervisao/laboratorio/indicadores?horas=1..24` | `{ rotulo, de, ate, indicadores: [{ id, nome, valor: number\|null, unidade, definicao, disponivel, motivo? }], serie: [{ minuto, entrada, saida }], bloqueiosPorMotivo: [{ motivo, total }], conversasPorEstado: [{ estado, total }] }` |
 | `GET /supervisao/laboratorio/disparos/cenarios` | `[{ id, nome, descricao }]` |
-| `GET /supervisao/laboratorio/disparos/limites` | `{ numeros, clientes, mensagens, duracaoMaximaS, simultaneos }` |
+| `GET /supervisao/laboratorio/disparos/limites` | `{ numeros, clientes, mensagens, duracaoMaximaS, simultaneos, intervaloMinimoMs }` |
 | `POST /supervisao/laboratorio/disparos` `{ cenario, numeros: string[], clientes, mensagensPorCliente, intervaloMs, semente, duracaoMaximaS }` (só administrador) | `{ id }`; 400 acima dos limites; 409 com outra execução em andamento |
-| `GET /supervisao/laboratorio/disparos` e `GET /supervisao/laboratorio/disparos/{id}` | `{ id, cenario, situacao: "agendada"\|"rodando"\|"pausada"\|"concluida"\|"interrompida", enviadas, total, respondidas, erros, inicio, fim, semente, parametros }` |
+| `GET /supervisao/laboratorio/disparos` e `GET /supervisao/laboratorio/disparos/{id}` | `{ id, cenario, situacao: "agendada"\|"rodando"\|"pausada"\|"concluida"\|"interrompida", enviadas, total, respondidas, erros, inicio, fim, semente, parametros, observacao, empresa, iniciadaPor }`. O `id` não é GUID: tem o formato `AAAAMMDD-hhmmss-xxxxxx` e casa com `^[A-Za-z0-9][A-Za-z0-9-]{0,63}$` |
 | `POST /supervisao/laboratorio/disparos/{id}/pausar`, `/retomar`, `/interromper` | situação nova |
 
 ## Avisos do tempo real (método `aviso` do hub)
 
-`{ tipo, conversaId?, evento, em }`. O `tipo` é `conversa`, `fila`, `conta`, `conhecimento` ou `execucao`; o `evento` é o tipo do evento do histórico (por exemplo `resposta_aprovada` ou `transferencia_iniciada`).
+`{ tipo, conversaId?, evento, em }`. O `tipo` é:
+
+- `conversa`, com `conversaId`;
+- `fila`, sem id e com `evento: "fila"`;
+- `empresa`: evento sem conversa (conta, cadastro, conhecimento), só para o administrador.
+
+O `evento` é o tipo do evento do histórico, por exemplo `resposta_aprovada` ou `transferencia_iniciada`.
 
 O aviso só diz que algo mudou: a interface relê pela API autorizada, sem confiar no aviso. Ela relê também o que está aberto a cada 30 s e a cada reconexão. O atendente recebe só avisos de conversas que pode ver; para as demais recebe `{ tipo: "fila" }` sem id.

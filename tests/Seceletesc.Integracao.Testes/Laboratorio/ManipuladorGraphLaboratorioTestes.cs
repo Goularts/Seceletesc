@@ -32,7 +32,7 @@ public sealed class ManipuladorGraphLaboratorioTestes
 
         Assert.Equal(HttpStatusCode.BadRequest, e.StatusCode);
         Assert.Equal(0, _transporte.EnviosTransportados);
-        Assert.Empty(_transporte.Caixa(Numero, WaId));
+        Assert.Empty(_transporte.Caixa(Numero, WaId, DateTimeOffset.MinValue));
     }
 
     [Theory]
@@ -73,13 +73,13 @@ public sealed class ManipuladorGraphLaboratorioTestes
         var wamid = json.GetProperty("messages")[0].GetProperty("id").GetString();
         Assert.StartsWith("wamid.lab.saida.", wamid, StringComparison.Ordinal);
 
-        var item = Assert.Single(_transporte.Caixa(Numero, WaId));
+        var item = Assert.Single(_transporte.Caixa(Numero, WaId, DateTimeOffset.MinValue));
         Assert.Equal((wamid, "empresa", "Atendemos das 8h às 18h.", "aceita"), (item.Id, item.Direcao, item.Texto, item.Status));
         Assert.True(_transporte.StatusPendentes.TryRead(out var status));
         Assert.Equal((wamid, false), (status!.Wamid, status.Falhar));
         // Outra caixa (outro waId, outro número) não recebe nada.
-        Assert.Empty(_transporte.Caixa(Numero, "55000999999"));
-        Assert.Empty(_transporte.Caixa("lab-a2a2a2a2", WaId));
+        Assert.Empty(_transporte.Caixa(Numero, "55000999999", DateTimeOffset.MinValue));
+        Assert.Empty(_transporte.Caixa("lab-a2a2a2a2", WaId, DateTimeOffset.MinValue));
     }
 
     [Theory]
@@ -110,7 +110,7 @@ public sealed class ManipuladorGraphLaboratorioTestes
 
         Assert.Equal(status, (int)r.StatusCode);
         Assert.Equal(codigo, (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetProperty("code").GetInt32());
-        Assert.Empty(_transporte.Caixa(Numero, WaId));
+        Assert.Empty(_transporte.Caixa(Numero, WaId, DateTimeOffset.MinValue));
         // Consumida: o envio seguinte sai normalmente.
         using var depois = await Enviar(Url(), Corpo());
         Assert.Equal(HttpStatusCode.OK, depois.StatusCode);
@@ -137,7 +137,7 @@ public sealed class ManipuladorGraphLaboratorioTestes
         var r = await Gateway().EnviarTextoAsync(Guid.NewGuid(), Numero, WaId, "Olá", DateTimeOffset.UtcNow, default);
 
         Assert.Equal(SituacaoEnvio.Enviada, r.Situacao);
-        Assert.Equal(Assert.Single(_transporte.Caixa(Numero, WaId)).Id, r.Wamid);
+        Assert.Equal(Assert.Single(_transporte.Caixa(Numero, WaId, DateTimeOffset.MinValue)).Id, r.Wamid);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class ManipuladorGraphLaboratorioTestes
 
         Assert.Equal(SituacaoEnvio.NaoEnviada, r.Situacao);
         Assert.Null(r.Wamid);
-        Assert.Empty(_transporte.Caixa(Numero, WaId));
+        Assert.Empty(_transporte.Caixa(Numero, WaId, DateTimeOffset.MinValue));
     }
 
     [Fact]

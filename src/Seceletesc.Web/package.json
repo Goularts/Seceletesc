@@ -6,7 +6,7 @@
   "description": "Interface do Laboratório de Atendimento Seceletesc (F5)",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && vite build",
     "test": "vitest run",
     "lint": "eslint . --max-warnings=0",
     "e2e": "playwright test"

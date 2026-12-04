@@ -25,7 +25,7 @@ public sealed record Indicadores(
 /// listagem da supervisão mostra ao usuário (decisões 24, 27 e 53). Do histórico, só tipo, horário, id da mensagem e
 /// motivo enumerado: nunca texto livre, rascunho, fonte, credencial ou raciocínio do modelo.
 /// </summary>
-public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, ExecutorTenant executor, MotorMedido motor, TimeProvider relogio)
+public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, ExecutorTenant executor, TimeProvider relogio)
 {
     public static readonly TimeSpan Cache = TimeSpan.FromSeconds(5);
 
@@ -147,7 +147,6 @@ public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, Executo
         int N(string tipo) => eventos.Count(e => e.Tipo == tipo);
         var aprovadas = N("resposta_aprovada");
         var bloqueadas = N("resposta_bloqueada");
-        var medicoes = motor.Medicoes.Where(m => m.Em >= de).ToArray();
         var lista = new List<Indicador>
         {
             new("conversas", "Conversas visíveis", conversas.Count, "conversas", "Conversas que a listagem da supervisão mostra ao seu papel agora (inclui a fila).", true),
@@ -161,9 +160,11 @@ public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, Executo
             new("incertos", "Envios incertos", N("envio_incerto"), "envios", "Envios com resultado incerto (nunca repetidos; vão a um humano).", true),
             new("cancelados", "Envios cancelados", N("envio_cancelado"), "envios", "Envios cancelados pelo backend (estado, reativação, número inativo, desatualizada).", true),
             new("falhasEntrega", "Falhas de entrega", N("entrega_falhou"), "mensagens", "Status failed recebidos pelo webhook.", true),
-            new("latenciaMotor", "Latência do motor (simulado)", medicoes.Length == 0 ? null : medicoes.Average(m => (double)m.Milissegundos), "ms",
-                "Média das chamadas ao motor simulado compartilhado do laboratório (todas as empresas), medida pelo decorador MotorMedido. Não representa um provedor real.", medicoes.Length > 0,
-                medicoes.Length == 0 ? "sem chamadas ao motor no intervalo" : null),
+            // Revisão final da F5 (segurança 8, guardião 5): o motor simulado é um só para todas as empresas e não recebe a
+            // empresa (só o ContextoModelo); qualquer média dele revelaria a atividade das outras. Fica indisponível.
+            new("latenciaMotor", "Latência do motor", null, "ms",
+                "Tempo de resposta do motor de IA da empresa.", false,
+                "indisponível: o motor simulado é compartilhado entre as empresas do laboratório; a medição por empresa vem com o provedor real"),
             new("tokens", "Tokens do motor", null, "tokens", "Consumo de tokens do provedor de IA.", false, "indisponível: motor simulado, sem provedor aprovado"),
             new("custo", "Custo do motor", null, "R$", "Custo do provedor de IA.", false, "indisponível: motor simulado, sem provedor aprovado"),
             new("satisfacao", "Satisfação do cliente", null, "%", "Avaliação do atendimento pelo cliente.", false, "indisponível: não é medida no MVP"),

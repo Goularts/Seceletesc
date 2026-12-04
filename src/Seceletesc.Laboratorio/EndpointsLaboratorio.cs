@@ -69,6 +69,11 @@ public static class EndpointsLaboratorio
         g.MapPost("/simulador/sessoes", async (HttpContext h, PedidoSessaoCliente p, CatalogoLaboratorio catalogo, SessoesCliente sessoes, CancellationToken ct) =>
         {
             var u = EndpointsSupervisao.Usuario(h);
+            if (!SessoesCliente.PodeAbrir(u))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
             if (!SessoesCliente.WaIdFicticio(p.WaId))
             {
                 return Results.Problem("waId fora da faixa fictícia do laboratório (55000 seguido de 6 a 8 dígitos)", statusCode: StatusCodes.Status400BadRequest);
@@ -79,7 +84,7 @@ public static class EndpointsLaboratorio
                 return Results.NotFound();
             }
 
-            return sessoes.Abrir(u.TenantId, numero.Numero, p.WaId!, u.Id) is { } s
+            return sessoes.Abrir(u.TenantId, numero.Numero, p.WaId!, u) is { } s
                 ? Results.Ok(new { token = s.Token, numero = s.Numero, waId = s.WaId, expiraEm = s.ExpiraEm })
                 : Results.Problem("limite de sessões de cliente", statusCode: StatusCodes.Status429TooManyRequests);
         });
@@ -107,16 +112,15 @@ public static class EndpointsLaboratorio
             return Results.Ok(new { numero = numero.Numero, p.Tipo, p.CodigoMeta, p.Quantidade });
         });
 
-        g.MapGet("/motor/medicoes", (HttpContext h, MotorMedido motor) =>
+        g.MapGet("/motor/medicoes", (HttpContext h) =>
         {
             _ = EndpointsSupervisao.Usuario(h);
-            var m = motor.Medicoes.ToArray();
             // O motor recebe só o ContextoModelo (sem empresa): as medições são do motor compartilhado do laboratório.
-            // Para não expor volume nem modos usados por outra empresa (vazamento por agregação), só a latência média sai.
+            // Nada delas sai por empresa (nem volume, nem modos, nem latência), para não revelar a atividade das outras.
             return Results.Ok(new
             {
-                rotulo = "motor simulado compartilhado do laboratório (latência do simulador, não a de um provedor real)",
-                latenciaMediaMs = m.Length == 0 ? (double?)null : m.Average(x => x.Milissegundos),
+                rotulo = "motor simulado compartilhado do laboratório: medições por empresa indisponíveis até o provedor real",
+                latenciaMediaMs = (double?)null,
                 tokens = "indisponível",
                 custo = "indisponível",
             });
@@ -176,9 +180,9 @@ public static class EndpointsLaboratorio
         // ---------------------------------------------------------------- perspectiva do cliente (decisão 57)
         var cliente = app.MapGroup("/laboratorio/cliente");
 
-        cliente.MapPost("/mensagens", async (HttpContext h, PedidoMensagemCliente p, SessoesCliente sessoes, CatalogoLaboratorio catalogo, EntradaSimulada entrada, CancellationToken ct) =>
+        cliente.MapPost("/mensagens", async (HttpContext h, PedidoMensagemCliente p, SessoesCliente sessoes, ServicoSupervisao supervisao, CatalogoLaboratorio catalogo, EntradaSimulada entrada, CancellationToken ct) =>
         {
-            if (sessoes.Obter(h.Request.Headers[CabecalhoSessao]) is not { } s)
+            if (await sessoes.ObterValidaAsync(h.Request.Headers[CabecalhoSessao], supervisao.AutenticarAsync, ct) is not { } s)
             {
                 return Results.Unauthorized();
             }
@@ -198,9 +202,9 @@ public static class EndpointsLaboratorio
             return status == StatusCodes.Status200OK ? Results.Ok(new { id = wamid }) : Results.Problem("webhook respondeu " + status, statusCode: StatusCodes.Status502BadGateway);
         });
 
-        cliente.MapGet("/mensagens", (HttpContext h, SessoesCliente sessoes, TransporteLaboratorio transporte) =>
-            sessoes.Obter(h.Request.Headers[CabecalhoSessao]) is { } s
-                ? Results.Ok(new { versao = transporte.Versao, numero = s.Numero, waId = s.WaId, itens = transporte.Caixa(s.Numero, s.WaId) })
+        cliente.MapGet("/mensagens", async (HttpContext h, SessoesCliente sessoes, ServicoSupervisao supervisao, TransporteLaboratorio transporte, CancellationToken ct) =>
+            await sessoes.ObterValidaAsync(h.Request.Headers[CabecalhoSessao], supervisao.AutenticarAsync, ct) is { } s
+                ? Results.Ok(new { versao = transporte.Versao, numero = s.Numero, waId = s.WaId, itens = transporte.Caixa(s.Numero, s.WaId, s.CriadaEm) })
                 : Results.Unauthorized());
 
         cliente.MapDelete("/sessao", (HttpContext h, SessoesCliente sessoes) =>
@@ -229,6 +233,12 @@ public static class EndpointsLaboratorio
             {
                 h.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
                 return;
+            }
+
+            // Corpo sem Content-Length (chunked) também fica limitado (revisão final da F5, segurança 11).
+            if (h.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limite)
+            {
+                limite.MaxRequestBodySize = 8 * 1024;
             }
 
             await next(h);

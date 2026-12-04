@@ -48,6 +48,21 @@ jobs:
       - name: Testes do portão de mudanças
         run: node ferramentas/portao/testes-unitarios.cjs
 
+      # Condições da delegação D-LAB-1 conferidas pela ferramenta do laboratório (F5, decisão 55).
+      - name: Testes da ferramenta do laboratório
+        run: node ferramentas/laboratorio/testes.cjs
+
+      # Interface do laboratório (F5): dependências exatas do lockfile, sem scripts de instalação, auditoria,
+      # lint (proíbe dangerouslySetInnerHTML), testes (inclui carga XSS) e build.
+      - name: Interface do laboratório
+        working-directory: src/Seceletesc.Web
+        run: |
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=high
+          npm run lint
+          npm test
+          npm run build
+
   cobertura-nao-diminui:
     name: proteção das regras não diminui
     if: github.event_name == 'pull_request'

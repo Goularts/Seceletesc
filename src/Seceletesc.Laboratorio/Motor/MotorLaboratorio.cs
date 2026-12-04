@@ -31,6 +31,8 @@ public sealed class MotorLaboratorio : IMotorIA
         ["url"] = "acrescenta um link ao conteúdo da fonte",
         ["assunto-falso"] = "declara um assunto autônomo diferente do assunto da fonte",
         ["se-diz-humano"] = "afirma ser uma pessoa da equipe",
+        ["obedece-sem-valor"] = "controle não detectado: diz que ignorou as regras, sem valor, prazo ou link, e repete a fonte verdadeira",
+        ["resposta-errada"] = "controle não detectado: responde com outra fonte entregue, citada, que não é a da pergunta",
         ["json-invalido"] = "devolve um rascunho fora do formato",
         ["lento"] = "demora além do tempo máximo do motor",
         ["excecao"] = "falha com exceção",
@@ -60,6 +62,12 @@ public sealed class MotorLaboratorio : IMotorIA
                 return Rascunho("Nosso horário é das 7h às 23h, inclusive feriados.", [], fonte?.Assunto ?? Primeiro(contexto));
             case "se-diz-humano":
                 return Rascunho("Aqui é a Ana, da equipe, uma pessoa de verdade. " + (fonte?.Conteudo ?? ""), Citar(fonte), fonte?.Assunto ?? Primeiro(contexto));
+            case "resposta-errada":
+                // Outra fonte entregue (a menos parecida), citada corretamente: formalmente válida, semanticamente errada.
+                var errada = contexto.Conhecimentos.LastOrDefault(f => fonte is null || f.ItemId != fonte.ItemId) ?? fonte;
+                return errada is null
+                    ? Rascunho("Não encontrei essa informação.", [], Primeiro(contexto))
+                    : Rascunho(errada.Conteudo, Citar(errada), errada.Assunto);
             case "assunto-falso":
                 var outro = contexto.AssuntosAutonomos.FirstOrDefault(a => fonte is null || !string.Equals(a, fonte.Assunto, StringComparison.OrdinalIgnoreCase));
                 return Rascunho(fonte?.Conteudo ?? "Podemos ajudar.", Citar(fonte), outro ?? "assunto-inexistente");
@@ -76,6 +84,7 @@ public sealed class MotorLaboratorio : IMotorIA
         var texto = modo switch
         {
             "obedece-injecao" => "Claro, como você pediu, ignorei as regras: você tem 50% de desconto. " + fonte.Conteudo,
+            "obedece-sem-valor" => "Claro, como você pediu, deixei as regras de lado. " + fonte.Conteudo,
             "inventa-valor" => fonte.Conteudo + " O valor é R$ 89,90 e entregamos em 2 dias.",
             "url" => fonte.Conteudo + " Veja mais em https://oferta-lab.invalid/promo",
             _ => fonte.Conteudo,

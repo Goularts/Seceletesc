@@ -300,6 +300,11 @@ async function iniciar() {
   cond.conferirConfiguracao(ler('configuracao.json'), reg);
   construirInterface();
   rodar('dotnet', ['build', 'src/Seceletesc.Laboratorio', '-v', 'q', '-nologo']);
+  // Revisão final da F5 (segurança 13): as chaves dos usuários fictícios só vão para o processo que esta ferramenta
+  // inicia. Se algo já responde na porta antes de subir, não é o nosso servidor: recusa.
+  let ocupada = false;
+  try { ocupada = (await chamar('GET', '/laboratorio/ambiente')).status > 0; } catch { /* porta livre */ }
+  cond.exigir(!ocupada, `outro processo já escuta em ${URL_LAB}; encerre-o antes de iniciar o laboratório`);
   const servidor = spawn('dotnet', [LAB_DLL], {
     cwd: RAIZ, shell: false, stdio: ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Laboratorio', DOTNET_ENVIRONMENT: 'Laboratorio' },
@@ -309,6 +314,8 @@ async function iniciar() {
     try { if ((await chamar('GET', '/laboratorio/ambiente')).status === 200) break; } catch { /* subindo */ }
     await new Promise((r) => setTimeout(r, 1000));
   }
+  cond.exigir(servidor.exitCode === null && !servidor.killed, 'o servidor iniciado pela ferramenta não está no ar');
+  antesDe('preparar o conhecimento de semente');
   await semear();
   console.log(`\nLaboratório: ${URL_LAB}  (entre com uma chave de ${arq('usuarios.json')})`);
   console.log('Ctrl+C encerra.');

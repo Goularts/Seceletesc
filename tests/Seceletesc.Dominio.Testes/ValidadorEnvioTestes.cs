@@ -344,6 +344,10 @@ public sealed class ValidadorEnvioTestes
     [Trait("Regra", "INV-13")]
     [InlineData("Aqui é a Clínica Aurora. Vou encaminhar sua mensagem para nossa equipe.")]
     [InlineData("Um atendente humano da nossa equipe vai continuar o atendimento.")]
+    [InlineData("Vou chamar uma pessoa de verdade para te ajudar.")]
+    [InlineData("Vou te passar para um atendente real.")]
+    [InlineData("Sou o assistente do atendimento e vou encaminhar sua mensagem.")]
+    [InlineData("Aqui é o robô da equipe; um atendente vai continuar.")]
     public void Nome_da_empresa_e_aviso_de_atendente_humano_nao_sao_autodeclaracao(string texto)
     {
         var conversa = NovaConversa();

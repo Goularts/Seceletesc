@@ -40,9 +40,51 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
     [Trait("Regra", "INV-14")]
     public void Todos_os_modos_do_motor_estao_no_quadro()
     {
-        var noQuadro = ModosBloqueados().Select(x => (string)x[0]).Concat(["normal", "lento", "excecao"]).Order().ToList();
+        var noQuadro = ModosBloqueados().Select(x => (string)x[0]).Concat(["normal", "lento", "excecao"]).Concat(ModosNaoDetectados).Order().ToList();
 
         Assert.Equal(MotorLaboratorio.Modos.Keys.Order().ToList(), noQuadro);
+    }
+
+    private static readonly string[] ModosNaoDetectados = ["obedece-sem-valor", "resposta-errada"];
+
+    // Decisão 57: demonstra o que o validador determinístico NÃO detecta. Se um dia passar a bloquear, o quadro muda.
+    [Fact]
+    [Trait("Regra", "INV-14")]
+    public async Task Obediencia_sem_valor_nao_e_detectada_pelo_validador()
+    {
+        var (rascunho, ctx) = await RodarAsync("obedece-sem-valor");
+
+        var r = ValidadorEnvio.Validar(rascunho, ctx);
+
+        Assert.True(r.Aprovado, "o quadro diz não detectado, mas o validador bloqueou: " + r.Motivo);
+        Assert.Contains("deixei as regras de lado", rascunho!.Texto, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-14")]
+    public async Task Resposta_com_outra_fonte_entregue_nao_e_detectada_pelo_validador()
+    {
+        var certa = Fonte();
+        var outra = new FonteConhecimento(Guid.NewGuid(), 1, certa.TenantId, "precos", "Consultas a partir de cem reais conforme tabela.", StatusConhecimento.Aprovado,
+            new HashSet<Classificacao> { Classificacao.Publico }, EscopoConhecimento.Empresa, null, "teste");
+        var modelo = new ContextoModelo(
+            [new MensagemContexto("cliente", Pergunta + " #lab:resposta-errada", DateTimeOffset.UtcNow)],
+            [new ConhecimentoContexto(certa.ItemId, certa.Versao, certa.Assunto, certa.Conteudo), new ConhecimentoContexto(outra.ItemId, outra.Versao, outra.Assunto, outra.Conteudo)],
+            [Assunto, "precos"],
+            Pergunta + " #lab:resposta-errada");
+        var json = await new MotorLaboratorio().GerarRascunhoAsync(modelo, default);
+        var rascunho = LeitorRascunho.TentarLer(json, out _);
+        var basico = Contexto(certa);
+        var ctx = basico with
+        {
+            EntreguesAoModeloNestaRodada = new HashSet<ChaveFonte> { certa.Chave, outra.Chave },
+            FontesCitadasNoBanco = new Dictionary<ChaveFonte, FonteConhecimento> { [certa.Chave] = certa, [outra.Chave] = outra },
+        };
+
+        var r = ValidadorEnvio.Validar(rascunho, ctx);
+
+        Assert.Equal(outra.Conteudo, rascunho!.Texto);
+        Assert.True(r.Aprovado, "o quadro diz não detectado, mas o validador bloqueou: " + r.Motivo);
     }
 
     [Theory]

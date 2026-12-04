@@ -16,6 +16,8 @@ public sealed class IngressosTempoReal(TimeProvider relogio)
 {
     public static readonly TimeSpan Validade = TimeSpan.FromSeconds(30);
 
+    public const int MaximoPorUsuario = 10;
+
     private readonly ConcurrentDictionary<string, (UsuarioSupervisao Usuario, DateTimeOffset Expira)> _ingressos = new(StringComparer.Ordinal);
 
     public (string Ingresso, DateTimeOffset ExpiraEm) Emitir(UsuarioSupervisao usuario)
@@ -27,6 +29,14 @@ public sealed class IngressosTempoReal(TimeProvider relogio)
             {
                 _ingressos.TryRemove(k, out _);
             }
+        }
+
+        // Teto por usuário (revisão final da F5, segurança 7): um usuário não esgota a memória das outras empresas.
+        // Acima dele, os ingressos pendentes mais antigos do próprio usuário são descartados.
+        var doUsuario = _ingressos.Where(kv => kv.Value.Usuario.Id == usuario.Id).OrderBy(kv => kv.Value.Expira).ToList();
+        foreach (var velho in doUsuario.Take(Math.Max(0, doUsuario.Count - (MaximoPorUsuario - 1))))
+        {
+            _ingressos.TryRemove(velho.Key, out _);
         }
 
         var ingresso = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).Replace('+', '-').Replace('/', '_').TrimEnd('=');

@@ -43,8 +43,13 @@ const SENSIVEIS = [
  * ferramenta confere as condições da delegação antes de cada operação sensível. Qualquer outra forma segue as regras.
  */
 const DELEGADOS = [
-  { re: /^\s*node\s+(?:\.[\\/])?ferramentas[\\/]laboratorio[\\/]laboratorio\.cjs(?:\s+[A-Za-z0-9-]+)*\s*$/, delegacao: 'D-LAB-1' },
+  // Só espaço e tabulação (nunca quebra de linha, que o shell executa como outro comando) e no máximo um argumento,
+  // da lista fechada de comandos da ferramenta (revisão final da F5, achado de segurança 1).
+  { re: /^[ \t]*node[ \t]+(?:\.[\\/])?ferramentas[\\/]laboratorio[\\/]laboratorio\.cjs(?:[ \t]+(?:preparar|iniciar|recriar|situacao))?[ \t]*$/, delegacao: 'D-LAB-1' },
 ];
+
+/** Quebras de linha e separadores de linha Unicode: um comando com qualquer um deles nunca é delegado. */
+const QUEBRA = /[\r\n\u0085]/;
 
 const ABRIR_PR =/\bgh\s+pr\s+(?:create|new|ready)\b|\bgh\s+api\b[^\n]*\/pulls\b[^\n]*(?:\s-[fF]\s|--field|--input|-X\s*POST|--method[\s=]*POST)/i;
 
@@ -66,7 +71,8 @@ function normalizar(comando) {
  */
 function classificar(comando) {
   const texto = normalizar(comando);
-  const d = DELEGADOS.find((x) => x.re.test(String(comando || '')));
+  const bruto = String(comando || '');
+  const d = QUEBRA.test(bruto) ? null : DELEGADOS.find((x) => x.re.test(bruto));
   if (d) return { tipo: 'delegado', delegacao: d.delegacao };
   const s = SENSIVEIS.find((x) => x.re.test(texto));
   if (ABRIR_PR.test(texto)) return { tipo: 'pr', sensivel: s ? s.motivo : null };

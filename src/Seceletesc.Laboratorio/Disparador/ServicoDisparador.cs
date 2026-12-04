@@ -204,7 +204,7 @@ public sealed class ServicoDisparador(
 
         if (!await _uma.WaitAsync(0, ct).ConfigureAwait(false))
         {
-            return (null, "já existe uma execução em andamento", StatusCodes.Status409Conflict);
+            return (null, "o disparador do laboratório está ocupado (uma execução por vez no servidor); tente de novo depois", StatusCodes.Status409Conflict);
         }
 
         var agenda = Agendar(p, p.Numeros!);
@@ -255,7 +255,7 @@ public sealed class ServicoDisparador(
         try
         {
             e.Situacao = "rodando";
-            ProgramarFalhas(e.Cenario, numeros.Keys);
+            ProgramarFalhas(e.Cenario, e.Parametros.Numeros!);
             var inicio = relogio.GetUtcNow();
             var ultimoEnvio = DateTimeOffset.MinValue;
             foreach (var passo in agenda)
@@ -319,7 +319,7 @@ public sealed class ServicoDisparador(
         }
         finally
         {
-            transporte.LimparFalhas();
+            transporte.LimparFalhas(e.Parametros.Numeros!);
             Contar(e, agenda);
             e.Fim = relogio.GetUtcNow();
             Gravar(e);
@@ -349,7 +349,7 @@ public sealed class ServicoDisparador(
 
     /// <summary>Clientes da execução que receberam ao menos uma mensagem da empresa (pela caixa do transporte).</summary>
     private void Contar(Execucao e, List<PassoAgenda> agenda) =>
-        e.Respondidas = agenda.Select(x => (x.Numero, x.WaId)).Distinct().Count(x => transporte.Caixa(x.Numero, x.WaId).Any(i => i.Direcao == "empresa" && i.Em >= e.Inicio));
+        e.Respondidas = agenda.Select(x => (x.Numero, x.WaId)).Distinct().Count(x => transporte.Caixa(x.Numero, x.WaId, e.Inicio).Any(i => i.Direcao == "empresa" && i.Em >= e.Inicio));
 
     private void Gravar(Execucao e)
     {

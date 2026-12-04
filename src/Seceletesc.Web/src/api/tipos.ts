@@ -29,9 +29,6 @@ export interface ModoMotor {
 
 export interface MedicoesMotor {
   rotulo: string;
-  chamadas: number;
-  porResultado: Record<string, number>;
-  porModo: Record<string, number>;
   latenciaMediaMs: number | null;
   tokens: string;
   custo: string;
@@ -168,6 +165,7 @@ export interface LimitesDisparo {
   mensagens: number;
   duracaoMaximaS: number;
   simultaneos: number;
+  intervaloMinimoMs?: number;
 }
 
 export interface PedidoDisparo {
@@ -192,8 +190,10 @@ export interface Execucao {
   erros: number;
   inicio: string | null;
   fim: string | null;
-  semente: number;
-  parametros: unknown;
+  semente?: number;
+  parametros: Partial<PedidoDisparo> | null;
+  observacao?: string | null;
+  iniciadaPor?: string | null;
 }
 
 export interface PedidoFalha {

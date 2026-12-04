@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Seceletesc.Infraestrutura.Supervisao;
 using Seceletesc.Integracao.Testes.Pipeline;
 using Seceletesc.Laboratorio.Simulador;
 using Seceletesc.Laboratorio.TempoReal;
@@ -87,7 +88,8 @@ public sealed class SessoesClienteTestes(LaboratorioFixture f)
         await using var host = await HostLaboratorioDeTeste.CriarAsync(f);
         var transporte = host.Servico<TransporteLaboratorio>();
         const string outroWaId = "55000654321";
-        var agora = DateTimeOffset.UtcNow;
+        var token = await AbrirAsync(host, f.AdminA.Chave, LaboratorioFixture.NumeroA1, WaId);
+        var agora = DateTimeOffset.UtcNow.AddSeconds(1);
         transporte.RegistrarDoCliente(LaboratorioFixture.NumeroA1, WaId, "wamid.lab.manual.1", "minha pergunta", agora);
         transporte.Entregar(LaboratorioFixture.NumeroA1, WaId, "minha resposta", agora);
         transporte.RegistrarDoCliente(LaboratorioFixture.NumeroA1, outroWaId, "wamid.lab.manual.2", "pergunta de outro cliente", agora);
@@ -95,7 +97,6 @@ public sealed class SessoesClienteTestes(LaboratorioFixture f)
         transporte.RegistrarDoCliente(LaboratorioFixture.NumeroA2, WaId, "wamid.lab.manual.3", "mesmo cliente em outro número", agora);
         transporte.Entregar(LaboratorioFixture.NumeroA2, WaId, "resposta pelo outro número", agora);
 
-        var token = await AbrirAsync(host, f.AdminA.Chave, LaboratorioFixture.NumeroA1, WaId);
         // Parâmetros de consulta não mudam a caixa: ela vem só da sessão.
         var r = await host.Cliente(sessao: token).GetAsync(new Uri($"/laboratorio/cliente/mensagens?waId={outroWaId}&numero={LaboratorioFixture.NumeroA2}", UriKind.Relative));
 
@@ -180,10 +181,58 @@ public sealed class SessoesClienteTestes(LaboratorioFixture f)
 
         var relogio = new RelogioFalso(DateTimeOffset.UtcNow);
         var sessoes = new SessoesCliente(relogio);
-        var s = sessoes.Abrir(LaboratorioFixture.TenantA, LaboratorioFixture.NumeroA1, WaId, Guid.NewGuid())!;
+        var s = sessoes.Abrir(LaboratorioFixture.TenantA, LaboratorioFixture.NumeroA1, WaId, f.AdminA.Usuario)!;
         relogio.Agora += SessoesCliente.Validade - TimeSpan.FromSeconds(1);
         Assert.NotNull(sessoes.Obter(s.Token));
         relogio.Agora += TimeSpan.FromSeconds(1);
+        Assert.Null(sessoes.Obter(s.Token));
+    }
+
+    // Revisão final da F5 (segurança 3): o atendente não simula cliente (veria a caixa de cliente atribuído a outro).
+    [Fact]
+    [Trait("Regra", "INV-26")]
+    public async Task Atendente_nao_abre_sessao_de_cliente()
+    {
+        await using var host = await HostLaboratorioDeTeste.CriarAsync(f);
+
+        var r = await host.Cliente(f.AtendenteA.Chave).PostAsJsonAsync("/supervisao/laboratorio/simulador/sessoes", new { numero = LaboratorioFixture.NumeroA1, waId = WaId });
+
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await host.Cliente(f.SupervisorA.Chave).PostAsJsonAsync("/supervisao/laboratorio/simulador/sessoes", new { numero = LaboratorioFixture.NumeroA1, waId = WaId })).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-26")]
+    public async Task Caixa_nao_mostra_o_que_aconteceu_antes_da_sessao()
+    {
+        await using var host = await HostLaboratorioDeTeste.CriarAsync(f);
+        var transporte = host.Servico<TransporteLaboratorio>();
+        const string waId = "55000888888";
+        transporte.RegistrarDoCliente(LaboratorioFixture.NumeroA1, waId, "wamid.lab.manual.9", "conversa anterior", DateTimeOffset.UtcNow.AddMinutes(-5));
+        transporte.Entregar(LaboratorioFixture.NumeroA1, waId, "resposta humana anterior", DateTimeOffset.UtcNow.AddMinutes(-5));
+        var token = await AbrirAsync(host, f.AdminA.Chave, LaboratorioFixture.NumeroA1, waId);
+
+        var corpo = await (await host.Cliente(sessao: token).GetAsync(new Uri("/laboratorio/cliente/mensagens", UriKind.Relative))).Content.ReadAsStringAsync();
+
+        Assert.DoesNotContain("anterior", corpo, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-26")]
+    public async Task Sessao_acaba_quando_quem_abriu_perde_o_papel()
+    {
+        var relogio = new RelogioFalso(DateTimeOffset.UtcNow);
+        var sessoes = new SessoesCliente(relogio);
+        var s = sessoes.Abrir(LaboratorioFixture.TenantA, LaboratorioFixture.NumeroA1, WaId, f.AdminA.Usuario)!;
+        UsuarioSupervisao? atual = f.AdminA.Usuario;
+        Task<UsuarioSupervisao?> Autenticar(string? _, CancellationToken __) => Task.FromResult<UsuarioSupervisao?>(atual);
+
+        Assert.NotNull(await sessoes.ObterValidaAsync(s.Token, Autenticar, default));
+        atual = f.AdminA.Usuario with { Papel = PapelSupervisao.Atendente };
+        // Dentro do intervalo de revalidação, a sessão segue; depois dele, o papel novo encerra a sessão.
+        Assert.NotNull(await sessoes.ObterValidaAsync(s.Token, Autenticar, default));
+        relogio.Agora += SessoesCliente.Revalidacao;
+        Assert.Null(await sessoes.ObterValidaAsync(s.Token, Autenticar, default));
         Assert.Null(sessoes.Obter(s.Token));
     }
 
