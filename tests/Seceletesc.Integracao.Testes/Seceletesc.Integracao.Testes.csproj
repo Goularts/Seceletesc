@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Seceletesc.Infraestrutura\Seceletesc.Infraestrutura.csproj" />
     <ProjectReference Include="..\..\src\Seceletesc.Api\Seceletesc.Api.csproj" />
+    <ProjectReference Include="..\..\src\Seceletesc.Laboratorio\Seceletesc.Laboratorio.csproj" />
   </ItemGroup>
 
 </Project>

@@ -93,6 +93,14 @@ Esta é a única lista do que precisa de confirmação no desenvolvimento (`qual
 
 Uma autorização vale para a operação pedida, não para as seguintes.
 
+**Delegações registradas** (autorização explícita do Victor que cobre uma classe de operações, com escopo fechado):
+
+| Id | Data | Quem executa | O que cobre | Condições (todas, antes de cada operação) | Como é aplicada |
+|---|---|---|---|---|---|
+| D-LAB-1 | 2026-12-03 (decisão 55, Q-F5-0) | só `node ferramentas\laboratorio\laboratorio.cjs` | conectar contas fictícias, registrar credenciais fictícias, autorizar e habilitar números fictícios, ligar o envio geral só no servidor do laboratório, criar, recriar e preparar o banco do laboratório, preparar dados de simulação | ambiente `Laboratorio`; banco `seceletesc_lab`; marcador do banco igual ao da instância registrada em `.local/laboratorio/instancia.json` (contêiner, host de loopback, porta); prefixo `lab-` em números e contas, gerado pela própria ferramenta; credencial fictícia gerada pela ferramenta; servidor do laboratório com transporte sem rede e escuta só em loopback; segredos gerados em `.local/laboratorio` | o portão (`autorizacao.cjs`) reconhece só esse comando, sozinho na linha, como delegado e registra o uso; qualquer outra operação sensível no mesmo comando continua pedindo confirmação. A ferramenta confere as condições antes de cada operação e para na primeira que falhar. Testes positivos e negativos no portão e na ferramenta |
+
+Fora do escopo de uma delegação, tudo acima continua valendo. Delegação não se estende por analogia a outros comandos nem a ambientes reais.
+
 ## 5. Agentes e responsabilidades
 
 | Agente (`.claude/agents/`) | Responsabilidade | Quando entra |
@@ -114,7 +122,7 @@ O agente principal coordena: abre a tarefa do marco no Ruflo, distribui o que co
 | Hook `UserPromptSubmit` (`contexto.cjs`) | a cada pedido: decisões, pendências, regras de governança e retrabalho relacionados (Ruflo + Git) e a situação do plano da branch |
 | Hook `PreToolUse` em edições (`impacto.cjs`) | **bloqueia** editar `src/` pelas ferramentas de edição sem plano pronto para implementar (inclui o risco mínimo da área), na master ou fora de branch `feat/`/`fix/` |
 | Hook `PreToolUse` em comandos (`autorizacao.cjs`) | **pede confirmação humana** nos comandos que fazem as operações da seção 4 (merge, push forçado ou na master, alteração no GitHub pela `gh api` ou REST, comandos de administração de contas, credenciais, envio, chaves e acessos, chave global de envio, API da Meta, destruição no banco); **bloqueia** abrir PR sem plano concluído e testes aprovados sobre o código atual |
-| `permissions.ask` em `.claude/settings.json` | confirmação para `gh pr merge`, para editar `docs/business-rules/**` e para alterar o próprio portão (`.claude/**`, `ferramentas/portao/**`, `.github/**`, `mapa-impacto.json`) |
+| `permissions.ask` em `.claude/settings.json` | confirmação para `gh pr merge`, para editar `docs/business-rules/**` e para alterar o próprio portão (`.claude/**`, `ferramentas/portao/**`, `.github/**`, `mapa-impacto.json`) e a ferramenta delegada pela D-LAB-1 (`ferramentas/laboratorio/**`), para a delegação não cobrir o que o arquivo passar a fazer depois |
 | Hook `Stop` (`verificar.cjs`) | bloqueia encerrar com código sem testes aprovados |
 | CI (`governanca.cjs --ci`) | o PR de um marco não passa sem plano concluído, criado ou atualizado no próprio PR, independentemente da ferramenta usada; o validador executado é o da branch de destino |
 | Ruflo (memória `marcos` + tarefas) | ciclo de cada marco registrado em segundo plano (sem atrasar o hook): planejado e concluído |
