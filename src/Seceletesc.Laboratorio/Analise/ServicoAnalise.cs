@@ -162,7 +162,7 @@ public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, Executo
             new("cancelados", "Envios cancelados", N("envio_cancelado"), "envios", "Envios cancelados pelo backend (estado, reativação, número inativo, desatualizada).", true),
             new("falhasEntrega", "Falhas de entrega", N("entrega_falhou"), "mensagens", "Status failed recebidos pelo webhook.", true),
             new("latenciaMotor", "Latência do motor (simulado)", medicoes.Length == 0 ? null : medicoes.Average(m => (double)m.Milissegundos), "ms",
-                "Média das chamadas ao motor no intervalo, medida pelo decorador MotorMedido. Motor simulado: não representa um provedor real.", medicoes.Length > 0,
+                "Média das chamadas ao motor simulado compartilhado do laboratório (todas as empresas), medida pelo decorador MotorMedido. Não representa um provedor real.", medicoes.Length > 0,
                 medicoes.Length == 0 ? "sem chamadas ao motor no intervalo" : null),
             new("tokens", "Tokens do motor", null, "tokens", "Consumo de tokens do provedor de IA.", false, "indisponível: motor simulado, sem provedor aprovado"),
             new("custo", "Custo do motor", null, "R$", "Custo do provedor de IA.", false, "indisponível: motor simulado, sem provedor aprovado"),

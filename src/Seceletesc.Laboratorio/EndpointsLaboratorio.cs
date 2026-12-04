@@ -111,12 +111,11 @@ public static class EndpointsLaboratorio
         {
             _ = EndpointsSupervisao.Usuario(h);
             var m = motor.Medicoes.ToArray();
+            // O motor recebe só o ContextoModelo (sem empresa): as medições são do motor compartilhado do laboratório.
+            // Para não expor volume nem modos usados por outra empresa (vazamento por agregação), só a latência média sai.
             return Results.Ok(new
             {
-                rotulo = "motor simulado (latência configurada pelo laboratório, não a de um provedor real)",
-                chamadas = m.Length,
-                porResultado = m.GroupBy(x => x.Resultado).ToDictionary(x => x.Key, x => x.Count()),
-                porModo = m.GroupBy(x => x.Modo).ToDictionary(x => x.Key, x => x.Count()),
+                rotulo = "motor simulado compartilhado do laboratório (latência do simulador, não a de um provedor real)",
                 latenciaMediaMs = m.Length == 0 ? (double?)null : m.Average(x => x.Milissegundos),
                 tokens = "indisponível",
                 custo = "indisponível",

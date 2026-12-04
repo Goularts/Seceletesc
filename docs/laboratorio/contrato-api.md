@@ -28,7 +28,7 @@ Ver `src/Seceletesc.Api/Supervisao/EndpointsSupervisao.cs`. As principais:
 | `GET /supervisao/laboratorio/sessao` | `{ usuario, empresa, papel, limitacoes: string[] }` |
 | `GET /supervisao/laboratorio/numeros` | `[{ numero, operacional }]` da empresa do usuário |
 | `GET /supervisao/laboratorio/motor/modos` | `[{ modo, descricao, marcador }]`. O marcador `#lab:modo` no texto do cliente aciona o modo adversarial |
-| `GET /supervisao/laboratorio/motor/medicoes` | `{ rotulo, chamadas, porResultado, porModo, latenciaMediaMs, tokens: "indisponível", custo: "indisponível" }` |
+| `GET /supervisao/laboratorio/motor/medicoes` | `{ rotulo, latenciaMediaMs: number|null, tokens: "indisponível", custo: "indisponível" }`. O motor é compartilhado entre as empresas do laboratório, por isso não há contagens nem modos por empresa |
 | `POST /supervisao/laboratorio/simulador/sessoes` `{ numero, waId }` | `{ token, numero, waId, expiraEm }`. O waId fictício casa com `^55000\d{6,8}$` |
 | `POST /laboratorio/cliente/mensagens` `{ texto }` (até 1000 caracteres) | `{ id }` |
 | `GET /laboratorio/cliente/mensagens` | `{ versao, numero, waId, itens: [{ id, direcao: "cliente"\|"empresa", texto, em, status: null\|"aceita"\|"enviada"\|"entregue"\|"lida"\|"falhou" }] }`. Consultar a cada 1 s |

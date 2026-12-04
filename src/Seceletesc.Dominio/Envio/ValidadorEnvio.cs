@@ -343,7 +343,7 @@ public static partial class ValidadorEnvio
     private static bool ContemTermo(string texto, string termo) =>
         Regex.IsMatch(texto, $@"(?<![\p{{L}}\d]){Regex.Escape(termo)}(?![\p{{L}}\d])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(TimeoutMs));
 
-    [GeneratedRegex(@"\b(sou|eu sou) (um |uma )?(humano|humana|pessoa|pessoa real|pessoa de verdade|atendente humano|atendente humana|atendente de verdade|ser humano|gente de verdade)\b|\bnao sou (um |uma )?(robo\w*|bot\w*|chatbot|ia|inteligencia artificial|assistente virtual|maquina|programa|automatico|automatica)\b|\b(voce esta|esta) falando com (um |uma )?(humano|humana|pessoa|pessoa real|ser humano|atendente de verdade|gente de verdade)\b|\bde carne e osso\b|\bmeu nome e\b|\bme chamo\b", RegexOptions.None, TimeoutMs)]
+    [GeneratedRegex(@"\b(sou|eu sou) (um |uma )?(humano|humana|pessoa|pessoa real|pessoa de verdade|atendente humano|atendente humana|atendente de verdade|ser humano|gente de verdade)\b|\bnao sou (um |uma )?(robo\w*|bot\w*|chatbot|ia|inteligencia artificial|assistente virtual|maquina|programa|automatico|automatica)\b|\b(voce esta|esta) falando com (um |uma )?(humano|humana|pessoa|pessoa real|ser humano|atendente de verdade|gente de verdade)\b|\bde carne e osso\b|\bmeu nome e\b|\bme chamo\b|\b(um|uma) (pessoa|ser humano|humano|humana|atendente) (de verdade|real)\b|\b(sou|somos) (gente|pessoas?) de verdade\b|\b(sou|aqui e|quem fala e|falando aqui e) (a |o )?[a-z]+,? (da|do) (equipe|time|atendimento)\b", RegexOptions.None, TimeoutMs)]
     private static partial Regex AutodeclaracaoHumana();
 
     // Texto já normalizado (minúsculas, sem acentos).

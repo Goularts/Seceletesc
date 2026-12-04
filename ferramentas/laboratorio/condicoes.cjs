@@ -49,12 +49,32 @@ function conferirMarcador(registrada, banco) {
   exigir(banco.marcador === registrada.marcador, 'marcador do banco diferente do registrado (o nome do banco sozinho não autoriza)');
 }
 
+/**
+ * Interpreta a conexão (chave=valor;...) como o driver: chaves sem diferença de maiúsculas, apelidos de host, porta e
+ * banco. Chave repetida ou desconhecida entre as que apontam o destino torna a conexão inválida (nulo).
+ */
+function lerConexao(texto) {
+  const apelidos = { host: 'host', server: 'host', port: 'port', database: 'database', db: 'database' };
+  const r = {};
+  for (const parte of String(texto || '').split(';')) {
+    if (!parte.trim()) continue;
+    const i = parte.indexOf('=');
+    if (i <= 0) return null;
+    const chave = parte.slice(0, i).trim().toLowerCase().replace(/\s+/g, '');
+    const nome = apelidos[chave];
+    if (!nome) continue;
+    if (Object.prototype.hasOwnProperty.call(r, nome)) return null;
+    r[nome] = parte.slice(i + 1).trim();
+  }
+  return r.host && r.port && r.database ? r : null;
+}
+
 /** Configuração do servidor: ambiente, banco, loopback, motor, transporte e segredos exclusivos da pasta. */
 function conferirConfiguracao(cfg, registrada) {
   exigir(cfg && typeof cfg === 'object', 'configuração do laboratório ausente');
   for (const nome of ['Supervisao', 'App', 'Worker']) {
-    const c = String((cfg.ConnectionStrings || {})[nome] || '');
-    exigir(c.includes(`Host=${HOST};`) && c.includes(`Port=${registrada.porta};`) && c.includes(`Database=${BANCO};`), `conexão ${nome} fora da instância registrada`);
+    const c = lerConexao((cfg.ConnectionStrings || {})[nome]);
+    exigir(c && c.host === HOST && c.port === String(registrada.porta) && c.database === BANCO, `conexão ${nome} fora da instância registrada`);
   }
   const urls = String(cfg.Urls || '').split(';').filter(Boolean);
   exigir(urls.length > 0 && urls.every((u) => /^https:\/\/127\.0\.0\.1:\d+$/.test(u)), 'servidor fora do loopback ou sem HTTPS');
@@ -64,4 +84,4 @@ function conferirConfiguracao(cfg, registrada) {
   exigir(typeof w.ChaveCredenciais === 'string' && w.ChaveCredenciais.length >= 40, 'chave das credenciais do laboratório ausente');
 }
 
-module.exports = { BANCO, HOST, PREFIXO, CondicaoNaoAtendida, exigir, conferirIdentificador, conferirCredencialFicticia, conferirInstancia, conferirMarcador, conferirConfiguracao };
+module.exports = { BANCO, HOST, PREFIXO, CondicaoNaoAtendida, exigir, lerConexao, conferirIdentificador, conferirCredencialFicticia, conferirInstancia, conferirMarcador, conferirConfiguracao };
