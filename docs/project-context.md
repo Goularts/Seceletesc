@@ -82,6 +82,14 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
 55. Delegação do laboratório (2026-12-03, Q-F5-0 da F5): a ferramenta local do laboratório (`ferramentas/laboratorio`) pode, sem confirmação a cada execução, conectar contas fictícias, registrar credenciais fictícias, autorizar e habilitar números fictícios, ligar o envio geral só no servidor do laboratório, criar, recriar e preparar o banco exclusivo do laboratório e preparar os dados das simulações. Vale só com todas as condições comprovadas antes de **cada** operação sensível (inclusive antes de recriar o banco), não só na subida: ambiente `Laboratorio`; banco `seceletesc_lab`; banco marcado como do laboratório; instância e conexão registradas como autorizadas para o laboratório; números e contas com prefixo `lab-`; credenciais fictícias; transporte sem rede; servidor só na máquina local; segredos e configuração exclusivos do laboratório. O nome do banco, sozinho, não autoriza nada; condição ausente, inconsistente ou não comprovável bloqueia a operação; parâmetros da interface não substituem as verificações. Sem exceção genérica para comandos destrutivos ou ativação de envio; fora do laboratório, nada muda. Registro em `docs/governanca-orquestracao.md`, seção 4 (D-LAB-1).
 56. Conhecimento de semente do laboratório (2026-12-03, Q-F5-2 da F5): criado pela API existente, com sugestão, revisão e aprovação por usuários fictícios identificados como semente, só na preparação do laboratório. Não autoriza aprovação automática em ambiente real. A semente é identificada e rastreável; as permissões valem; nada do tráfego simulado vira conhecimento aprovado; nada do laboratório vai para produção.
 57. Perspectiva do cliente no laboratório (2026-12-03, F5): a identidade das janelas de cliente simulado não dá acesso a funções internas da empresa. A separação entre a perspectiva do cliente e a operacional vale nas APIs e nos eventos em tempo real. O laboratório registra e demonstra quais violações do motor são bloqueadas de forma determinística, quais são encaminhadas a um humano e quais dependem de avaliação humana ou de evolução futura, sem presumir que todo erro semântico é detectável.
+58. Apelido do cliente (2026-12-08, QA-01 da F5): o contato pode ter um apelido editável ("Cliente" no painel), que não altera a identidade técnica, o telefone, a empresa nem o vínculo com as conversas. O apelido é **por contato da empresa** e vale em todos os números dela. Regras:
+    - só quem pode ver a conversa o vê, e ele some onde o telefone aparece parcialmente oculto;
+    - o atendente define o apelido só em conversa atribuída a ele e não sobrescreve o de outra pessoa; supervisor e administrador podem;
+    - o histórico é preservado;
+    - nunca vai ao motor de IA nem às mensagens ao cliente;
+    - não pode conter dado protegido nem telefone;
+    - a retenção segue a pendência de LGPD.
+59. Escopo por número de atendimento (2026-12-08, D-QA-1): conhecimento válido só para um número da empresa (todos os clientes de um "ID controle") é escopo novo. Será planejado com o QA-03, com precedência explícita e teste de não ampliação. Até lá existem só empresa, cliente no número e atendimento.
 
 ## Etapa atual
 
@@ -95,7 +103,7 @@ Não presumir. Decisões puramente técnicas (estrutura da solução, estratégi
 - Quais assuntos permitem pedir esclarecimento em vez de transferir.
 - Quais fontes, além do conhecimento aprovado, são autorizadas (ex.: sistemas da empresa).
 - Escopo de atendimento autorizado inicial (assuntos da primeira empresa).
-- Política de retenção, auditoria e LGPD.
+- Política de retenção, auditoria e LGPD. (Inclui o histórico append-only do apelido do cliente, decisão 58.)
 - Autenticação e usuários da API e do painel de supervisão. (Em desenvolvimento: chave de API por usuário, com papel, criada por linha de comando. Produção: a definir.) O login do operador da plataforma já está decidido como obrigatório antes de número real (decisão 38); falta definir o mecanismo.
 - Retomada após liberação: a IA responde mensagens recebidas durante o controle humano? (Padrão no plano: não.)
 - Endereço particular sem CEP (ex.: "Rua X, 100") não é detectado como dado protegido: entra como texto. Ampliar o detector para endereços? (limite registrado na F4.5)

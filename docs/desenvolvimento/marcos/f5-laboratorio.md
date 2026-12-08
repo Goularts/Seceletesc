@@ -87,6 +87,76 @@ Risco: alto
 | Dados pessoais | Alguém cola conversa real no laboratório | Cenários só com dados fictícios, aviso na interface, waId em faixa fictícia; o risco fica ligado à pendência de retenção e LGPD |
 | Testes | Tudo acima | Backend: travas da subida, ausência do gateway com rede, rotas ausentes fora do laboratório, isolamento no tempo real por empresa, papel e atribuição, indicadores e linha do tempo por papel, motor adversarial bloqueado pelo validador, status `failed`, conhecimento só pela API. Interface: componentes, contrato com a API e XSS. Ponta a ponta: ferramenta local que prepara e roda os cenários de referência |
 
+### QA funcional (2026-12-08): QA-01 e QA-02
+
+Pedido do Victor: QA funcional da F5, com QA-01 (nomenclatura e apelido do cliente) e QA-02 (gestão do conhecimento) autorizados no PR #16. QA-03 em diante ficam para depois da homologação. Registro consolidado: `docs/laboratorio/qa-homologacao.md`.
+
+**Diagnóstico (reproduzido no banco do laboratório, só leitura):**
+- **V1/V2:** não é duplicação. A aprovação grava uma versão nova (cópia do conteúdo com as permissões definidas por quem aprova, `AprovarAsync`). A v1 fica como a proposta e a v2 como a aprovada. O defeito é de apresentação: a interface mostra as versões como se fossem conhecimentos independentes.
+- **422 "cliente do escopo não encontrado":** a orientação interna cria a sugestão com escopo `Atendimento` (referência = a conversa). Ao trocar para `Cliente` na aprovação, o backend exige o **id interno do cliente** em "Referência" e o **número da empresa** em "Número do escopo". A interface não mostra o id do cliente em lugar nenhum, e o rótulo "Número do escopo (cliente)" leva a digitar o telefone. A validação está correta; o defeito é da interface. A tentativa recusada não gravou nada.
+- A interface também oferecia o escopo `Proposta`, fora de uso (decisão 18), que o backend recusa ("escopo inválido").
+
+| Tema | Caso | Tratamento |
+|---|---|---|
+| QA-01: nomenclatura | Rótulos confusos | **Só na interface:** `numeroEmpresa` aparece como **ID controle**, `waIdCliente` como **Número** e o apelido como **Cliente**, nas telas de atendimentos, supervisão, simulador e disparador. Contratos da API, entidades e colunas não mudam de nome |
+| QA-01: apelido do cliente (dado pessoal novo, autorizado pelo Victor no pedido) | Identificar o contato sem mexer na identidade técnica | **Tabela append-only `apelidos_cliente`** (migração 0014): empresa, cliente, apelido (nulo = removido), quem definiu e quando. O histórico é a própria tabela; mudança e remoção são linhas novas.<br>**RLS por empresa.** Só o papel da supervisão lê e grava; o app e o worker **não têm acesso**, então o apelido nunca chega ao motor de IA nem às mensagens ao cliente.<br>**Gatilho no banco:** a autoria é o usuário autenticado na transação, e só grava supervisor, administrador ou o atendente a quem uma conversa desse cliente está atribuída.<br>**Backend:** a rota `POST /supervisao/conversas/{id}/apelido` resolve o cliente pela conversa, com a mesma permissão de atuar nela. O apelido tem 1 a 60 caracteres, sem controle nem bidi, e é recusado se tiver dado protegido (detector). Evento `cliente_apelido_definido` sem o texto.<br>**Visibilidade:** aparece onde o telefone completo aparece. Onde o telefone está parcialmente oculto (atendente olhando a fila, decisão 53), o apelido também fica oculto.<br>**Por contato da empresa:** o contato é compartilhado na empresa (decisão 35), então o apelido vale para todos os números dela. É identificação, não conhecimento: a decisão 39 não se aplica |
+| QA-02: organização | Versões vistas como itens | **Interface:** lista agrupada por assunto. Cada item é uma "configuração" com o conteúdo vigente (ou proposto, se ainda em revisão), a abrangência em palavras, a situação e as ações. As versões ficam no **Histórico** da configuração, com o rótulo do que cada uma é (proposta, edição, aprovação), autor, aprovador e datas |
+| QA-02: autores e datas | Só GUIDs | **Leitura no backend:** as versões trazem `propostaPor` e os **nomes** de quem propôs, aprovou e rejeitou, mais a data e o motivo da rejeição, por uma função `SECURITY DEFINER` mínima que devolve só o nome de um usuário **da mesma empresa**. A visibilidade das versões por papel não muda (o atendente continua sem ver edições pendentes de outros). A lista traz a abrangência da versão vigente, ou da v1 quando ainda não há aprovada |
+| QA-02: interação | Faltava editar | **A interface ganha:** editar (nova versão pendente; a vigente continua valendo, `EditarAsync`), o filtro "pendentes de revisão" (REV ou edição pendente) e o botão "Revogar (arquivar)" (só administrador, como hoje). Rejeitados e revogados ficam no grupo "Arquivados". Sem exclusão física. Aprovar e rejeitar continuam como estão, e o backend decide pelo papel |
+| QA-02: abrangência | Escopos do domínio | **Oferecidos:** **Toda a empresa** (`Empresa`), **Um cliente em um ID controle** (`Cliente` + número, decisão 39) e **Somente uma conversa** (`Atendimento`). `Proposta` sai da interface (decisão 18). **"Todos os clientes de um ID controle" não existe no domínio:** vai para a consulta consolidada (registro do QA), sem implementação. A precedência e a ampliação de escopo não mudam (ampliar escopo vindo de cliente ou atendimento continua exigindo administrador) |
+| QA-02: sem GUID manual | Referência do escopo digitada | **Seletores:** montados a partir das conversas que o próprio usuário vê pela API (`GET /supervisao/conversas`, que passa a trazer `clienteId` e o apelido). Mostram apelido, número e ID controle; a interface envia os identificadores internos. Entradas com telefone oculto ficam fora do seletor. O backend continua validando tudo (`ConferirReferenciaAsync`, `EscopoDaConversaAsync`, RLS). **Sugestão vinda de uma conversa:** o detalhe mostra a conversa de origem e oferece "esta conversa" e "este cliente neste ID controle", já resolvidos. A abrangência escolhida aparece por extenso antes de aprovar |
+| QA-02: testes do 422 | Regressão | **Integração:** orientação → aprovação com escopo de cliente (cliente e número da conversa de origem) aprovada; cliente de outra empresa, número de outra empresa, número que não é o da conversa e `Proposta` recusados. **E2E no navegador:** conversa transferida → orientação → aprovação "este cliente neste ID controle" pela interface → aprovado. Também há teste do apelido (permissão por papel, sem acesso do app e do worker, oculto onde o telefone é oculto, dado protegido recusado, outra empresa) |
+| Dados do laboratório | Preservar os registros | Migração aditiva (tabela e função novas, sem mudar dados). No laboratório, ela é aplicada com `laboratorio.cjs preparar`, que migra sem recriar e mantém empresas, conversas e chaves |
+
+**Ajustes da revisão preventiva (prevalecem sobre a tabela acima):**
+
+*Correções no backend.* Já existiam antes da F5 e só restringem; cada uma vira regressão com teste.
+- **B1 (seguranca 1, guardião 8):** escopo `Cliente` na sugestão, na edição e na aprovação exige que o cliente tenha conversa **naquele número**. Fecha o caminho de levar conhecimento de cliente a outro número, ou de apontar para um número em que o cliente nunca falou (decisão 39).
+- **B2 (seguranca 3):** o atendente só sugere com escopo `Cliente` ou `Atendimento` de uma conversa **atribuída a ele**, com ou sem conversa de origem (decisão 27). A recusa vale também para GUID inexistente, então a resposta não revela se o GUID existe.
+- **B3 (seguranca 2, guardião 2):** `clienteId` e apelido saem **nulos no backend** em toda linha em que o telefone sai oculto. O teste confere o JSON da API.
+
+*Apelido* (decisão do Victor de 2026-12-08: **por contato**, decisão 58):
+- **Leitura:** RLS de leitura igual ao padrão da `0012`: supervisor e administrador, ou atendente com conversa daquele cliente atribuída a ele (seguranca 6).
+- **Gravação:** o gatilho espelha a leitura. O atendente não sobrescreve apelido definido por outra pessoa; supervisor e administrador podem (seguranca 7).
+- **Formato:**
+  - normalizado (trim, NFC);
+  - 1 a 60 caracteres;
+  - sem controle nem bidi, conferido no backend e no `CHECK`;
+  - recusado com dado protegido ou com 7 dígitos ou mais seguidos, para não virar telefone (seguranca 11).
+- **Desempate e chaves:** `bigint identity` desempata as gravações. Chaves estrangeiras compostas por empresa (seguranca 12).
+- **Lista fechada de saídas:** `ResumoConversa` (listagem e detalhe). Nunca entra em:
+  - janela e sessão do cliente simulado (decisão 57);
+  - registros do disparador;
+  - hub e avisos;
+  - linha do tempo;
+  - indicadores;
+  - motor.
+
+  Testes negativos no cliente simulado (seguranca 8).
+- **Retenção:** o histórico é append-only e fica ligado à pendência de retenção e LGPD. A interface avisa que o histórico é mantido (seguranca 13, guardião 10).
+
+*Nomes de autores:*
+- a função `nome_usuario_supervisao(uuid)` é `SECURITY DEFINER`, com `search_path` fixo;
+- a empresa vem de `tenant_atual()`, e a função devolve nulo sem `usuario_autenticado()` ou se o usuário for de outra empresa;
+- devolve só o nome; `execute` só para `seceletesc_supervisao`;
+- o serviço só pede nomes de versões já filtradas pela visibilidade.
+
+Motivo e autor da rejeição só vão para supervisor e administrador. O atendente continua sem ver rejeições, como hoje (seguranca 9, guardião 4 e 5).
+
+*Interface:*
+- **Situação da configuração (guardião 3):**
+  - "em uso" só se a vigente estiver aprovada, dentro da validade e sem reavaliação;
+  - expirada, em reavaliação ou com cliente sem número: "fora de uso";
+  - edição pendente aparece à parte, e a vigente continua em uso.
+- **Aprovação (seguranca 4 e 5, guardião 6 e 7):**
+  - mostra lado a lado a abrangência e a classificação da origem (v1), da vigente e da que será gravada, com destaque se houver **ampliação**;
+  - o pré-selecionado é sempre o escopo da origem;
+  - ampliar além da origem aparece como exclusivo do administrador.
+- **Revogar (guardião 9):** a confirmação diz que é final e que bloqueia também as mensagens na fila.
+- **Rótulos (guardião 11):** na tela de conhecimento, "Cliente (apelido)", com o número quando não houver apelido.
+- **Origem e abrangência (seguranca 10):** resolvidas só pela listagem de conversas que a API já autoriza ao usuário. Fora disso, aparece "fora da sua visão".
+- **Limite do seletor (seguranca 14):** 200 conversas mais recentes, documentado.
+
 ## 4. Revisão preventiva
 
 Feita sobre a primeira versão deste plano, em 2026-12-03, com os três agentes em paralelo. Os relatórios estão no histórico da sessão.
@@ -132,6 +202,20 @@ Feita sobre a primeira versão deste plano, em 2026-12-03, com os três agentes 
   - Q-F5-1 retirada (o pedido já decidiu que o operador aparece como limitação);
   - critérios de aceitação ampliados.
 
+**QA-01 e QA-02 (2026-12-08):** revisão sobre o adendo, com dois agentes em paralelo.
+- **`seguranca`** (3 altos, 6 médios, 5 baixos). Os altos:
+  - o escopo de cliente não era conferido contra o número na aprovação;
+  - o `clienteId` ficava exposto na fila oculta;
+  - o atendente apontava escopo para cliente alheio.
+- **`guardiao-regras`:** aprovado com 11 ressalvas, entre elas:
+  - apelido por contato levado ao Victor;
+  - situação "em uso" ou "fora de uso";
+  - nomes por função sem parâmetro de empresa;
+  - aprovação mostrando o que será gravado;
+  - revogação explicada.
+
+Todos os achados entraram em "Ajustes da revisão preventiva" (seção 3). O alcance do apelido foi decidido pelo Victor (seção 5).
+
 **O que mudou no plano:**
 - toda a seção 3;
 - a decisão humana consolidada da seção 5 (a Q-F5-1 saiu, entraram a Q-F5-0 e a Q-F5-2);
@@ -159,6 +243,10 @@ Consulta única ao Victor (2026-12-03):
   Fora dessas condições, nada muda. **Respondida (2026-12-03): autorizada, com condições ampliadas** (instância e conexão registradas, servidor só local, segredos exclusivos, conferência antes de cada operação, inclusive da recriação; o nome do banco sozinho não basta; a interface não substitui verificações). Decisão 55; delegação D-LAB-1 em `governanca-orquestracao.md`, seção 4.
 - **Q-F5-2 (ciência, não bloqueia E0): conhecimento de semente.** A base do laboratório é criada pela API existente, com sugestão e aprovação feitas por usuários fictícios identificados como semente; é aprovação humana por procuração, em banco fictício. Nada do tráfego simulado vira conhecimento. **Respondida (2026-12-03): ciência e aprovação** (decisão 56), só para a preparação do laboratório.
 - **Acréscimos do Victor na aprovação (2026-12-03), decisão 57:** a janela do cliente não dá acesso a funções internas (separação nas APIs e no tempo real); o laboratório mostra quais violações do motor são bloqueadas, quais são encaminhadas e quais dependem de humano ou de evolução futura. Plano aprovado; E0 a E3 autorizados; merge da F5 não autorizado.
+
+**QA funcional (2026-12-08):** o Victor autorizou o diagnóstico e a implementação do QA-01 e das correções do QA-02 no PR #16. O apelido do cliente é dado pessoal novo, pedido e autorizado por ele. Na consulta consolidada do mesmo dia:
+- **apelido por contato da empresa** (decisão 58);
+- **escopo "um ID controle"** planejado com o QA-03, sem implementação agora (decisão 59).
 
 Nenhuma decisão humana pendente.
 
@@ -213,6 +301,20 @@ Nenhuma decisão humana pendente.
 - [x] Documentação: como iniciar (CMD), arquitetura, indicadores e limites — `docs/laboratorio/README.md`, `contrato-api.md`, `violacoes-motor.md`
 - [x] Testes com `[Trait("Regra", ...)]`, sem reduzir `cobertura-obrigatoria.txt` — traits INV-* em todos os testes novos; `cobertura-obrigatoria.txt` inalterado; check do CI aprovado
 - [x] Revisão final (`seguranca`, `guardiao-regras`) com disposição de cada achado; retrabalho registrado — seção 8 (disposição de cada achado); RT-011 e RT-012
+
+**QA-01 e QA-02 (2026-12-08):**
+
+- [ ] QA-01: rótulos ID controle, Número e Cliente nas telas de atendimentos, supervisão, simulador e disparador, sem renomear API, entidades e colunas
+- [ ] QA-01: apelido por contato, com histórico append-only, autoria pelo banco, RLS de leitura e gravação por papel e atribuição, sem acesso do app e do worker, oculto junto com o telefone, recusado com dado protegido ou telefone, e fora do cliente simulado
+- [ ] B3: `clienteId` e apelido nulos no JSON da API onde o telefone sai oculto
+- [ ] QA-02: conhecimento por assunto e configuração, com histórico, nomes, situação em uso ou fora de uso, edição pendente à parte, arquivados e revogação explicada
+- [ ] QA-02: abrangência por extenso e seletores sem GUID; sem `Proposta`; origem pré-selecionada; ampliação destacada e exclusiva do administrador
+- [ ] QA-02.5 (422): orientação → aprovação "este cliente neste ID controle" pelo administrador, aprovada pela interface (e2e) e na integração; supervisor recusado ao ampliar
+- [ ] B1: escopo de cliente exige conversa do cliente naquele número (sugestão, edição e aprovação), com teste
+- [ ] B2: atendente só aponta escopo de cliente ou conversa atribuída a ele, com teste adversarial (outro atendente, outra empresa, GUID inexistente)
+- [ ] Função de nomes: nulo para outra empresa e sem `usuario_autenticado`; sem `execute` para o app e o worker
+- [ ] Migração aditiva aplicada no laboratório sem recriar (`preparar`), com os dados preservados
+- [ ] Testes do portão, da interface e e2e aprovados; capturas de evidência; registro do QA atualizado com o roteiro manual
 
 ## 7. Agentes
 
