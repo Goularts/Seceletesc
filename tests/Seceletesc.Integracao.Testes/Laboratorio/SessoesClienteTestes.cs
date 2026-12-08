@@ -126,6 +126,32 @@ public sealed class SessoesClienteTestes(LaboratorioFixture f)
         Assert.Equal(0, json.GetProperty("itens").GetArrayLength());
     }
 
+    [Fact]
+    [Trait("Regra", "INV-26")]
+    [Trait("Regra", "INV-23")]
+    public async Task Apelido_do_cliente_nunca_aparece_na_perspectiva_do_cliente()
+    {
+        // Decisões 57 e 58: o apelido é só do painel. Definido pela supervisão, não sai pelas rotas do cliente simulado.
+        await using var host = await HostLaboratorioDeTeste.CriarAsync(f, comEntrada: true);
+        const string waId = "55000424242";
+        const string apelido = "Apelido Interno QA";
+        var token = await AbrirAsync(host, f.AdminA.Chave, LaboratorioFixture.NumeroA1, waId);
+        var envio = await host.Cliente(sessao: token).PostAsJsonAsync("/laboratorio/cliente/mensagens", new { texto = "Qual o horário de atendimento?" });
+        Assert.Equal(HttpStatusCode.OK, envio.StatusCode);
+        await host.ProcessarFilaDaIaAsync();
+        var lista = await host.Cliente(f.AdminA.Chave).GetFromJsonAsync<JsonElement>("/supervisao/conversas");
+        var conversa = Assert.Single(lista.EnumerateArray(), c => c.GetProperty("waIdCliente").GetString() == waId).GetProperty("id").GetGuid();
+
+        var definido = await host.Cliente(f.AdminA.Chave).PostAsJsonAsync($"/supervisao/conversas/{conversa}/apelido", new { apelido });
+        Assert.Equal(HttpStatusCode.OK, definido.StatusCode);
+        var outra = await host.Cliente(sessao: token).PostAsJsonAsync("/laboratorio/cliente/mensagens", new { texto = "E no sábado?" });
+        await host.ProcessarFilaDaIaAsync();
+
+        var caixa = await (await host.Cliente(sessao: token).GetAsync(new Uri("/laboratorio/cliente/mensagens", UriKind.Relative))).Content.ReadAsStringAsync();
+        Assert.DoesNotContain(apelido, caixa, StringComparison.Ordinal);
+        Assert.DoesNotContain(apelido, await outra.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [Trait("Regra", "INV-10")]
     [InlineData(LaboratorioFixture.NumeroB1)]

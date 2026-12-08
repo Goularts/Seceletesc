@@ -67,16 +67,16 @@ export function Simulador() {
       <div className="duas-colunas">
         <Painel titulo="Abrir janela de cliente">
           <form className="formulario" onSubmit={(e) => { e.preventDefault(); void abrir(); }}>
-            <label>Número da empresa
+            <label>ID controle (número de atendimento da empresa)
               <Carregado res={numeros.res}>
-                {(ns) => ns.length === 0 ? <Vazio>Nenhum número do laboratório nesta empresa.</Vazio> : (
+                {(ns) => ns.length === 0 ? <Vazio>Nenhum ID controle do laboratório nesta empresa.</Vazio> : (
                   <select value={numeroEscolhido} onChange={(e) => setNumero(e.target.value)}>
                     {ns.map((n) => <option key={n.numero} value={n.numero}>{n.numero}{n.operacional ? '' : ' (inativo)'}</option>)}
                   </select>
                 )}
               </Carregado>
             </label>
-            <label>waId fictício
+            <label>Número do cliente (waId fictício)
               <span className="linha-botoes">
                 <input className="mono" value={waId} maxLength={13} onChange={(e) => setWaId(e.target.value.replace(/\D/g, ''))} />
                 <button type="button" className="secundario" onClick={() => setWaId(gerarWaIdFicticio())}>gerar</button>
@@ -99,7 +99,7 @@ export function Simulador() {
             <ul className="lista-simples">
               {fechadas.map((j) => (
                 <li key={j.local}>
-                  <Mono>{j.waId}</Mono> → <Mono>{j.numero}</Mono>{' '}
+                  <Mono>{j.waId}</Mono> → ID controle <Mono>{j.numero}</Mono>{' '}
                   <button type="button" onClick={() => { mudar(j.local, { fechada: false, minimizada: false }); frente(j.local); }}>reabrir</button>{' '}
                   <button type="button" className="secundario" onClick={() => void encerrar(j)}>encerrar sessão</button>
                 </li>

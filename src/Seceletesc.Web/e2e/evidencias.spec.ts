@@ -20,7 +20,7 @@ test.describe('evidências visuais do laboratório', () => {
 
   async function abrirJanela(page: Page, numeroIndice: number) {
     await page.getByRole('link', { name: 'Simulador' }).click();
-    const select = page.getByLabel('Número da empresa');
+    const select = page.getByLabel(/ID controle/);
     await expect(select.locator('option').first()).toBeAttached();
     const valores = await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     await select.selectOption(valores[Math.min(numeroIndice, valores.length - 1)]);

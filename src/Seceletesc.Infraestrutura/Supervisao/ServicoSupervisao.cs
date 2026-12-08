@@ -69,7 +69,8 @@ public sealed record ResumoConversa(
     Guid Id, string WaIdCliente, string Estado, long VersaoEstado, DateTimeOffset? UltimaMensagemClienteEm,
     bool DentroDaJanela24h, bool MarcadaRetomadaHumana, DateTimeOffset? RetomadaEncerradaEm, string? RetomadaMotivo, Guid? AtribuidaA,
     string? NumeroEmpresa = null, int MensagensForaDeOperacao = 0, DateTimeOffset? UltimaForaDeOperacaoEm = null,
-    int SinaisPendentes = 0, int EnviosCanceladosNaReativacao = 0, int EnviosCanceladosNumeroInativo = 0)
+    int SinaisPendentes = 0, int EnviosCanceladosNaReativacao = 0, int EnviosCanceladosNumeroInativo = 0,
+    Guid? ClienteId = null, string? ApelidoCliente = null)
 {
     /// <summary>Mensagens canceladas porque o número estava inativo na hora do envio (decisão 54): sinal, sem transferência.</summary>
     public bool TemEnvioCanceladoNumeroInativo => EnviosCanceladosNumeroInativo > 0;
@@ -179,9 +180,15 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             // Da fila, o atendente vê o telefone só parcialmente: o dado do cliente é de quem pegar o atendimento (G4).
             return usuario.PodeGerirAtendimento
                 ? resumos
-                : resumos.Select(r => r.AtribuidaA == usuario.Id ? r : r with { WaIdCliente = OcultarTelefone(r.WaIdCliente) }).ToList();
+                : resumos.Select(r => r.AtribuidaA == usuario.Id ? r : Ocultar(r)).ToList();
         }, ct);
     }
+
+    /// <summary>
+    /// Linha com o telefone parcialmente oculto (decisão 53): sem o id do cliente e sem o apelido, que permitiriam
+    /// ligar a conversa a um contato fora da visão do usuário (QA-01, revisão preventiva, seguranca 2).
+    /// </summary>
+    internal static ResumoConversa Ocultar(ResumoConversa r) => r with { WaIdCliente = OcultarTelefone(r.WaIdCliente), ClienteId = null, ApelidoCliente = null };
 
     internal static string OcultarTelefone(string waId) => waId.Length <= 4 ? new string('*', waId.Length) : new string('*', waId.Length - 4) + waId[^4..];
 
@@ -775,6 +782,76 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
 
     private static bool ContemDadoProtegido(string texto) => DetectorDadosProtegidos.Mascarar(texto).Ocorrencias.Count > 0;
 
+    public const int TamanhoMaximoApelido = 60;
+
+    // Controle, formato (bidi, invisíveis, tags), separadores de linha, uso privado e não atribuídos (revisão final do
+    // QA, seguranca 4). Telefone: ver MaximoDigitosApelido.
+    private static readonly System.Text.RegularExpressions.Regex ApelidoProibido = new(
+        @"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}]",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    // Telefone escrito de qualquer jeito ("(48) 99999-0000", "+55.48..."): 7 dígitos ou mais no total são recusados
+    // (revisão final do QA, seguranca 1 e guardião 1). O CHECK da tabela confere o mesmo total.
+    private const int MaximoDigitosApelido = 6;
+
+    /// <summary>
+    /// Apelido do cliente da conversa (decisão 58): rótulo por contato da empresa, só para o painel. Vazio remove.
+    /// Quem pode atuar na conversa define; atendente não sobrescreve o de outra pessoa (o banco confere de novo,
+    /// com a autoria da transação). Nunca chega ao motor nem ao cliente: o app e o worker não leem a tabela.
+    /// </summary>
+    public async Task<ResultadoOperacao> DefinirApelidoAsync(UsuarioSupervisao usuario, Guid conversaId, string? apelido, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(usuario);
+        var valor = string.IsNullOrWhiteSpace(apelido) ? null : apelido.Normalize(NormalizationForm.FormC).Trim();
+        if (valor is not null && (valor.Length > TamanhoMaximoApelido || ApelidoProibido.IsMatch(valor)
+            || valor.Count(char.IsAsciiDigit) > MaximoDigitosApelido || ContemDadoProtegido(valor)))
+        {
+            return ResultadoOperacao.Invalida($"apelido com até {TamanhoMaximoApelido} caracteres, sem dado protegido, telefone ou caractere de controle");
+        }
+
+        return await _executor.ExecutarAutenticadoAsync(usuario.TenantId, usuario.Credencial, async (c, tx, t) =>
+        {
+            Guid cliente;
+            await using (var cmd = RepositorioNucleo.Cmd(c, tx, "select cliente_id, atribuida_a from conversas where id = @id"))
+            {
+                cmd.Parameters.AddWithValue("id", conversaId);
+                await using var r = await cmd.ExecuteReaderAsync(t).ConfigureAwait(false);
+                if (!await r.ReadAsync(t).ConfigureAwait(false) || !PodeAtuar(usuario, r.IsDBNull(1) ? null : r.GetGuid(1)))
+                {
+                    return ResultadoOperacao.NaoEncontrada;
+                }
+
+                cliente = r.GetGuid(0);
+            }
+
+            if (!usuario.PodeGerirAtendimento)
+            {
+                await using var anterior = RepositorioNucleo.Cmd(c, tx,
+                    "select definido_por from apelidos_cliente where cliente_id = @cl order by id desc limit 1");
+                anterior.Parameters.AddWithValue("cl", cliente);
+                if (await anterior.ExecuteScalarAsync(t).ConfigureAwait(false) is Guid quem && quem != usuario.Id)
+                {
+                    return ResultadoOperacao.Proibida("o apelido foi definido por outra pessoa: só supervisor ou administrador o altera");
+                }
+            }
+
+            await using (var cmd = RepositorioNucleo.Cmd(c, tx,
+                "insert into apelidos_cliente (tenant_id, cliente_id, apelido, definido_por) values (@t, @cl, @a, @u)"))
+            {
+                cmd.Parameters.AddWithValue("t", usuario.TenantId);
+                cmd.Parameters.AddWithValue("cl", cliente);
+                cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)valor ?? DBNull.Value });
+                cmd.Parameters.AddWithValue("u", usuario.Id);
+                await cmd.ExecuteNonQueryAsync(t).ConfigureAwait(false);
+            }
+
+            // Auditoria sem o texto: o histórico com o valor fica na própria tabela, sob o mesmo controle de leitura.
+            await RepositorioNucleo.InserirEventoAsync(c, tx, usuario.TenantId, conversaId, "cliente_apelido_definido",
+                new { usuario = usuario.Id, cliente, removido = valor is null }, t).ConfigureAwait(false);
+            return new ResultadoOperacao(SituacaoOperacao.Ok, Id: conversaId);
+        }, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Atendente atua só no que está atribuído a ele; supervisor e administrador, em toda a empresa.</summary>
     internal static bool PodeAtuar(UsuarioSupervisao usuario, Guid? atribuidaA) => usuario.PodeGerirAtendimento || atribuidaA == usuario.Id;
 
@@ -827,7 +904,8 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
     private const string SelectResumo = """
         select cv.id, cl.wa_id, cv.estado, cv.versao_estado, cv.ultima_mensagem_cliente_em, cv.marcada_retomada_humana,
                cv.cliente_id, cv.tenant_id, cv.liberada_em, cv.retomada_encerrada_em, cv.retomada_motivo, cv.atribuida_a, cv.numero_empresa,
-               fo.quantidade, fo.ultima, fo.pendentes, ec.cancelados, ec.inativo
+               fo.quantidade, fo.ultima, fo.pendentes, ec.cancelados, ec.inativo,
+               (select a.apelido from apelidos_cliente a where a.tenant_id = cv.tenant_id and a.cliente_id = cv.cliente_id order by a.id desc limit 1)
           from conversas cv join clientes cl on cl.id = cv.cliente_id
           cross join lateral (
             select count(*)::int as quantidade, max(m.ocorrida_em) as ultima, (count(*) filter (where v.mensagem_id is null))::int as pendentes
@@ -854,7 +932,8 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
                 ultima, r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetBoolean(5), r.IsDBNull(12) ? null : r.GetString(12));
             lista.Add(new ResumoConversa(conversa.Id, r.GetString(1), estado, conversa.VersaoEstado, ultima, conversa.DentroDaJanela24h(agora), conversa.MarcadaRetomadaHumana,
                 r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetGuid(11),
-                r.IsDBNull(12) ? null : r.GetString(12), r.GetInt32(13), r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), r.GetInt32(15), r.GetInt32(16), r.GetInt32(17)));
+                r.IsDBNull(12) ? null : r.GetString(12), r.GetInt32(13), r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), r.GetInt32(15), r.GetInt32(16), r.GetInt32(17),
+                conversa.ClienteId, r.IsDBNull(18) ? null : r.GetString(18)));
         }
 
         return lista;

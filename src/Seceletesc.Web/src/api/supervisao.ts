@@ -98,6 +98,8 @@ export class ApiSupervisao {
     if (!mensagens.every(ehGuid)) return ID_INVALIDO<ResultadoAcao>();
     return this.#conversa<ResultadoAcao>(id, '/sinais/visto', { metodo: 'POST', corpo: { mensagens } });
   }
+  /** Apelido do cliente da conversa (decisão 58); vazio remove. */
+  definirApelido(id: string, apelido: string) { return this.#conversa<ResultadoAcao>(id, '/apelido', { metodo: 'POST', corpo: { apelido } }); }
   encerrarRetomada(id: string, motivo: string) { return this.#conversa<ResultadoAcao>(id, '/encerrar-retomada', { metodo: 'POST', corpo: { motivo } }); }
   minhasNaoEnviadas() { return this.#chamar<MensagemNaoEnviada[]>('/supervisao/minhas-mensagens-nao-enviadas'); }
   ocorrencias() { return this.#chamar<OcorrenciaWhatsApp[]>('/supervisao/whatsapp/ocorrencias'); }
@@ -116,6 +118,10 @@ export class ApiSupervisao {
   }
   aprovar(id: string, versaoProposta: number, permissoes: PermissoesConhecimento) {
     return this.#conhecimento<ResultadoAcao>(id, '/aprovar', { metodo: 'POST', corpo: { versaoProposta, permissoes } });
+  }
+  /** Nova versão pendente; a vigente continua valendo até a aprovação. */
+  editar(id: string, versaoBase: number, conteudo: string, permissoes: PermissoesConhecimento) {
+    return this.#conhecimento<ResultadoAcao>(id, '/editar', { metodo: 'POST', corpo: { versaoBase, conteudo, permissoes } });
   }
   rejeitar(id: string, motivo: string) { return this.#conhecimento<ResultadoAcao>(id, '/rejeitar', { metodo: 'POST', corpo: { motivo } }); }
   revogar(id: string, motivo: string) { return this.#conhecimento<ResultadoAcao>(id, '/revogar', { metodo: 'POST', corpo: { motivo } }); }

@@ -82,6 +82,10 @@ export interface ResumoConversa {
   temEnvioCanceladoNaReativacao: boolean;
   temMensagemForaDeOperacao: boolean;
   naFila: boolean;
+  /** Nulos onde o telefone sai parcialmente oculto (decisão 53). */
+  clienteId?: string | null;
+  /** Apelido do cliente, só para o painel (decisão 58). */
+  apelidoCliente?: string | null;
 }
 
 export interface MensagemConversa {
@@ -233,6 +237,14 @@ export interface ResumoConhecimento {
   temEdicaoPendente: boolean;
   criadoEm: string;
   precisaReavaliacao: boolean;
+  /** Abrangência da vigente aprovada; sem aprovada, a da proposta (v1). */
+  escopoTipo?: string | null;
+  escopoRef?: string | null;
+  escopoNumero?: string | null;
+  /** Vigente passou da validade: fora de uso. */
+  expirado?: boolean;
+  /** Conversa de onde a sugestão nasceu (para o atendente, só nas sugestões dele). */
+  conversaOrigem?: string | null;
 }
 
 export interface VersaoConhecimento {
@@ -247,6 +259,13 @@ export interface VersaoConhecimento {
   aprovadaEm: string | null;
   criadaEm: string;
   escopoNumero: string | null;
+  propostaPor?: string | null;
+  propostaPorNome?: string | null;
+  aprovadaPorNome?: string | null;
+  /** Só para supervisor e administrador. */
+  rejeitadaPorNome?: string | null;
+  rejeitadaEm?: string | null;
+  motivoRejeicao?: string | null;
 }
 
 export interface DetalheConhecimento {
@@ -270,7 +289,8 @@ export interface ResultadoAcao {
 }
 
 export const CLASSIFICACOES = ['Publico', 'Interno', 'Temporario', 'Cliente', 'Negociacao', 'Excecao', 'Restrito'] as const;
-export const ESCOPOS = ['Empresa', 'Cliente', 'Atendimento', 'Proposta'] as const;
+/** Escopos em uso. `Proposta` fica fora (decisão 18). */
+export const ESCOPOS = ['Empresa', 'Cliente', 'Atendimento'] as const;
 
 export interface Aviso {
   tipo: string;

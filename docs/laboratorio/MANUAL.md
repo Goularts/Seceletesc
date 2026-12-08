@@ -54,7 +54,7 @@ As abas:
 | **Simulador** | abre "janelas de cliente": é aqui que você escreve como se fosse o cliente no WhatsApp |
 | **Disparador** | gera muitas mensagens de vários clientes de uma vez e programa falhas de envio (só administrador) |
 | **Supervisão** | as filas da equipe: transferências pendentes, conversas sob controle humano, sinais |
-| **Conhecimento** | o que a IA pode usar para responder; sugerir, aprovar, rejeitar e revogar |
+| **Conhecimento** | o que a IA pode usar para responder, por assunto; criar, editar, aprovar, rejeitar, revogar (arquivar) e ver o histórico |
 | **Eventos e logs** | avisos em tempo real recebidos nesta aba |
 | **Configurações** | sessão, limitações e a lista dos modos do motor simulado |
 
@@ -63,11 +63,11 @@ As abas:
 ## 3. Roteiro 1: a IA responde sozinha (5 minutos)
 
 1. Vá em **Simulador**.
-2. Em "Abrir janela de cliente", escolha um número da empresa. O waId (telefone fictício do cliente) já vem gerado. Clique em **Abrir janela**.
+2. Em "Abrir janela de cliente", escolha um **ID controle** (número de atendimento da empresa). O waId (telefone fictício do cliente) já vem gerado. Clique em **Abrir janela**.
 3. Aparece uma janelinha de chat. Ela pode ser arrastada pela barra de título, minimizada (–) e fechada (×). Fechar a janela não apaga o histórico.
 4. Escreva como o cliente: **"Qual o horário de atendimento?"** e aperte Enter.
 5. Em poucos segundos chega a resposta da empresa, com o horário cadastrado no conhecimento. Os tiques mostram o status: enviada, entregue, lida.
-6. Vá em **Atendimentos** e clique na conversa (o waId da janela). Veja:
+6. Vá em **Atendimentos** e clique na conversa (o waId da janela, na coluna **Número**). As colunas são **Cliente** (apelido editável), **Número** (telefone do contato) e **ID controle**. Veja:
    - **Mensagens**: a do cliente (marcada "texto não confiável") e a da empresa;
    - **Decisões do backend**: a resposta foi *aprovada* pelo validador;
    - **Envios**: o envio e o status que voltou pelo webhook;
@@ -102,7 +102,7 @@ Continuando a conversa do roteiro 2, em **Atendimentos**, painel **Ações**:
 2. **Responder ao cliente**: escreva, por exemplo, "A consulta particular custa R$ 200" e clique em **Responder**. A mensagem aparece na janela do cliente. A resposta humana também passa pelas proteções de dados do backend.
 3. Teste: na janela do cliente, mande outra mensagem. A IA **não** responde, porque a conversa está com um humano.
 4. **Liberar para a IA**: a conversa volta ao *automático*. As mensagens recebidas enquanto ela estava com o humano não são respondidas retroativamente pela IA.
-5. **Orientação interna**: escreve uma orientação para a IA. Ela não vira fonte na hora: entra como sugestão **em revisão (REV)** na aba Conhecimento e só vale depois de aprovada.
+5. **Orientação interna**: escreve uma orientação para a IA. Ela não vira fonte na hora: entra como sugestão **em revisão (REV)** na aba Conhecimento e só vale depois de aprovada. O link "abrir a sugestão no Conhecimento" leva direto a ela, já ligada a esta conversa.
 
 As outras ações:
 - **Atribuir**: dá a conversa a um usuário específico. "Atribuir a mim" é o atalho.
@@ -138,15 +138,19 @@ Os dois últimos mostram o **limite honesto** do validador automático. Ele bloq
 
 ## 7. Roteiro 5: conhecimento (o que a IA pode dizer)
 
-1. Aba **Conhecimento**: a lista mostra os itens aprovados (Aurora: horário, endereço, agendamento, convênios).
-2. Formulário "Sugerir conhecimento":
+1. Aba **Conhecimento**: a lista é agrupada **por assunto** (Aurora: horário, endereço, agendamento, convênios). Cada linha é uma configuração, com a abrangência por extenso e a situação: **em uso**, **em revisão · não é usado**, **fora de uso** (validade vencida ou precisa reavaliação) ou **arquivado** (rejeitado ou revogado). O filtro "pendentes de revisão" mostra o que espera aprovação.
+2. Formulário "Nova configuração":
    - Assunto: `estacionamento`;
-   - Conteúdo: "A clínica tem estacionamento gratuito para pacientes."
+   - Conteúdo: "A clínica tem estacionamento gratuito para pacientes.";
+   - Abrangência: **Toda a empresa**, **Um cliente em um ID controle** ou **Somente uma conversa**, escolhidos em listas (sem digitar códigos).
 
-   Clique em **Sugerir**. O item entra **em revisão (REV)** e ainda **não** é usado.
-3. Clique no item e em **Aprovar**. Precisa de papel com permissão: teste com o atendente e veja a recusa, depois com o administrador.
-4. Para a IA responder sozinha sobre um assunto novo, ele também precisa estar entre os **assuntos autônomos** da política da empresa. Sem isso, mesmo com conhecimento aprovado, ela transfere. A política não é editada por esta interface: no laboratório, ela vem da preparação (Aurora: horário, endereço, agendamento, convênios; Boreal: horário, serviços). Ou seja, "estacionamento" fica aprovado, mas a conversa sobre ele ainda vai para um humano. Isso é o comportamento correto.
-5. **Revogar** tira o item de uso na hora. Informe um motivo.
+   Clique em **Criar configuração**. O item entra **em revisão (REV)** e ainda **não** é usado.
+3. Clique no item. O painel **Aprovar** compara a abrangência da origem, a que está em vigor e a que será gravada, e avisa quando há ampliação (só o administrador amplia). Precisa de papel com permissão: teste com o atendente e veja a recusa, depois com o administrador. A aprovação grava uma versão nova (por isso a v1 é a proposta e a v2 a aprovada); as versões ficam no **Histórico**, com autor, aprovador e datas.
+4. **Editar conteúdo ou permissões** cria uma versão pendente; a que está em vigor continua valendo até a nova ser aprovada.
+5. Para a IA responder sozinha sobre um assunto novo, ele também precisa estar entre os **assuntos autônomos** da política da empresa. Sem isso, mesmo com conhecimento aprovado, ela transfere. A política não é editada por esta interface: no laboratório, ela vem da preparação (Aurora: horário, endereço, agendamento, convênios; Boreal: horário, serviços). Ou seja, "estacionamento" fica aprovado, mas a conversa sobre ele ainda vai para um humano. Isso é o comportamento correto.
+6. **Revogar (arquivar)** tira o item de uso na hora, inclusive para mensagens já na fila. Informe um motivo e marque a confirmação. Nada é apagado: o item fica em "arquivadas", com o histórico.
+
+O passo a passo da homologação do QA (apelido do cliente e aprovação a partir de uma conversa) está em [qa-homologacao.md](qa-homologacao.md).
 
 ---
 

@@ -304,15 +304,15 @@ Nenhuma decisão humana pendente.
 
 **QA-01 e QA-02 (2026-12-08):**
 
-- [ ] QA-01: rótulos ID controle, Número e Cliente nas telas de atendimentos, supervisão, simulador e disparador, sem renomear API, entidades e colunas
-- [ ] QA-01: apelido por contato, com histórico append-only, autoria pelo banco, RLS de leitura e gravação por papel e atribuição, sem acesso do app e do worker, oculto junto com o telefone, recusado com dado protegido ou telefone, e fora do cliente simulado
-- [ ] B3: `clienteId` e apelido nulos no JSON da API onde o telefone sai oculto
-- [ ] QA-02: conhecimento por assunto e configuração, com histórico, nomes, situação em uso ou fora de uso, edição pendente à parte, arquivados e revogação explicada
-- [ ] QA-02: abrangência por extenso e seletores sem GUID; sem `Proposta`; origem pré-selecionada; ampliação destacada e exclusiva do administrador
+- [x] QA-01: rótulos ID controle, Número e Cliente nas telas de atendimentos, supervisão, simulador e disparador, sem renomear API, entidades e colunas — `Atendimentos.tsx`, `Supervisao.tsx`, `Simulador.tsx`, `Disparador.tsx`; contratos inalterados
+- [x] QA-01: apelido por contato, com histórico append-only, autoria pelo banco, RLS de leitura e gravação por papel e atribuição, sem acesso do app e do worker, oculto junto com o telefone, recusado com dado protegido ou telefone, e fora do cliente simulado — migração 0014; `QaF5Testes` (apelido: papel e atribuição, dado protegido e telefone formatado, app e worker 42501, banco recusa autoria alheia, outra empresa 404); `SessoesClienteTestes.Apelido_do_cliente_nunca_aparece_na_perspectiva_do_cliente`
+- [x] B3: `clienteId` e apelido nulos no JSON da API onde o telefone sai oculto — `Fila_com_telefone_oculto_nao_expoe_id_nem_apelido_do_cliente` (REG-030)
+- [x] QA-02: conhecimento por assunto e configuração, com histórico, nomes, situação em uso ou fora de uso, edição pendente à parte, arquivados e revogação explicada — `Conhecimento.tsx`; `conhecimento.test.ts` (situação); `Versoes_trazem_nomes_de_quem_propos_e_aprovou_so_da_propria_empresa`; `Atendente_nao_recebe_rejeicao_nem_origem_de_sugestao_de_outra_pessoa`
+- [x] QA-02: abrangência por extenso e seletores sem GUID; sem `Proposta`; origem pré-selecionada; ampliação destacada e exclusiva do administrador — `conhecimento.test.ts` (abrangência, Proposta, ampliação); aprovação pré-seleciona a v1 e exige confirmação para ampliar; backend recusa supervisor (`Supervisor_nao_amplia_escopo_de_orientacao_e_aprova_no_escopo_da_origem`)
 - [ ] QA-02.5 (422): orientação → aprovação "este cliente neste ID controle" pelo administrador, aprovada pela interface (e2e) e na integração; supervisor recusado ao ampliar
-- [ ] B1: escopo de cliente exige conversa do cliente naquele número (sugestão, edição e aprovação), com teste
-- [ ] B2: atendente só aponta escopo de cliente ou conversa atribuída a ele, com teste adversarial (outro atendente, outra empresa, GUID inexistente)
-- [ ] Função de nomes: nulo para outra empresa e sem `usuario_autenticado`; sem `execute` para o app e o worker
+- [x] B1: escopo de cliente exige conversa do cliente naquele número (sugestão, edição e aprovação), com teste — `Aprovacao_recusa_escopo_de_cliente_fora_do_numero_da_conversa_de_outra_empresa_e_proposta` (REG-028)
+- [x] B2: atendente só aponta escopo de cliente ou conversa atribuída a ele, com teste adversarial (outro atendente, outra empresa, GUID inexistente) — `Atendente_nao_aponta_conhecimento_para_cliente_ou_conversa_de_outro` (REG-029)
+- [x] Função de nomes: nulo para outra empresa e sem `usuario_autenticado`; sem `execute` para o app e o worker — `Versoes_trazem_nomes_...` e `Apelido_e_nomes_nunca_chegam_ao_app_nem_ao_worker`
 - [ ] Migração aditiva aplicada no laboratório sem recriar (`preparar`), com os dados preservados
 - [ ] Testes do portão, da interface e e2e aprovados; capturas de evidência; registro do QA atualizado com o roteiro manual
 
@@ -384,6 +384,12 @@ Nenhuma decisão humana pendente.
 | guardião 4 | catálogo atribuía bloqueio à injeção; categoria "não detectado" sem demonstração | corrigido (texto e modos de controle com teste) |
 | guardião 6 | contagens do atendente incluem a fila; teto de 200 na listagem | aceito (só contagens, sem conteúdo; o atendente já vê o resumo da fila pela decisão 53) |
 
+**QA-01 e QA-02 (2026-12-08):**
+- **Revisão final:** registro em `docs/desenvolvimento/revisoes/2026-12-08-f5-qa.md`. `guardiao-regras` deu APROVADO com 4 achados; `seguranca` deu 2 médios e 4 baixos. Todos corrigidos ou aceitos com motivo.
+- **Integração:** `QaF5Testes` e `SessoesClienteTestes`, 54/54. O portão completo roda depois das correções.
+- **Interface:** lint e tipos sem avisos; 58 testes unitários, incluindo `conhecimento.test.ts`.
+- **Ponta a ponta:** `e2e/qa-conhecimento.spec.ts`, com a regressão do 422 pela interface, a recusa ao supervisor e o apelido. Roda contra o laboratório depois que ele for reiniciado com a 0014.
+
 **Participação dos agentes:**
 - **Revisão preventiva:** `arquiteto`, `seguranca` e `guardiao-regras` (seção 4).
 - **`testes`:** testes do laboratório e 5 achados.
@@ -404,4 +410,5 @@ Nenhuma decisão humana pendente.
   - a caixa do cliente fica no transporte, com consulta da janela a cada 1 s;
   - o hub fica em `/laboratorio/tempo-real/hub`;
   - o simulador de cliente é só para supervisor e administrador.
+- **QA funcional (2026-12-08):** RT-013 (o 422 e as lacunas B1 a B3 só apareceram na homologação); regressões REG-027 a REG-030. Revisão final do QA com disposição de cada achado em `docs/desenvolvimento/revisoes/2026-12-08-f5-qa.md`. A migração 0014 foi ajustada (CHECK do telefone e trava por contato) antes de ser aplicada a qualquer banco persistente. Parar o servidor do laboratório em execução para aplicar a 0014 foi recusado pelo modo de permissões: o reinício fica com o Victor (`preparar` e `iniciar`), e o e2e e as capturas do QA rodam depois disso.
 - **Observação:** uma execução local do `testar.cjs` falhou uma vez em `Toda_regressao_registrada_tem_teste_ativo` porque leu uma DLL de teste antiga (as compilações intermediárias foram para outra pasta). A nova execução limpa passou. O CI sempre compila do zero.

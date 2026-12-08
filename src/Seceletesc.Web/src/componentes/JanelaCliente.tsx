@@ -119,7 +119,7 @@ export function JanelaCliente({ janela, modos, aoMudar, aoFechar, aoEncerrar, ao
     >
       <div className="janela-titulo" onPointerDown={iniciarArrasto} onPointerMove={mover} onPointerUp={soltar}>
         <span className="mono">{janela.waId}</span>
-        <span className="janela-numero mono">→ {janela.numero}</span>
+        <span className="janela-numero mono" title="ID controle (número de atendimento da empresa)">→ {janela.numero}</span>
         {janela.minimizada && <span className="selo selo-neutro">{quantidade}</span>}
         <span className="janela-botoes">
           <button type="button" aria-label={janela.minimizada ? 'restaurar' : 'minimizar'} onClick={() => aoMudar({ minimizada: !janela.minimizada })}>{janela.minimizada ? '▢' : '–'}</button>

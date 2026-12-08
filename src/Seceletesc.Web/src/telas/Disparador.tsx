@@ -76,8 +76,8 @@ function FormularioDisparo({ cenarios, limites, numeros, aoDisparar }: {
       </label>
       {sel && <p className="nota"><TextoExterno texto={sel.descricao} /></p>}
       <fieldset>
-        <legend>Números {limites && <span className="nota">(até {limites.numeros})</span>}</legend>
-        {numeros.length === 0 ? <Vazio>Nenhum número disponível.</Vazio> : numeros.map((n) => (
+        <legend>IDs controle {limites && <span className="nota">(até {limites.numeros})</span>}</legend>
+        {numeros.length === 0 ? <Vazio>Nenhum ID controle disponível.</Vazio> : numeros.map((n) => (
           <label key={n} className="inline">
             <input type="checkbox" checked={escolhidos.includes(n)} onChange={(e) => setEscolhidos((xs) => (e.target.checked ? [...xs, n] : xs.filter((x) => x !== n)))} />
             <Mono>{n}</Mono>
@@ -120,7 +120,7 @@ function LinhaExecucao({ e, aoMudar }: { e: Execucao; aoMudar: () => void }) {
         <TextoExterno texto={e.cenario} />
         <Mono><TextoExterno texto={e.id} /></Mono>
         <span className="nota">semente <Mono>{e.semente ?? e.parametros?.semente ?? '—'}</Mono></span>
-        {e.parametros && <span className="nota">clientes <Mono>{e.parametros.clientes ?? '—'}</Mono> · números <Mono>{e.parametros.numeros?.length ?? '—'}</Mono></span>}
+        {e.parametros && <span className="nota">clientes <Mono>{e.parametros.clientes ?? '—'}</Mono> · IDs controle <Mono>{e.parametros.numeros?.length ?? '—'}</Mono></span>}
       </div>
       <progress max={100} value={pct} aria-label="progresso" />
       <div className="execucao-numeros">
@@ -154,7 +154,7 @@ function FormularioFalha({ numeros }: { numeros: string[] }) {
 
   return (
     <form className="formulario" onSubmit={(e) => { e.preventDefault(); void programar.rodar(); }}>
-      <label>Número
+      <label>ID controle
         <select value={numero || numeros[0] || ''} onChange={(e) => setNumero(e.target.value)}>
           {numeros.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>

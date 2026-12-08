@@ -15,7 +15,7 @@ Registro consolidado das observações do QA do Laboratório (pedido do Victor, 
 - **QA-06:** inteligência conversacional;
 - **QA-07:** validação integrada e regressão.
 
-**Situação:** QA-01 e QA-02 em andamento. QA-03 em diante só depois da homologação dos dois.
+**Situação:** QA-01 e QA-02 implementados no PR #16, aguardando a homologação do Victor. QA-03 em diante só depois da homologação dos dois.
 
 **Onde fica cada coisa:**
 - defeitos e usabilidade compatíveis com a F5 ficam no PR #16;
@@ -26,18 +26,18 @@ Registro consolidado das observações do QA do Laboratório (pedido do Victor, 
 
 | Id | Tipo | Atual | Esperado | Causa | Solução | Testes | Situação |
 |---|---|---|---|---|---|---|---|
-| QA-01.1 | usabilidade | "Número" mostra o número da empresa e "Cliente" mostra o telefone do contato | "ID controle" = número de atendimento da empresa; "Número" = telefone do contato | rótulos da interface | rótulos trocados nas telas de atendimentos, supervisão, simulador e disparador; API, entidades e colunas sem mudança de nome | testes de interface e e2e | em implementação |
-| QA-01.2 | usabilidade (dado pessoal novo, autorizado) | não há nome para o cliente | campo "Cliente" editável (apelido), sem mudar a identidade técnica | não existia campo equivalente no domínio (conferido: `clientes` só tem `wa_id`) | tabela append-only `apelidos_cliente`, com histórico, autoria pelo banco, RLS por empresa e fora do alcance do motor de IA | integração (permissões, empresa, dado protegido, sem acesso do app e do worker) e e2e | em implementação |
+| QA-01.1 | usabilidade | "Número" mostra o número da empresa e "Cliente" mostra o telefone do contato | "ID controle" = número de atendimento da empresa; "Número" = telefone do contato | rótulos da interface | rótulos trocados nas telas de atendimentos, supervisão, simulador e disparador; API, entidades e colunas sem mudança de nome | testes de interface e e2e | implementado; aguarda homologação |
+| QA-01.2 | usabilidade (dado pessoal novo, autorizado) | não há nome para o cliente | campo "Cliente" editável (apelido), sem mudar a identidade técnica | não existia campo equivalente no domínio (conferido: `clientes` só tem `wa_id`) | tabela append-only `apelidos_cliente`, com histórico, autoria pelo banco, RLS por empresa e fora do alcance do motor de IA | integração (permissões, empresa, dado protegido, sem acesso do app e do worker) e e2e | implementado; aguarda homologação |
 
 ## QA-02: conhecimento, escopos e aprovações
 
 | Id | Tipo | Atual | Esperado | Causa | Solução | Testes | Situação |
 |---|---|---|---|---|---|---|---|
-| QA-02.1 | usabilidade | v1 e v2 com o mesmo texto, uma aprovada e outra não, parecendo dois conhecimentos | uma configuração por item, agrupada por assunto, com as versões no histórico | **não é duplicação:** a aprovação grava uma versão nova com as permissões de quem aprova (v1 = proposta, v2 = aprovada), conferido no banco do laboratório; a tela mostrava as versões soltas | lista por assunto; cada configuração com conteúdo, abrangência, situação e ações; histórico com rótulo, autor, aprovador e datas | testes de interface e e2e | em implementação |
-| QA-02.2 | usabilidade | não há edição pela tela; autores aparecem como GUID | editar, revisões pendentes, aprovar ou rejeitar, revogar (arquivar), histórico com nomes | tela incompleta; a API já tinha `editar` | formulário de edição (nova versão pendente, a vigente continua); filtro de pendentes; nomes de autor e aprovador pelo backend; grupo "Arquivados"; sem exclusão física | integração (nomes só da própria empresa) e e2e | em implementação |
-| QA-02.3 | usabilidade e regra | abrangência difícil de entender; `Proposta` oferecido | escolher entre toda a empresa, um ID controle, um cliente num ID controle | só existem `Empresa`, `Cliente` + número e `Atendimento`; `Proposta` está fora de uso (decisão 18) | oferecidos os três existentes, por extenso; `Proposta` removido. **"Todos os clientes de um ID controle" não existe:** ver decisões abaixo | testes de interface | em implementação |
-| QA-02.4 | usabilidade | "Referência do escopo (GUID)" digitada à mão | seletores com apelido, número e ID controle | interface | seletores a partir das conversas visíveis ao usuário; o backend continua validando | testes de interface e e2e | em implementação |
-| QA-02.5 | **defeito** | aprovação recusada: "Regra não atendida (422): cliente do escopo não encontrado" | aprovar no escopo do cliente da conversa de origem | **interface:** o escopo `Cliente` exige o id interno do cliente (que a tela não mostrava) e o número da empresa; o rótulo "Número do escopo (cliente)" levava a digitar o telefone. A validação do backend está correta e foi mantida. A tentativa recusada não gravou nada (conferido) | seletores e a opção "este cliente neste ID controle", resolvida a partir da conversa de origem | integração (aprovação válida; outra empresa, número errado, `Proposta` recusados) e e2e pela interface | em implementação |
+| QA-02.1 | usabilidade | v1 e v2 com o mesmo texto, uma aprovada e outra não, parecendo dois conhecimentos | uma configuração por item, agrupada por assunto, com as versões no histórico | **não é duplicação:** a aprovação grava uma versão nova com as permissões de quem aprova (v1 = proposta, v2 = aprovada), conferido no banco do laboratório; a tela mostrava as versões soltas | lista por assunto; cada configuração com conteúdo, abrangência, situação e ações; histórico com rótulo, autor, aprovador e datas | testes de interface e e2e | implementado; aguarda homologação |
+| QA-02.2 | usabilidade | não há edição pela tela; autores aparecem como GUID | editar, revisões pendentes, aprovar ou rejeitar, revogar (arquivar), histórico com nomes | tela incompleta; a API já tinha `editar` | formulário de edição (nova versão pendente, a vigente continua); filtro de pendentes; nomes de autor e aprovador pelo backend; grupo "Arquivados"; sem exclusão física | integração (nomes só da própria empresa) e e2e | implementado; aguarda homologação |
+| QA-02.3 | usabilidade e regra | abrangência difícil de entender; `Proposta` oferecido | escolher entre toda a empresa, um ID controle, um cliente num ID controle | só existem `Empresa`, `Cliente` + número e `Atendimento`; `Proposta` está fora de uso (decisão 18) | oferecidos os três existentes, por extenso; `Proposta` removido. **"Todos os clientes de um ID controle" não existe:** ver decisões abaixo | testes de interface | implementado; aguarda homologação |
+| QA-02.4 | usabilidade | "Referência do escopo (GUID)" digitada à mão | seletores com apelido, número e ID controle | interface | seletores a partir das conversas visíveis ao usuário; o backend continua validando | testes de interface e e2e | implementado; aguarda homologação |
+| QA-02.5 | **defeito** | aprovação recusada: "Regra não atendida (422): cliente do escopo não encontrado" | aprovar no escopo do cliente da conversa de origem | **interface:** o escopo `Cliente` exige o id interno do cliente (que a tela não mostrava) e o número da empresa; o rótulo "Número do escopo (cliente)" levava a digitar o telefone. A validação do backend está correta e foi mantida. A tentativa recusada não gravou nada (conferido) | seletores e a opção "este cliente neste ID controle", resolvida a partir da conversa de origem | integração (aprovação válida; outra empresa, número errado, `Proposta` recusados) e e2e pela interface | implementado; aguarda homologação |
 
 ## Decisões para a consulta consolidada
 
@@ -47,4 +47,34 @@ Não bloqueiam QA-01 nem QA-02.
 
 ## Como repetir os testes manualmente
 
-Ao concluir o QA-01 e o QA-02, este documento recebe o roteiro de homologação e as evidências.
+**Antes:** o servidor do laboratório precisa do código novo e da migração 0014 (só acrescenta; nada é apagado). No CMD, na pasta `C:\dev\Seceletesc`:
+
+1. encerre o servidor que estiver aberto (`Ctrl+C` na janela dele);
+2. `node ferramentas\laboratorio\laboratorio.cjs preparar` (aplica a migração sem recriar o banco);
+3. `node ferramentas\laboratorio\laboratorio.cjs iniciar` e abra `https://127.0.0.1:7443`.
+
+**Roteiro A: nomes e apelido (QA-01), como supervisor ou administrador**
+1. Simulador: abra uma janela de cliente e mande "Bom dia". O campo do número de atendimento da empresa agora se chama **ID controle**.
+2. Atendimentos: a lista tem as colunas **Cliente** (apelido ou "sem apelido"), **Número** (telefone do contato) e **ID controle**.
+3. Abra a conversa e clique em **editar apelido**. Tente `ligar 11987654321`: o backend recusa (422, parece telefone). Grave `Maria (recepção)`: aparece "apelido salvo" e o nome passa a aparecer na lista, em todos os IDs controle da empresa.
+4. Entre como **atendente**: na fila, as conversas não atribuídas mostram o telefone parcialmente oculto e **sem** o apelido. Em conversa atribuída a ele, o atendente define um apelido, mas não troca o que outra pessoa definiu (403).
+
+**Roteiro B: conhecimento a partir de uma conversa (QA-02 e o 422), como administrador**
+1. Atendimentos: abra uma conversa, escreva uma **orientação interna** (ex.: "O retorno do exame sai em até dois dias úteis") com um assunto e clique em **Orientar**.
+2. Clique em **abrir a sugestão no Conhecimento**. A tela mostra a configuração "em revisão · não é usado", a conversa de origem e o painel **Aprovar**.
+3. Em **Abrangência**, clique em **este cliente neste ID controle** (não há campo de GUID nem a opção "Proposta"). O seletor mostra o apelido ou o número do cliente e o ID controle. Aparece o aviso de ampliação em relação à origem.
+4. Marque **PUB · público** e clique em **Aprovar v1**. A situação passa a **em uso**. Antes, este passo dava "Regra não atendida (422): cliente do escopo não encontrado".
+5. Abra **Histórico**: v1 "proposta (orientação interna)" com o autor, e v2 "aprovação da v1" com quem aprovou e as datas.
+6. Clique em **Editar conteúdo ou permissões**, mude o texto e clique em **Propor edição**: aparece "edição pendente" e a versão em vigor continua valendo até ser aprovada. Rejeite-a com um motivo: a vigente continua em uso.
+7. **Revogar (arquivar)** só fica ativo depois de marcar a confirmação. A configuração revogada vai para o filtro "arquivadas" e nada é apagado.
+
+**Roteiro C: recusas (o backend decide), como supervisor**
+1. Repita os passos 1 a 3 do roteiro B como **supervisor**: o aviso diz que só o administrador amplia. Ao aprovar, o backend recusa (403).
+2. Clique em **esta conversa** e aprove: aceito, porque é o escopo da origem.
+
+**Testes automáticos:**
+- integração: `QaF5Testes` (14 casos: 422, B1, B2, B3, apelido, nomes);
+- interface: `src/Seceletesc.Web/src/testes/conhecimento.test.ts`;
+- navegador: `src/Seceletesc.Web/e2e/qa-conhecimento.spec.ts`, rodado contra o laboratório com `E2E_URL=https://127.0.0.1:7443`.
+
+**Regressões registradas:** REG-027 a REG-030. **Retrabalho:** RT-013.

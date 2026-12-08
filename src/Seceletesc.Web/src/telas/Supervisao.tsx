@@ -73,7 +73,7 @@ function Fila({ titulo, cor, res, aoMudar }: { titulo: string; cor: 'atencao' | 
       <Carregado res={res}>
         {(cs) => cs.length === 0 ? <Vazio>Fila vazia.</Vazio> : (
           <table className="tabela compacta">
-            <thead><tr><th>estado</th><th>cliente</th><th>número</th><th>atribuída</th><th></th></tr></thead>
+            <thead><tr><th>estado</th><th>Cliente</th><th>Número</th><th>ID controle</th><th>atribuída</th><th></th></tr></thead>
             <tbody>{cs.map((c) => <LinhaFila key={c.id} c={c} aoMudar={aoMudar} />)}</tbody>
           </table>
         )}
@@ -88,7 +88,8 @@ function LinhaFila({ c, aoMudar }: { c: ResumoConversa; aoMudar: () => void }) {
   return (
     <tr>
       <td><Estado estado={c.estado} />{c.naFila && <Selo cor="atencao">fila</Selo>}</td>
-      <td><a className="mono" href={hrefRota('atendimentos', c.id)}><TextoExterno texto={c.waIdCliente} /></a></td>
+      <td><a href={hrefRota('atendimentos', c.id)}>{c.apelidoCliente ? <TextoExterno texto={c.apelidoCliente} /> : <span className="nota">sem apelido</span>}</a></td>
+      <td className="mono"><TextoExterno texto={c.waIdCliente} /></td>
       <td className="mono"><TextoExterno texto={c.numeroEmpresa ?? '—'} /></td>
       <td><Mono>{c.atribuidaA ? curto(c.atribuidaA) : '—'}</Mono></td>
       <td>

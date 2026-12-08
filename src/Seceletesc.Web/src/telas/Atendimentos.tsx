@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useApp, useRecurso } from '../contexto';
-import type { DetalheConversa, MensagemConversa, ResumoConversa } from '../api/tipos';
+import type { DetalheConversa, MensagemConversa, ResultadoAcao as RespostaAcao, ResumoConversa } from '../api/tipos';
 import { Carregado, Estado, Mono, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
 import { hrefRota, navegar } from '../util/rotas';
 import { curto, dataHora, ehGuid, hora } from '../util/texto';
@@ -10,13 +10,14 @@ export function ListaConversas({ conversas, selecionada }: { conversas: ResumoCo
   return (
     <table className="tabela">
       <thead>
-        <tr><th>estado</th><th>cliente</th><th>número</th><th>sinais</th><th>atribuída</th><th>última do cliente</th></tr>
+        <tr><th>estado</th><th>Cliente</th><th>Número</th><th>ID controle</th><th>sinais</th><th>atribuída</th><th>última do cliente</th></tr>
       </thead>
       <tbody>
         {conversas.map((c) => (
           <tr key={c.id} className={c.id === selecionada ? 'selecionada' : ''} onClick={() => navegar('atendimentos', c.id)}>
             <td><Estado estado={c.estado} />{c.naFila && <Selo cor="atencao">fila</Selo>}</td>
-            <td><a href={hrefRota('atendimentos', c.id)} className="mono"><TextoExterno texto={c.waIdCliente} /></a></td>
+            <td><a href={hrefRota('atendimentos', c.id)}>{c.apelidoCliente ? <TextoExterno texto={c.apelidoCliente} /> : <span className="nota">sem apelido</span>}</a></td>
+            <td className="mono"><a href={hrefRota('atendimentos', c.id)}><TextoExterno texto={c.waIdCliente} /></a></td>
             <td className="mono"><TextoExterno texto={c.numeroEmpresa ?? '—'} /></td>
             <td>
               {c.temSinalPendente && <Selo cor="sinal">{c.sinaisPendentes} sinal</Selo>}
@@ -77,7 +78,7 @@ function DetalheConversaTela({ id }: { id: string }) {
       <Carregado res={res}>
         {(d) => (
           <>
-            <CabecalhoConversa d={d} />
+            <CabecalhoConversa d={d} aoMudar={reler} />
             <AcoesConversa d={d} aoMudar={reler} />
             <Painel titulo="Mensagens">
               <Mensagens mensagens={d.mensagens} selecionada={mensagemSel} aoSelecionar={setMensagemSel} />
@@ -133,14 +134,15 @@ export function corStatusEnvio(s: string): 'ok' | 'atencao' | 'falha' | 'neutro'
   return 'neutro';
 }
 
-function CabecalhoConversa({ d }: { d: DetalheConversa }) {
+function CabecalhoConversa({ d, aoMudar }: { d: DetalheConversa; aoMudar: () => void }) {
   const c = d.conversa;
   return (
     <Painel titulo={<>Conversa <Mono>{c.id}</Mono></>}>
       <dl className="propriedades">
         <dt>estado</dt><dd><Estado estado={c.estado} /> <span className="nota">versão <Mono>{c.versaoEstado}</Mono></span></dd>
-        <dt>cliente</dt><dd><Mono><TextoExterno texto={c.waIdCliente} /></Mono></dd>
-        <dt>número</dt><dd><Mono><TextoExterno texto={c.numeroEmpresa ?? '—'} /></Mono></dd>
+        <dt>Cliente</dt><dd><ApelidoCliente c={c} aoMudar={aoMudar} /></dd>
+        <dt>Número</dt><dd><Mono><TextoExterno texto={c.waIdCliente} /></Mono></dd>
+        <dt>ID controle</dt><dd><Mono><TextoExterno texto={c.numeroEmpresa ?? '—'} /></Mono></dd>
         <dt>atribuída a</dt><dd><Mono>{c.atribuidaA ?? '—'}</Mono>{c.naFila && <Selo cor="atencao">na fila</Selo>}</dd>
         <dt>janela 24 h</dt><dd>{c.dentroDaJanela24h ? <Selo cor="ok">dentro</Selo> : <Selo cor="atencao">fora</Selo>}</dd>
         <dt>sinais</dt>
@@ -161,6 +163,35 @@ function CabecalhoConversa({ d }: { d: DetalheConversa }) {
   );
 }
 
+/**
+ * Apelido do cliente (decisão 58): rótulo do contato só para o painel, em todos os números da empresa. Não muda o
+ * telefone nem a identidade; nunca vai ao cliente nem à IA. O backend decide quem pode alterar e guarda o histórico.
+ */
+function ApelidoCliente({ c, aoMudar }: { c: DetalheConversa['conversa']; aoMudar: () => void }) {
+  const { api } = useApp();
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState(c.apelidoCliente ?? '');
+  const salvar = useAcao(useCallback((v: string) => api.definirApelido(c.id, v), [api, c.id]), () => { setEditando(false); aoMudar(); });
+  if (!editando) {
+    return (
+      <span className="linha-botoes">
+        {c.apelidoCliente ? <strong><TextoExterno texto={c.apelidoCliente} /></strong> : <span className="nota">sem apelido</span>}
+        <button type="button" className="secundario" onClick={() => { setValor(c.apelidoCliente ?? ''); setEditando(true); }}>editar apelido</button>
+        <ResultadoAcao res={salvar.res} okTexto="apelido salvo" />
+      </span>
+    );
+  }
+  return (
+    <form className="linha-botoes" onSubmit={(e) => { e.preventDefault(); void salvar.rodar(valor); }}>
+      <input type="text" aria-label="apelido do cliente" value={valor} maxLength={60} onChange={(e) => setValor(e.target.value)} placeholder="ex.: Maria (recepção)" />
+      <button type="submit" disabled={salvar.ocupado}>Salvar</button>
+      <button type="button" className="secundario" onClick={() => setEditando(false)}>Cancelar</button>
+      <span className="nota">vale em todos os números da empresa; sem telefone ou documento; o histórico é mantido. Vazio remove.</span>
+      <ResultadoAcao res={salvar.res} okTexto="apelido salvo" />
+    </form>
+  );
+}
+
 function AcoesConversa({ d, aoMudar }: { d: DetalheConversa; aoMudar: () => void }) {
   const { api, sessao } = useApp();
   const c = d.conversa;
@@ -178,6 +209,8 @@ function AcoesConversa({ d, aoMudar }: { d: DetalheConversa; aoMudar: () => void
   const visto = useAcao(useCallback((ids: string[]) => api.marcarVisto(c.id, ids), [api, c.id]), aoMudar);
   const encerrar = useAcao(useCallback((m: string) => api.encerrarRetomada(c.id, m), [api, c.id]), aoMudar);
 
+  const idCriado = orientar.res?.ok ? (orientar.res.dados as RespostaAcao | undefined)?.id : null;
+  const sugestaoCriada = idCriado && ehGuid(idCriado) ? idCriado : null;
   const sinalizadas = d.mensagens.filter((m) => m.foraDeOperacao && !m.vistaPor && ehGuid(m.id)).map((m) => m.id);
 
   return (
@@ -207,6 +240,9 @@ function AcoesConversa({ d, aoMudar }: { d: DetalheConversa; aoMudar: () => void
           <label>Assunto<input type="text" value={assunto} maxLength={100} onChange={(e) => setAssunto(e.target.value)} /></label>
           <button type="submit" disabled={orientar.ocupado}>Orientar</button>
           <ResultadoAcao res={orientar.res} />
+          {sugestaoCriada && (
+            <a href={hrefRota('conhecimento', sugestaoCriada)}>abrir a sugestão no Conhecimento (já ligada a esta conversa)</a>
+          )}
         </form>
         <div className="acao acao-larga">
           <label>Atribuir a (id do usuário)
