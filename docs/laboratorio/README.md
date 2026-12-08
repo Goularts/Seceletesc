@@ -1,5 +1,7 @@
 # Laboratório de Atendimento Seceletesc (F5)
 
+> **Primeira vez? Leia o [Manual de uso](MANUAL.md)**: roteiros passo a passo pelas telas.
+
 Ambiente local e fictício para operar, observar e experimentar o atendimento sobre a arquitetura real. Usa os mesmos serviços da API: webhook assinado, filas, validador, gateway e travas da M2, supervisão e conhecimento.
 
 Só duas peças são trocadas:
@@ -99,5 +101,5 @@ A aprovação do validador mede a **estrutura** do atendimento (o que o backend 
 - **Operador da plataforma:** sem login na interface (decisão 38). As operações de operador ficam na ferramenta local, e a interface as mostra como limitação.
 - **Disparador:** a semente reproduz as mensagens e o ritmo, não o desfecho, que depende da concorrência e do relógio.
 - **Cenários da M2:** os que exigem operação de operador (pausar número, reativar, desconectar) são cobertos pelos testes de integração, não pela interface.
-- **Caixas dos clientes:** ficam em memória e em `caixas.json`. O histórico real é o do banco.
+- **Caixas dos clientes:** ficam só em memória e somem ao reiniciar o servidor. O histórico real é o do banco.
 - **Dados:** use só dados inventados. O risco de alguém colar uma conversa real fica ligado à pendência de retenção e LGPD.
