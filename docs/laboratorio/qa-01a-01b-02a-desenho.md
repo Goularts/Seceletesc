@@ -153,6 +153,46 @@ Unificar na experiência do usuário. O conhecimento permanente passa a ter trê
 - nenhum item passa a outro número ou empresa;
 - testes de não ampliação acompanham a mudança.
 
+### 4.3 Seleção de abrangência na tela (diretrizes de 2026-12-10)
+
+**Pergunta:** "A quem se aplica este conhecimento?". Seleção única (radio): cada configuração tem uma única abrangência.
+
+| Opção | Campos que aparecem logo abaixo da própria opção | Disponível |
+|---|---|---|
+| Toda a empresa | nenhum | QA-02A |
+| Um número da empresa | seletor de ID controle | **só com o QA-03** (decisão 59). Até lá a opção **não aparece**: uma opção sem suporte do backend pareceria funcionar |
+| Um cliente específico | seletor de ID controle e, em seguida, seletor de cliente | QA-02A |
+
+**Seletores:**
+
+| Seletor | Mostra | Fonte |
+|---|---|---|
+| Número | ID controle, apelido do número e telefone de atendimento, quando houver e o papel puder ver | cadastro de números (QA-01B). Sem lista paralela |
+| Cliente | apelido do cliente e telefone, completo ou parcialmente oculto conforme o papel; só os contatos com conversa no ID controle escolhido **e** visíveis ao usuário | clientes e conversas cadastrados. Sem lista paralela |
+
+**Comportamento dos seletores:**
+- os dois têm busca por texto;
+- a lista vem do servidor, paginada e já filtrada pelas permissões. Hoje a tela monta a lista a partir das 200 primeiras conversas; isso sai;
+- trocar o ID controle limpa o cliente;
+- trocar a abrangência limpa os campos que deixaram de valer;
+- nenhum GUID ou identificador técnico é digitado;
+- no laboratório, os seletores usam os registros fictícios existentes; em produção, só os da empresa autenticada.
+
+**Backend:**
+- novas consultas de leitura, com busca e paginação, sobre os cadastros existentes, sem tabela nova: números da empresa (com apelido e telefone) e clientes de um número visíveis ao usuário;
+- todo vínculo continua validado no servidor na criação, na edição e na aprovação: número da empresa, cliente com conversa naquele número (decisão 39), atribuição do atendente (decisão 27), ampliação só pelo administrador.
+
+**Resumo antes de gravar:**
+- antes de criar, editar ou aprovar, a tela mostra uma frase com a abrangência, montada só com nomes;
+- exemplos:
+  - "Aplicável a toda a Ótica Sol."
+  - "Aplicável a todos os clientes do CTRL-002 — Loja Shopping." (com o QA-03)
+  - "Aplicável exclusivamente à Maria no CTRL-002 — Loja Shopping."
+- a frase usa o nome fantasia (QA-01A), o apelido do número (QA-01B) e o apelido do cliente. Sem apelido, usa o telefone conforme o papel (parcialmente oculto para o atendente, quando for o caso);
+- na aprovação, a frase aparece junto da comparação origem / em vigor / proposta / será gravado, que já existe, e ao lado do botão.
+
+**Categorias:** radio, campos junto à opção, limpeza e resumo são **[UI]**; as consultas com busca e paginação são **[BE]** (dados existentes, endpoint novo); o nome da empresa e o apelido do número dependem do QA-01A e do QA-01B **[DOM]**.
+
 ## 5. Precedência do conhecimento
 
 ### 5.1 Hoje
@@ -167,13 +207,28 @@ Não há precedência:
 - a Maria pode receber "10 dias", e outro cliente não recebe "5 dias", porque o isolamento funciona;
 - o problema é a escolha errada, não vazamento.
 
-### 5.2 Proposta (decisão D-QA-5)
+### 5.2 Proposta (decisão 63, complementada pela decisão 64)
 
-Escolher, **por assunto normalizado**, só o nível mais específico que tenha item elegível para aquela conversa: cliente no ID controle, depois ID controle (quando existir), depois empresa.
+O mais específico prevalece, mas só sobre o que um humano declarou que ele **substitui**. Ordem dos níveis: cliente no ID controle, depois ID controle (quando existir), depois empresa.
 
-**Como funciona:**
-- os itens dos níveis mais gerais no mesmo assunto não vão ao motor;
-- o validador passa a recusar uma fonte superada, com o novo motivo `FonteSuperada`, e a resposta bloqueada vai à supervisão, sem regenerar.
+**Como se sabe que um geral foi superado (decisão 64):**
+- ao aprovar um item específico, a tela lista os itens aprovados de nível mais geral do mesmo assunto ou de assunto parecido;
+- quem aprova marca quais deles o novo item **substitui**;
+- a marcação é gravada na versão aprovada, com autor e data, e entra no histórico;
+- não marcado = complementar: continua indo ao motor junto com o específico;
+- nada é inferido do título: a comparação de assunto só serve para sugerir a lista. Com o QA-03, a sugestão passa a usar o identificador do assunto.
+
+**Como funciona no atendimento:**
+- antes de montar o contexto, o servidor retira os itens gerais substituídos por um específico **elegível naquela conversa**;
+- o motor nunca vê o geral superado;
+- o validador continua conferindo a fonte citada e passa a recusar uma fonte superada, com o motivo novo `FonteSuperada`. A resposta bloqueada vai à supervisão, sem regenerar;
+- a substituição vale só onde o específico vale: para os outros clientes e números, o geral continua inteiro.
+
+**Exemplo:**
+- o global "Entrega: prazo de 10 dias; frete grátis acima de R$ 200" e o da Maria "Entrega: prazo de 5 dias";
+- se quem aprova marcar o global como substituído, a Maria perde também a parte do frete;
+- por isso a tela avisa quando o geral marcado trata de mais de uma coisa, e sugere dividi-lo em dois itens ("prazo" e "frete") antes de aprovar;
+- sem a marcação, os dois vão ao motor, como hoje.
 
 **Limites que não mudam:**
 - o item específico só é considerado depois de passar em todas as regras atuais: aprovado, vigente, escopo, validade, classificação permitida pela política, NEG e EXC só de cliente com validade, CLI só se a política permitir;
@@ -181,12 +236,12 @@ Escolher, **por assunto normalizado**, só o nível mais específico que tenha i
 - **conhecimento específico nunca concede autoridade.** Ele não libera assunto, classificação nem compromisso que a política não libere: só substitui o conteúdo geral do mesmo assunto;
 - item específico expirado ou revogado deixa de ser elegível, e o geral volta a valer automaticamente. Isso é o comportamento esperado; a tela avisa quando um geral está "coberto" por específicos.
 
-**Limitação:**
-- a precedência depende de o assunto estar escrito igual (normalizado);
-- com assuntos diferentes ("prazo" e "prazo de entrega"), os dois itens continuam indo ao motor;
-- a lista fechada de assuntos do QA-03 resolve isso. Até lá, a tela de aprovação avisa quando já existe item aprovado de outro nível com assunto parecido.
+**Limitações:**
+- a substituição depende de quem aprova marcar; sem marcação, geral e específico vão juntos ao motor (comportamento de hoje);
+- a lista sugerida usa o assunto normalizado até o QA-03 e pode deixar de mostrar um item com título muito diferente. A tela permite procurar qualquer item geral aprovado.
 
 **Alternativas avaliadas:**
+- substituir automaticamente todo geral do mesmo assunto: rejeitada (decisão 64), porque perde os complementares;
 - entregar os dois, marcados com o nível, e deixar o modelo escolher: depende do modelo, por isso é rejeitada;
 - em conflito, sempre transferir para um humano: é mais seguro, mas gera transferência desnecessária, contra a decisão 32.
 
@@ -198,6 +253,7 @@ Escolher, **por assunto normalizado**, só o nível mais específico que tenha i
 | D-QA-3 | Etapas do número e o painel do laboratório | as etapas continuam **só do operador** (no laboratório, a ferramenta, dentro da D-LAB-1); o administrador da empresa edita o apelido e a finalidade; o painel mostra as situações e, no laboratório, o comando exato da ferramenta. *Alternativa:* ampliar a D-LAB-1 para botões no painel do laboratório, que é delegação nova |
 | D-QA-4 | Unificar "esta conversa" com "cliente no ID controle" na tela, sem migrar dados | sim |
 | D-QA-5 | Precedência do mais específico, por assunto | sim, com `FonteSuperada` no validador |
+| D-QA-6 | Como se sabe que um geral foi superado (2026-12-10) | quem aprova declara a substituição (decisão 64) |
 
 ## 7. Plano de execução (depois das decisões e da homologação do QA-01/QA-02)
 
@@ -207,8 +263,8 @@ Proposta de sequência, cada etapa com plano de marco próprio. Nenhuma toca o P
 |---|---|---|---|
 | 1 | `feat/qa-01a-empresa` | perfil da empresa, configuração inicial, nome no lugar do GUID, laboratório com empresa nova | alto (migração e permissão) |
 | 2 | `feat/qa-01b-numeros` | telefone de exibição, apelido e finalidade do número, verificação simulada no laboratório, área Números, apelido nas telas | alto (números e envio) |
-| 3 | `feat/qa-02a-escopos` | unificação na tela; orientação nasce como cliente no ID controle; precedência e `FonteSuperada` | alto (conhecimento e envio) |
-| 4 | com o QA-03 | escopo por ID controle (decisão 59) e lista fechada de assuntos | alto |
+| 3 | `feat/qa-02a-escopos` | unificação na tela; "A quem se aplica" com campos junto à opção, seletores com busca e resumo da abrangência; orientação nasce como cliente no ID controle; substituição declarada na aprovação, filtro antes do motor e `FonteSuperada` | alto (conhecimento e envio) |
+| 4 | com o QA-03 | escopo por ID controle (decisão 59), opção "Um número da empresa" na tela, identificador de assunto na sugestão de substituição | alto |
 
 **Dependências e reaproveitamento:**
 - o apelido do número reaproveita o desenho de `apelidos_cliente` (append-only, autoria pelo banco, validação de dado protegido);
@@ -218,4 +274,9 @@ Proposta de sequência, cada etapa com plano de marco próprio. Nenhuma toca o P
 
 **Laboratório:**
 - todas as migrações só acrescentam colunas e tabelas;
-- `preparar` as aplica sem recriar o banco; os dados atuais e o QA manual continuam.
+- `preparar` as aplica sem recriar o banco; os dados atuais e o QA manual continuam. Conferido no código da ferramenta em 2026-12-10:
+  - o banco só é criado se não existir;
+  - os dados fictícios só são criados se `dados.json` não existir;
+  - a semente só é criada se `semente.json` não existir;
+  - as migrações rodam só as pendentes;
+  - nada apaga. Só `recriar` apaga o banco, e esse não é usado sem autorização.

@@ -52,6 +52,8 @@ Diagnóstico e desenho em `qa-01a-01b-02a-desenho.md`. Nada implementado; cada u
 | QA-01B.1 | regra (nova funcionalidade) | o número aparece só como `phone_number_id` | área "Números de atendimento" com etapas separadas | `tenant_numeros_whatsapp` não tem telefone de exibição, apelido, finalidade nem verificação | colunas novas, verificação simulada no laboratório e real só na M3; apelido do número nas telas | desenho; D-QA-3 decidida (decisão 61); aguarda homologação do QA-01 e QA-02 |
 | QA-02A.1 | usabilidade e regra | "esta conversa" e "este cliente neste ID controle" parecem iguais | três níveis permanentes: global, ID controle, cliente no ID controle | a conversa é única por empresa, cliente e número: os dois escopos alcançam o mesmo conjunto; só diferem numa borda de permissão | unificar na tela sem migrar dados; orientação nasce como cliente no ID controle | desenho; D-QA-4 decidida (decisão 62); aguarda homologação do QA-01 e QA-02 |
 | QA-02A.2 | regra | sem precedência: o motor recebe geral e específico do mesmo assunto, e o validador aceita qualquer um | o mais específico prevalece, sem conceder autoridade | `ListarFontesCandidatasAsync` e `ValidadorEnvio` não comparam níveis | precedência por assunto normalizado e motivo `FonteSuperada` | desenho; D-QA-5 decidida (decisão 63); aguarda homologação do QA-01 e QA-02 |
+| QA-02A.3 | usabilidade (diretrizes de 2026-12-10) | abrangência escolhida em área genérica; seletores montados das 200 primeiras conversas; sem resumo | "A quem se aplica este conhecimento?" com campos junto à opção, seletores com busca a partir dos cadastros e frase-resumo antes de gravar | interface do QA-02 | radio com campos dinâmicos e limpeza; consultas paginadas no servidor; "Um número da empresa" só aparece com o QA-03 | desenho; aguarda homologação do QA-01 e QA-02 |
+| QA-02A.4 | regra (decisão 64) | — | só o geral efetivamente superado sai do contexto; complementares ficam | — | quem aprova o específico marca quais gerais ele substitui; filtro antes do motor; `FonteSuperada` no validador | desenho; aguarda homologação do QA-01 e QA-02 |
 
 ## Decisões para a consulta consolidada
 
@@ -64,8 +66,9 @@ Não bloqueiam QA-01 nem QA-02.
 **Antes:** o servidor do laboratório precisa do código novo e da migração 0014 (só acrescenta; nada é apagado). No CMD, na pasta `C:\dev\Seceletesc`:
 
 1. encerre o servidor que estiver aberto (`Ctrl+C` na janela dele);
-2. `node ferramentas\laboratorio\laboratorio.cjs preparar` (aplica a migração sem recriar o banco);
-3. `node ferramentas\laboratorio\laboratorio.cjs iniciar` e abra `https://127.0.0.1:7443`.
+2. `node ferramentas\laboratorio\laboratorio.cjs preparar` (aplica a migração sem recriar o banco; conferido no código: só cria o que falta e não apaga nada);
+3. `npm --prefix src\Seceletesc.Web run build` (o `iniciar` só constrói a interface quando ela não existe; sem este passo, o servidor mostra a interface antiga, de 2026-12-03);
+4. `node ferramentas\laboratorio\laboratorio.cjs iniciar` e abra `https://127.0.0.1:7443`.
 
 **Roteiro A: nomes e apelido (QA-01), como supervisor ou administrador**
 1. Simulador: abra uma janela de cliente e mande "Bom dia". O campo do número de atendimento da empresa agora se chama **ID controle**.
