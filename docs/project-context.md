@@ -91,6 +91,11 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
     - a retenção segue a pendência de LGPD.
 59. Escopo por número de atendimento (2026-12-08, D-QA-1): conhecimento válido só para um número da empresa (todos os clientes de um "ID controle") é escopo novo. Será planejado com o QA-03, com precedência explícita e teste de não ampliação. Até lá existem só empresa, cliente no número e atendimento.
 
+60. Minha empresa (2026-12-09, D-QA-2 do QA-01A): o operador da plataforma cria a empresa; o administrador da empresa completa e edita o perfil. Obrigatórios: nome fantasia e fuso horário; razão social, CNPJ, segmento, descrição, contato e logotipo (PNG ou JPEG) são complementares. A configuração inicial é por empresa. A identidade técnica não muda com o nome. Nenhum dado do perfil vai à IA sem passar pela aprovação como conhecimento.
+61. Números de atendimento (2026-12-09, D-QA-3 do QA-01B): conexão, verificação, autorização e ativação continuam só do operador da plataforma; no laboratório, só a ferramenta da D-LAB-1, sem ampliar a delegação. O painel mostra cada etapa separadamente; o administrador da empresa edita só o apelido e a finalidade dos próprios números. A verificação real depende da evidência da Meta (M3), nunca de confirmação na tela.
+62. Escopos unificados na tela (2026-12-09, D-QA-4 do QA-02A): como a conversa é única por empresa, cliente e ID controle, "esta conversa" e "cliente no ID controle" saem da tela como uma opção só. Níveis permanentes: global, por ID controle (decisão 59, com o QA-03) e por cliente no ID controle. A orientação interna nasce como cliente no ID controle. O valor `Atendimento` continua no banco, sem migração nem exclusão, e os itens existentes continuam válidos.
+63. Precedência do conhecimento (2026-12-09, D-QA-5 do QA-02A): por assunto, o nível mais específico elegível prevalece (cliente no ID controle, depois ID controle, depois global). O geral superado não vai à IA, e o backend bloqueia a resposta que citar fonte superada (vai à supervisão, sem regenerar). O conhecimento específico nunca libera assunto, classificação ou compromisso que a política não libere.
+
 ## Etapa atual
 
 Preparação. Antes de implementar funcionalidades, apresentar ao Victor um **plano técnico consolidado**. O que precisa de confirmação está em `docs/desenvolvimento/qualidade.md`, seção 2.

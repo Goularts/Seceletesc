@@ -8,7 +8,10 @@ Registro consolidado das observações do QA do Laboratório (pedido do Victor, 
 
 **Módulos:**
 - **QA-01:** identificação e nomenclatura;
+  - **QA-01A:** cadastro e configuração da empresa;
+  - **QA-01B:** cadastro e gerenciamento dos números;
 - **QA-02:** conhecimento, escopos e aprovações;
+  - **QA-02A:** revisão e simplificação dos escopos de conhecimento;
 - **QA-03:** assuntos e tratamentos;
 - **QA-04:** atendimento e supervisão;
 - **QA-05:** painel analítico e notificações;
@@ -38,6 +41,17 @@ Registro consolidado das observações do QA do Laboratório (pedido do Victor, 
 | QA-02.3 | usabilidade e regra | abrangência difícil de entender; `Proposta` oferecido | escolher entre toda a empresa, um ID controle, um cliente num ID controle | só existem `Empresa`, `Cliente` + número e `Atendimento`; `Proposta` está fora de uso (decisão 18) | oferecidos os três existentes, por extenso; `Proposta` removido. **"Todos os clientes de um ID controle" não existe:** ver decisões abaixo | testes de interface | implementado; aguarda homologação |
 | QA-02.4 | usabilidade | "Referência do escopo (GUID)" digitada à mão | seletores com apelido, número e ID controle | interface | seletores a partir das conversas visíveis ao usuário; o backend continua validando | testes de interface e e2e | implementado; aguarda homologação |
 | QA-02.5 | **defeito** | aprovação recusada: "Regra não atendida (422): cliente do escopo não encontrado" | aprovar no escopo do cliente da conversa de origem | **interface:** o escopo `Cliente` exige o id interno do cliente (que a tela não mostrava) e o número da empresa; o rótulo "Número do escopo (cliente)" levava a digitar o telefone. A validação do backend está correta e foi mantida. A tentativa recusada não gravou nada (conferido) | seletores e a opção "este cliente neste ID controle", resolvida a partir da conversa de origem | integração (aprovação válida; outra empresa, número errado, `Proposta` recusados) e e2e pela interface | implementado; aguarda homologação |
+
+## QA-01A, QA-01B e QA-02A (pedido de 2026-12-09)
+
+Diagnóstico e desenho em `qa-01a-01b-02a-desenho.md`. Nada implementado; cada um vira marco próprio depois das decisões D-QA-2 a D-QA-5 e da homologação do QA-01 e do QA-02.
+
+| Id | Tipo | Atual | Esperado | Causa | Solução proposta | Situação |
+|---|---|---|---|---|---|---|
+| QA-01A.1 | regra (nova funcionalidade) | a empresa só tem nome e o painel mostra o GUID | área "Minha empresa" com configuração inicial por empresa | `tenants` só guarda `id` e `nome` | perfil com obrigatórios mínimos (nome fantasia, fuso); dados não vão à IA; empresa fictícia nova no laboratório | desenho; D-QA-2 decidida (decisão 60); aguarda homologação do QA-01 e QA-02 |
+| QA-01B.1 | regra (nova funcionalidade) | o número aparece só como `phone_number_id` | área "Números de atendimento" com etapas separadas | `tenant_numeros_whatsapp` não tem telefone de exibição, apelido, finalidade nem verificação | colunas novas, verificação simulada no laboratório e real só na M3; apelido do número nas telas | desenho; D-QA-3 decidida (decisão 61); aguarda homologação do QA-01 e QA-02 |
+| QA-02A.1 | usabilidade e regra | "esta conversa" e "este cliente neste ID controle" parecem iguais | três níveis permanentes: global, ID controle, cliente no ID controle | a conversa é única por empresa, cliente e número: os dois escopos alcançam o mesmo conjunto; só diferem numa borda de permissão | unificar na tela sem migrar dados; orientação nasce como cliente no ID controle | desenho; D-QA-4 decidida (decisão 62); aguarda homologação do QA-01 e QA-02 |
+| QA-02A.2 | regra | sem precedência: o motor recebe geral e específico do mesmo assunto, e o validador aceita qualquer um | o mais específico prevalece, sem conceder autoridade | `ListarFontesCandidatasAsync` e `ValidadorEnvio` não comparam níveis | precedência por assunto normalizado e motivo `FonteSuperada` | desenho; D-QA-5 decidida (decisão 63); aguarda homologação do QA-01 e QA-02 |
 
 ## Decisões para a consulta consolidada
 
