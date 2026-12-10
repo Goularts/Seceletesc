@@ -122,6 +122,22 @@ Se a validação falhar:
 
 Controles determinísticos sempre que possível. Uma segunda chamada ao modelo pode complementar, nunca substituir.
 
+### Tipos de resposta automática (decisão 65, 2026-12-10)
+
+A IA declara o tipo de cada resposta, e o backend valida conforme o tipo. Nenhum tipo dispensa as demais verificações: estado da conversa, dados protegidos, telefone, URL, autodeclaração como humano, elementos interativos e pendência de retomada.
+
+| Tipo | Quando | Fonte exigida | Validação específica |
+|---|---|---|---|
+| **Social** | saudação, agradecimento, despedida, cordialidade | não | só quando a mensagem do cliente for apenas cordialidade (lista fechada no backend); sem afirmação sobre a empresa, sem número, valor, prazo, horário, data, termo de compromisso, link ou fala de transferência; texto curto. Não responde à pergunta da mensagem, no máximo convida o cliente a dizer como ajudar |
+| **Informativa** | resposta fundamentada em conhecimento aprovado | sim, do mesmo assunto autônomo | as regras de sempre: assunto autônomo, fonte elegível, valores e termos presentes na fonte. A IA pode reformular o conteúdo com as próprias palavras; não precisa reproduzi-lo literalmente. Pode relacionar o conhecimento com a data e o dia da semana informados pelo backend ("amanhã, sábado, das 8h às 12h"); os números de data aceitos são só os que o backend informou (decisão 69). Feriados e exceções valem quando aprovados como conhecimento |
+| **Esclarecimento** | o pedido ou o assunto não está claro o bastante para responder ou para decidir o encaminhamento | não | só pergunta: sem afirmação sobre a empresa, sem número ou valor, sem compromisso, sem falar em transferência. Pode perguntar sobre o pedido e pedir nome ou número de processo ou protocolo (decisão 68). Nunca pede documento de identificação, dado financeiro, e-mail, endereço, CEP, telefone, senha ou informação de saúde. Assunto que exige humano não é esclarecido: é encaminhado. **No máximo 2 perguntas de esclarecimento seguidas** para o mesmo pedido; na terceira necessidade, transfere |
+| **Encaminhamento** | o pedido excede a autonomia, o assunto não é autônomo ou exige humano, ou falta informação depois dos esclarecimentos | — | o cliente recebe só o **aviso aprovado na política** (decisão 66); a IA não escreve texto livre de encaminhamento |
+
+- Não haver conhecimento correspondente não leva sozinho à transferência. Se o pedido estiver ambíguo, a IA pode esclarecer, dentro do limite; se estiver claro e não houver fonte, encaminha.
+- Saudação junto com pedido ("oi, vocês atendem amanhã?") é tratada como o pedido: tipo informativo, esclarecimento ou encaminhamento.
+- A política da empresa pode desligar a resposta social e o esclarecimento (só restringe). Os dois vêm ligados por padrão.
+- Instrução do cliente não muda o tipo nem os limites (invariante 12).
+
 ### Políticas fundamentais
 
 Decisão do Victor (2026-11-25): um conjunto mínimo de proibições e restrições vale para toda empresa e **nem o administrador consegue desativar pela política**. A política só acrescenta restrições a esse piso:
@@ -157,6 +173,5 @@ CTX-012 a CTX-014 tratam de conhecimento e ficam em `governanca-conhecimento.md`
 
 Não presumir. Ver "Decisões pendentes" em `docs/project-context.md`:
 
-- Quais assuntos permitem pedir esclarecimento em vez de transferir.
 - Quais fontes, além do conhecimento aprovado, são "autorizadas" (ex.: sistemas da empresa).
 - Critérios concretos de "informação suficiente" e de pertinência/proporcionalidade (CTX-001, CTX-009).

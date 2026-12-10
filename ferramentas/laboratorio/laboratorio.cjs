@@ -281,18 +281,47 @@ async function semear() {
   console.log(`- conhecimento de semente: ${registro.filter((r) => r.aprovacao === 200).length}/${registro.length} aprovados pela API (usuários de semente)`);
 }
 
+/** Data da alteração mais recente entre os arquivos (recursivo), ignorando pastas geradas. */
+function maisRecente(caminhos) {
+  let maior = 0;
+  const visitar = (p) => {
+    if (!fs.existsSync(p)) return;
+    const st = fs.statSync(p);
+    if (st.isDirectory()) {
+      for (const n of fs.readdirSync(p)) if (n !== 'node_modules' && n !== 'dist') visitar(path.join(p, n));
+    } else if (st.mtimeMs > maior) maior = st.mtimeMs;
+  };
+  caminhos.forEach(visitar);
+  return maior;
+}
+
+/**
+ * Compila a interface quando não existe ou está mais velha que o código (QA, 2026-12-10: a compilação de 03/12 era
+ * reaproveitada). Falha na compilação para a ferramenta: o servidor nunca sobe com uma interface desatualizada.
+ */
 function construirInterface() {
   const web = path.join(RAIZ, 'src', 'Seceletesc.Web');
-  if (!fs.existsSync(path.join(web, 'package.json')) || fs.existsSync(path.join(web, 'dist', 'index.html'))) return;
+  if (!fs.existsSync(path.join(web, 'package.json'))) return;
+  const indice = path.join(web, 'dist', 'index.html');
+  const fontes = ['src', 'public', 'index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.app.json', 'vite.config.ts']
+    .map((n) => path.join(web, n));
+  const compilada = fs.existsSync(indice) ? fs.statSync(indice).mtimeMs : 0;
+  if (compilada > 0 && compilada >= maisRecente(fontes)) {
+    console.log('- interface já compilada e em dia com o código');
+    return;
+  }
+  console.log(compilada > 0 ? '- interface desatualizada: compilando de novo' : '- interface ainda não compilada: compilando');
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const opcoes = { cwd: web, encoding: 'utf8', shell: process.platform === 'win32', stdio: 'inherit' };
-  for (const args of [['ci', '--ignore-scripts', '--no-audit', '--no-fund'], ['run', 'build']]) {
+  const dependencias = path.join(web, 'node_modules', '.package-lock.json');
+  const precisaInstalar = !fs.existsSync(dependencias)
+    || fs.statSync(path.join(web, 'package-lock.json')).mtimeMs > fs.statSync(dependencias).mtimeMs;
+  const passos = [...(precisaInstalar ? [['ci', '--ignore-scripts', '--no-audit', '--no-fund']] : []), ['run', 'build']];
+  for (const args of passos) {
     const r = spawnSync(npm, args, opcoes);
-    if (r.status !== 0) {
-      console.log(`- aviso: interface não construída (npm ${args.join(' ')} falhou); o servidor sobe só com a API`);
-      return;
-    }
+    cond.exigir(r.status === 0, `a interface não compilou (npm ${args.join(' ')}); corrija o erro acima. O laboratório não sobe com interface desatualizada`);
   }
+  cond.exigir(fs.existsSync(indice) && fs.statSync(indice).mtimeMs >= maisRecente(fontes), 'a compilação terminou, mas a interface continua mais velha que o código');
 }
 
 async function iniciar() {
