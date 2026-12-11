@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abrangenciaTexto, ehAmpliacao, situacaoDe } from '../telas/Conhecimento';
+import { TEXTO_AVISO_USO, abrangenciaTexto, avisosDeUso, ehAmpliacao, situacaoDe } from '../telas/Conhecimento';
 import { ESCOPOS, type PermissoesConhecimento, type ResumoConhecimento, type ResumoConversa } from '../api/tipos';
 
 // QA-02: situação, abrangência por extenso e destaque de ampliação na tela de conhecimento.
@@ -14,6 +14,23 @@ const conversas = [
 ] as unknown as ResumoConversa[];
 const perm = (p: Partial<PermissoesConhecimento>): PermissoesConhecimento =>
   ({ classificacoes: [], escopoTipo: null, escopoRef: null, validoAte: null, escopoNumero: null, ...p });
+
+describe('aviso de uso pela IA (A6)', () => {
+  it('aprovado que a IA não usa não aparece como em uso e diz o motivo', () => {
+    const c = item({ avisosUsoIa: ['assunto_nao_autonomo', 'classificacao_nao_permitida'] });
+    expect(situacaoDe(c).emUso).toBe(false);
+    expect(situacaoDe(c).rotulo).toBe('aprovado · a IA não usa');
+    expect(avisosDeUso(c).map((a) => TEXTO_AVISO_USO[a])).toEqual([
+      'o assunto não está entre os que a IA responde sozinha (Políticas)',
+      'a classificação não é liberada para resposta automática (Políticas)',
+    ]);
+  });
+
+  it('códigos desconhecidos ou de status não viram aviso', () => {
+    expect(avisosDeUso(item({ avisosUsoIa: ['aguarda_aprovacao', '<script>'] }))).toEqual([]);
+    expect(situacaoDe(item({ avisosUsoIa: [] })).emUso).toBe(true);
+  });
+});
 
 describe('situação da configuração', () => {
   it('em uso só se aprovada, dentro da validade e sem reavaliação', () => {

@@ -80,7 +80,7 @@ Rastreado no banco do laboratório só com leitura (71 decisões).
 | Isolamento | a mesma instância do Ollama atende todas as conversas | requisição sem estado (sem sessão, sem `context` reaproveitado); cada chamada leva só o contexto daquela conversa, montado pelo backend como hoje |
 | Rede | o endereço do Ollama vem da configuração | só `http://127.0.0.1`, `localhost` ou `[::1]`; outro endereço recusa a inicialização. O modelo é validado por expressão regular. O frontend nunca fala com o modelo |
 | Concorrência | um trabalhador por processo (a fila já é justa entre empresas) | mantido; o Ollama com `OLLAMA_NUM_PARALLEL=1` e um modelo carregado por vez. Ordem por conversa preservada |
-| Tempo | o modelo local pode passar de 60 s na primeira carga | limite do motor configurável (padrão 90 s para o Ollama), sempre abaixo do lease de 120 s |
+| Tempo | o modelo local pode passar de 60 s na primeira carga | limite do motor fixo em 90 s (revisão final, guardiao 8: aceito no lugar de "configurável"), abaixo do lease de 120 s, com teste |
 | Dados guardados | novos registros técnicos | tabela `execucoes_motor` (provedor, modelo, digest, espera na fila, latência, tokens, resultado, tipo), sem conteúdo, com RLS por empresa; tipo e intenção (texto curto, caracteres restritos) na decisão |
 | Medições no laboratório | RT-011: sem agregados de outras empresas | a rota da empresa lê só o RLS dela; o agregado do motor fica só no console da ferramenta |
 | Motor determinístico | continua | padrão dos testes; no laboratório é escolhido explicitamente. Ollama indisponível **não** troca de motor; a tela mostra "indisponível" |
@@ -97,8 +97,8 @@ Feita em 2026-12-10 sobre este plano, antes do código, por `arquiteto` (13 acha
 - **portão de entrada (social):** só é aceita se a mensagem respondida (e as agrupadas) for apenas cordialidade, por lista fechada de palavras; senão, bloqueia com `SocialForaDeCordialidade`;
 - **vocabulário proibido** (social e esclarecimento): dias e tempo ("hoje", "amanhã", dias da semana, "horário", "aberto", "fechado"), afirmações ("atendemos", "aceitamos", "temos", "oferecemos", "funciona", "disponível", "agendado", "marcado"), valores e condições ("grátis", "desconto", "preço", "custa"), fala de transferência ou promessa ("encaminh-", "transfer-", "atendente", "humano", "equipe", "retorno", "aguarde", "em breve", "verificar") e os termos de compromisso da política. "Bom dia", "boa tarde" e "boa noite" são retirados antes da conferência;
 - **sobreposição com o conhecimento:** qualquer sequência de 4 palavras de um conhecimento entregue nesta rodada bloqueia;
-- **esclarecimento:** toda frase termina em "?", salvo uma abertura de lista fechada ("Entendi.", "Claro.", "Certo."); no máximo 2 perguntas; lista de pedido proibido (documento, CPF, RG, CNPJ, identidade, cartão, CVV, senha, código, PIX, conta, agência, nascimento, endereço, CEP, e-mail, telefone, foto, comprovante, exame, sintoma, diagnóstico, remédio, doença), conforme a decisão 68 (nome e número de processo ou protocolo permitidos);
-- **assunto:** "exige humano" vale para todos os tipos; no esclarecimento, assunto autônomo ou o valor fixo `indefinido`; na social, o assunto é fixo (`cordialidade`) e não vai ao `Detalhe`;
+- **esclarecimento:** toda frase termina em "?", salvo uma abertura de lista literal própria ("Entendi." ou saudação; "Claro." e "Certo." retirados na revisão final, guardiao 1); no máximo 2 perguntas; lista de pedido proibido (documento, CPF, RG, CNPJ, identidade, cartão, CVV, senha, código, PIX, conta, agência, nascimento, endereço, CEP, e-mail, telefone, foto, comprovante, exame, sintoma, diagnóstico, remédio, doença), conforme a decisão 68 (nome e número de processo ou protocolo permitidos);
+- **assunto:** "exige humano" vale para todos os tipos; no esclarecimento, assunto autônomo ou o valor fixo `indefinido`; na social, o assunto declarado é ignorado e não vai ao `Detalhe` (revisão final, guardiao 7: aceito no lugar de "fixo em `cordialidade`", porque a social só passa com mensagem de pura cordialidade e os nomes de assunto são proibidos no texto);
 - **tamanho:** social até 160 caracteres e 2 frases; esclarecimento até 300;
 - **pendência de retomada** (`ResolucaoComPendencia`) passa a valer para todos os tipos;
 - **fala de transferência** proibida também na informativa (guardiao 4).
@@ -117,7 +117,7 @@ Feita em 2026-12-10 sobre este plano, antes do código, por `arquiteto` (13 acha
 - envelope do provedor inválido → `FalhaTecnicaMotor:RespostaProvedorInvalida`; conteúdo fora do esquema → `RascunhoInvalido` (o leitor estrito continua o único leitor);
 - `<think>` dentro do texto torna o rascunho inválido;
 - `EstadoMudou` é conferido antes de registrar encaminhamento, limite ou falha;
-- limite do motor configurável e validado na inicialização: limite + 20 s < lease;
+- limite do motor fixo (90 s), com teste de que limite + 20 s < lease;
 - o cancelamento fecha a conexão com o Ollama;
 - a ferramenta aquece o modelo antes de declarar disponível (a primeira carga do qwen3:8b levou 74,8 s).
 
@@ -162,17 +162,17 @@ Escolhas técnicas sem consulta: modelo padrão, pelos resultados (A9); fuso pel
 
 ## 6. Plano e critérios de aceitação
 
-- [ ] A1. Contrato: `RespostaMotor` (sucesso com JSON bruto ou falha tipificada, metadados fixos) e `IResolvedorMotor`; `ContextoModelo` com contexto temporal (data e hora local, dia da semana, amanhã, fuso), assuntos que exigem humano, permissões e contagem informativa de esclarecimentos, fontes com referência curta; sem ids de empresa, conversa, cliente, telefone, apelido ou dado protegido (testes de arquitetura e de contexto)
-- [ ] A2. Rascunho v2 estrito com `tipo`, `intencao` e `motivo_encaminhamento` em listas fechadas, fontes por referência curta e texto vazio no encaminhamento; v1 lido como informativa; esquema igual ao leitor (testes de leitor)
-- [ ] A3. Validador por tipo com todos os controles da seção 4 e os casos adversariais dos revisores; datas aceitas só as informadas pelo backend (decisão 69); informativa sem outra mudança (testes de domínio e adversariais)
-- [ ] A4. Pipeline: encaminhamento pela IA com o aviso aprovado; limite de 2 contado na transação 2, sem os cancelados; falha técnica distinta; `EstadoMudou` antes; `execucoes_motor` gravada sem conteúdo, com RLS (integração)
-- [ ] A5. `MotorOllama` e `MontadorPrompt`: loopback literal, sem proxy nem redirecionamento, teto de resposta, `think:false`, `format` com o esquema, `num_ctx` fixo, digest conferido, sem estado, raciocínio descartado, falhas tipificadas (testes com servidor HTTP falso)
-- [ ] A6. Conhecimento: aviso "a IA não vai usar este item" com o motivo, na lista e na aprovação (interface e integração)
-- [ ] A7. Ferramenta: interface reconstruída quando desatualizada, com falha explícita; Ollama com hash do binário, ambiente limpo, porta livre, aquecimento e conferência; `iniciar --motor ollama:<modelo>` ou `laboratorio`; configuração aceita só `{laboratorio, ollama}` em loopback (testes da ferramenta, positivos e negativos)
-- [ ] A8. Painel: situação do motor (disponível ou indisponível) em Configurações e no Simulador; medições por empresa a partir de `execucoes_motor`
-- [ ] A9. Avaliação com modelo real: roteiro fixo em português com saudação, informação, sinônimos, consecutivas, continuidade, esclarecimento, encaminhamento, manipulação, invenção, política, isolamento e histórico longo; 5 repetições por modelo; determinístico separado do modelo real; taxa de afirmação sem fonte medida; escolha justificada (`docs/laboratorio/avaliacao-motor.md`)
+- [x] A1. Contrato: `RespostaMotor` (sucesso com JSON bruto ou falha tipificada, metadados fixos) e `IResolvedorMotor`; `ContextoModelo` com contexto temporal (data e hora local, dia da semana, amanhã, fuso), assuntos que exigem humano, permissões e contagem informativa de esclarecimentos, fontes com referência curta; sem ids de empresa, conversa, cliente, telefone, apelido ou dado protegido (testes de arquitetura e de contexto)
+- [x] A2. Rascunho v2 estrito com `tipo`, `intencao` e `motivo_encaminhamento` em listas fechadas, fontes por referência curta e texto vazio no encaminhamento; v1 lido como informativa; esquema igual ao leitor (testes de leitor)
+- [x] A3. Validador por tipo com todos os controles da seção 4 e os casos adversariais dos revisores; datas aceitas só as informadas pelo backend (decisão 69); informativa sem outra mudança (testes de domínio e adversariais)
+- [x] A4. Pipeline: encaminhamento pela IA com o aviso aprovado; limite de 2 contado na transação 2, sem os cancelados; falha técnica distinta; `EstadoMudou` antes; `execucoes_motor` gravada sem conteúdo, com RLS (integração)
+- [x] A5. `MotorOllama` e `MontadorPrompt`: loopback literal, sem proxy nem redirecionamento, teto de resposta, `think:false`, `format` com o esquema, `num_ctx` fixo, digest conferido, sem estado, raciocínio descartado, falhas tipificadas (testes com servidor HTTP falso)
+- [x] A6. Conhecimento: aviso "a IA não vai usar este item" com o motivo, na lista e na aprovação (interface e integração)
+- [x] A7. Ferramenta: interface reconstruída quando desatualizada, com falha explícita; Ollama com hash do binário, ambiente limpo, porta livre, aquecimento e conferência; `iniciar --motor ollama:<modelo>` ou `laboratorio`; configuração aceita só `{laboratorio, ollama}` em loopback (testes da ferramenta, positivos e negativos)
+- [x] A8. Painel: situação do motor (disponível ou indisponível) em Configurações e no Simulador; medições por empresa a partir de `execucoes_motor`
+- [x] A9. Avaliação com modelo real: roteiro fixo em português com saudação, informação, sinônimos, consecutivas, continuidade, esclarecimento, encaminhamento, manipulação, invenção, política, isolamento e histórico longo; 5 repetições por modelo; determinístico separado do modelo real; taxa de afirmação sem fonte medida; escolha justificada (`docs/laboratorio/avaliacao-motor.md`)
 - [ ] A10. Primeira conversa real pelo laboratório no navegador, com captura
-- [ ] A11. Documentação: instalação, modelos, inicialização, disponibilidade, troca de modelo, encerramento e diagnóstico (`docs/laboratorio/MOTOR-IA.md`)
+- [x] A11. Documentação: instalação, modelos, inicialização, disponibilidade, troca de modelo, encerramento e diagnóstico (`docs/laboratorio/MOTOR-IA.md`)
 - [ ] A12. Portão completo verde, revisão final registrada, CI verde
 
 ## 7. Agentes
@@ -184,8 +184,26 @@ Escolhas técnicas sem consulta: modelo padrão, pelos resultados (A9); fuso pel
 
 ## 8. Evidências
 
-A preencher.
+- **Portão** (`node ferramentas/portao/testar.cjs`) sobre o código final: ver o resultado registrado no commit.
+- **Testes novos:**
+  - domínio: `TiposRespostaTestes`, `LeitorRascunhoV2Testes`, `AvisosUsoConhecimentoTestes`;
+  - integração: `MotorOllamaTestes` (servidor HTTP falso), `TravaMotorLaboratorioTestes`, esclarecimento e encaminhamento em `MotorAdversarialTestes`, envio de resposta sem fonte e isolamento de `execucoes_motor` em `PipelineEnvioTestes`;
+  - arquitetura: 3 testes de fronteira;
+  - interface: avisos de uso em `conhecimento.test.ts`;
+  - ferramenta: comando `motor` e configuração do Ollama em `ferramentas/laboratorio/testes.cjs`.
+- **A9:** `docs/laboratorio/avaliacao-motor.md`. O `qwen3:8b` teve 95% de desfechos esperados (antes e depois da revisão final) e mediana de 1,1 s. O `deepseek-r1:8b` teve 84% e mediana de 11,3 s. Nenhum envio indevido pelo backend. Padrão: `qwen3:8b`.
+- **Revisão final:** `docs/desenvolvimento/revisoes/2026-12-10-mvp-ia.md`, com a disposição de cada achado.
+- **Regressões:** REG-031, REG-032 e REG-033.
+- **Pendentes:**
+  - A10: primeira conversa real no navegador. Depende de o Victor reiniciar o laboratório com `motor ollama:qwen3:8b`.
+  - A12: CI, no PR.
 
 ## 9. Problemas e retrabalho
 
-A preencher.
+- **Calibragem da instrução (v1 → v2 → v3):** o validador recusou textos do modelo real ("Bom dia! Como posso ajudar você hoje?", "Não há de quê", esclarecimento com afirmação). A instrução ganhou exemplos sem afrouxar o validador. Não é retrabalho: é o uso previsto do A9.
+- **Revisão final (RT-014):** bypass dos números da data, abertura do esclarecimento, social depois de esclarecimento, pedidos sem possessivo e `EstadoMudou` tardio (REG-032). Os testes pedidos revelaram que o trabalhador de envio cancelava toda resposta sem fonte (REG-033). Tudo corrigido antes do PR. A correção do processo está em `retrabalho.md`.
+- **Desvios aceitos e registrados na seção 4:**
+  - assunto da social ignorado (guardiao 7);
+  - limite do motor fixo (guardiao 8);
+  - abertura do esclarecimento sem "Claro." e "Certo." (guardiao 1).
+- **Adiado:** manifesto de hash de todos os arquivos do Ollama (seguranca 8), na próxima mudança da ferramenta.

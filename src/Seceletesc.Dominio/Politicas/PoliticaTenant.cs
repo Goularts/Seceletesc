@@ -87,6 +87,12 @@ public sealed record PoliticaTenant
     /// <summary>Domínios permitidos em URLs de respostas automáticas. Vazio = nenhuma URL.</summary>
     public IReadOnlySet<string> DominiosPermitidos { get; init; } = new HashSet<string>();
 
+    /// <summary>Resposta social (saudação, agradecimento) sem fonte (decisão 65). Ligada por padrão; a política só desliga.</summary>
+    public bool RespostaSocialPermitida { get; init; } = true;
+
+    /// <summary>Pedido de esclarecimento, no máximo 2 seguidos (decisões 65 e 68). Ligado por padrão; a política só desliga.</summary>
+    public bool EsclarecimentoPermitido { get; init; } = true;
+
     /// <summary>Minimização: conhecimento CLI vai ao modelo? Padrão: não.</summary>
     public bool EnviarConhecimentoClienteAoModelo { get; init; }
 

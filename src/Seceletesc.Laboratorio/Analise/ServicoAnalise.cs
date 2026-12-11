@@ -25,6 +25,11 @@ public sealed record Indicadores(
 /// listagem da supervisão mostra ao usuário (decisões 24, 27 e 53). Do histórico, só tipo, horário, id da mensagem e
 /// motivo enumerado: nunca texto livre, rascunho, fonte, credencial ou raciocínio do modelo.
 /// </summary>
+/// <summary>Medições do motor de uma empresa, sem conteúdo.</summary>
+public sealed record MedicoesMotorEmpresa(
+    int Horas, int Chamadas, int Sucessos, IReadOnlyDictionary<string, int> FalhasPorTipo, double? LatenciaMediaMs, double? LatenciaP90Ms,
+    double? TokensEntradaMedios, double? TokensSaidaMedios, string? Provedor, string? Modelo);
+
 public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, ExecutorTenant executor, TimeProvider relogio)
 {
     public static readonly TimeSpan Cache = TimeSpan.FromSeconds(5);
@@ -91,6 +96,64 @@ public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, Executo
         }, ct).ConfigureAwait(false);
         itens.AddRange(eventos);
         return [.. itens.OrderBy(i => i.Em)];
+    }
+
+    /// <summary>
+    /// Medições do motor da empresa (A8), a partir de <c>execucoes_motor</c>: só as conversas que o usuário vê (menor
+    /// privilégio), sem conteúdo. Modelo só para o administrador; os demais veem o provedor.
+    /// </summary>
+    public async Task<MedicoesMotorEmpresa> MedicoesMotorAsync(UsuarioSupervisao usuario, int horas, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(usuario);
+        horas = Math.Clamp(horas, 1, 24);
+        var de = relogio.GetUtcNow().AddHours(-horas);
+        var ids = (await supervisao.ListarConversasAsync(usuario, null, ct).ConfigureAwait(false)).Select(c => c.Id).ToArray();
+        return await executor.ExecutarAsync(usuario.TenantId, async (c, tx, t) =>
+        {
+            int total = 0, sucessos = 0;
+            double? mediaMs = null, p90Ms = null, tokensEntrada = null, tokensSaida = null;
+            string? provedor = null, modelo = null;
+            await using (var cmd = new NpgsqlCommand("""
+                select count(*)::int, count(*) filter (where resultado = 'sucesso')::int, avg(duracao_total_ms)::float8,
+                       percentile_cont(0.9) within group (order by duracao_total_ms)::float8, avg(tokens_entrada)::float8, avg(tokens_saida)::float8,
+                       (array_agg(provedor order by criada_em desc))[1], (array_agg(modelo order by criada_em desc))[1]
+                  from execucoes_motor where tenant_id = @t and conversa_id = any(@ids) and criada_em >= @de
+                """, c, tx))
+            {
+                cmd.Parameters.AddWithValue("t", usuario.TenantId);
+                cmd.Parameters.AddWithValue("ids", ids);
+                cmd.Parameters.AddWithValue("de", de);
+                await using var r = await cmd.ExecuteReaderAsync(t).ConfigureAwait(false);
+                if (await r.ReadAsync(t).ConfigureAwait(false))
+                {
+                    total = r.GetInt32(0);
+                    sucessos = r.GetInt32(1);
+                    double? D(int i) => r.IsDBNull(i) ? null : Math.Round(r.GetDouble(i), 1);
+                    (mediaMs, p90Ms, tokensEntrada, tokensSaida) = (D(2), D(3), D(4), D(5));
+                    provedor = r.IsDBNull(6) ? null : r.GetString(6);
+                    modelo = r.IsDBNull(7) ? null : r.GetString(7);
+                }
+            }
+
+            var falhas = new Dictionary<string, int>(StringComparer.Ordinal);
+            await using (var cmd = new NpgsqlCommand("""
+                select falha, count(*)::int from execucoes_motor
+                 where tenant_id = @t and conversa_id = any(@ids) and criada_em >= @de and falha is not null group by falha
+                """, c, tx))
+            {
+                cmd.Parameters.AddWithValue("t", usuario.TenantId);
+                cmd.Parameters.AddWithValue("ids", ids);
+                cmd.Parameters.AddWithValue("de", de);
+                await using var r = await cmd.ExecuteReaderAsync(t).ConfigureAwait(false);
+                while (await r.ReadAsync(t).ConfigureAwait(false))
+                {
+                    falhas[r.GetString(0)] = r.GetInt32(1);
+                }
+            }
+
+            return new MedicoesMotorEmpresa(horas, total, sucessos, falhas, mediaMs, p90Ms, tokensEntrada, tokensSaida, provedor,
+                usuario.Papel == Infraestrutura.Supervisao.PapelSupervisao.Administrador ? modelo : null);
+        }, ct).ConfigureAwait(false);
     }
 
     public async Task<Indicadores> IndicadoresAsync(UsuarioSupervisao usuario, int horas, CancellationToken ct)

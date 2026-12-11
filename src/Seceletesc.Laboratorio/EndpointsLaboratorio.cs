@@ -35,10 +35,10 @@ public static class EndpointsLaboratorio
     public static void MapLaboratorio(this WebApplication app)
     {
         // Sem autenticação: só diz que é o laboratório (nenhum dado, chave ou configuração).
-        app.MapGet("/laboratorio/ambiente", () => Results.Ok(new
+        app.MapGet("/laboratorio/ambiente", (IConfiguration cfg) => Results.Ok(new
         {
             laboratorio = true,
-            motor = "simulado (determinístico)",
+            motor = Api.ComposicaoApi.ProvedorMotor(cfg) == MotorIA.MotorOllama.Provedor ? "IA real local (Ollama, só nesta máquina)" : "simulado (determinístico)",
             transporte = "simulado, sem rede",
             aviso = "Ambiente fictício: use só dados inventados. Nada sai para a Meta.",
         }));
@@ -112,17 +112,22 @@ public static class EndpointsLaboratorio
             return Results.Ok(new { numero = numero.Numero, p.Tipo, p.CodigoMeta, p.Quantidade });
         });
 
-        g.MapGet("/motor/medicoes", (HttpContext h) =>
+        // Medições da própria empresa, gravadas pelo núcleo em execucoes_motor (A8). Sem conteúdo nem dados de outras empresas.
+        g.MapGet("/motor/medicoes", async (HttpContext h, Analise.ServicoAnalise analise, CancellationToken ct) =>
+            Results.Ok(await analise.MedicoesMotorAsync(EndpointsSupervisao.Usuario(h), 24, ct).ConfigureAwait(false)));
+
+        // Situação do motor (disponível ou não), para o painel; nunca decide nada no caminho da mensagem.
+        g.MapGet("/motor/situacao", async (HttpContext h, Motor.SituacaoMotorCache situacao, CancellationToken ct) =>
         {
-            _ = EndpointsSupervisao.Usuario(h);
-            // O motor recebe só o ContextoModelo (sem empresa): as medições são do motor compartilhado do laboratório.
-            // Nada delas sai por empresa (nem volume, nem modos, nem latência), para não revelar a atividade das outras.
+            var u = EndpointsSupervisao.Usuario(h);
+            var s = await situacao.ObterAsync(ct).ConfigureAwait(false);
             return Results.Ok(new
             {
-                rotulo = "motor simulado compartilhado do laboratório: medições por empresa indisponíveis até o provedor real",
-                latenciaMediaMs = (double?)null,
-                tokens = "indisponível",
-                custo = "indisponível",
+                s.Disponivel,
+                s.Descricao,
+                provedor = s.Provedor == MotorIA.MotorOllama.Provedor ? "IA real local" : "simulado",
+                modelo = u.Papel == Infraestrutura.Supervisao.PapelSupervisao.Administrador ? s.Modelo : null,
+                s.VerificadoEm,
             });
         });
 

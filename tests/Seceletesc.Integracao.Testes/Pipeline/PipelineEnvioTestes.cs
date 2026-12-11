@@ -410,8 +410,78 @@ public sealed class PipelineEnvioTestes(BancoFixture banco)
 
         Assert.Equal(ResultadoProcessamento.Transferida, r);
         Assert.Single(motor.Contextos); // uma única chamada: sem nova geração
-        Assert.Equal("RascunhoInvalido", await amb.ConsultarAsync<string>("select motivo from decisoes_envio where tenant_id = @tenant and tipo = 'resposta'"));
+        // Falha técnica distinta de pedido que exige humano (decisão 67), com a execução registrada sem conteúdo.
+        Assert.Equal("FalhaTecnicaMotor", await amb.ConsultarAsync<string>("select motivo from decisoes_envio where tenant_id = @tenant and tipo = 'resposta'"));
+        Assert.Equal("Excecao", await amb.ConsultarAsync<string>("select detalhe from decisoes_envio where tenant_id = @tenant and tipo = 'resposta'"));
+        Assert.Equal(1L, await amb.ContarAsync("execucoes_motor where tenant_id = @tenant and resultado = 'falha' and falha = 'Excecao'"));
         Assert.Equal(1, await amb.ContarAsync("eventos_historico where tenant_id = @tenant and tipo = 'transferencia_iniciada'"));
+    }
+
+    [Theory]
+    [Trait("Regra", "INV-6")]
+    [InlineData("social", "cumprimento", "oi", "Olá! Como posso ajudar?")]
+    [InlineData("esclarecimento", "outro", "queria saber uma coisa", "Entendi. Qual é a sua dúvida?")]
+    public async Task Resposta_sem_fonte_aprovada_e_de_fato_enviada(string tipo, string intencao, string cliente, string texto)
+    {
+        // Revisão final (REG-033): o trabalhador de envio exigia fonte citada e cancelava toda social e todo
+        // esclarecimento com "fonte_inelegivel"; o cliente nunca os recebia.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var json = System.Text.Json.JsonSerializer.Serialize(new { tipo, intencao, texto, fontes = Array.Empty<string>(), assunto = "indefinido" });
+        var motor = new MotorFalso(_ => Task.FromResult(json));
+
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await amb.Orquestrador(motor).ProcessarAsync(amb.Mensagem(cliente)));
+        Assert.Equal(ResultadoCiclo.Enviada, await amb.Worker().ProcessarProximoAsync());
+        Assert.Equal(texto, Assert.Single(amb.Gateway.Enviadas).Texto);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task Resposta_sem_fonte_com_fonte_forjada_no_banco_nao_sai()
+    {
+        // Defesa no envio: social com fontes gravadas (impossível pelo leitor) não sai por esse ramo.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var json = System.Text.Json.JsonSerializer.Serialize(new { tipo = "social", intencao = "cumprimento", texto = "Olá!", fontes = Array.Empty<string>(), assunto = "indefinido" });
+        await amb.Orquestrador(new MotorFalso(_ => Task.FromResult(json))).ProcessarAsync(amb.Mensagem("oi"));
+        await using (var c = new NpgsqlConnection(banco.ConnectionStringAdmin))
+        {
+            await c.OpenAsync();
+            await using var desliga = new NpgsqlCommand("alter table decisoes_envio disable trigger user", c);
+            await desliga.ExecuteNonQueryAsync();
+            await using var forja = new NpgsqlCommand($"update decisoes_envio set fontes_citadas = '[{{\"item\":\"{Guid.NewGuid()}\",\"versao\":1}}]'::jsonb where tenant_id = '{amb.TenantId}'", c);
+            await forja.ExecuteNonQueryAsync();
+            await using var liga = new NpgsqlCommand("alter table decisoes_envio enable trigger user", c);
+            await liga.ExecuteNonQueryAsync();
+        }
+
+        Assert.Equal(ResultadoCiclo.Cancelada, await amb.Worker().ProcessarProximoAsync());
+        Assert.Equal("tipo_nao_permitido", await amb.ConsultarAsync<string>("select motivo_codigo from outbox where tenant_id = @tenant"));
+        Assert.Empty(amb.Gateway.Enviadas);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-10")]
+    public async Task Execucao_do_motor_fica_isolada_por_empresa_e_nao_se_altera()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        await amb.ConhecimentoAsync("horario", Horario);
+        await amb.Orquestrador(new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, Horario, "horario")))).ProcessarAsync(amb.Mensagem("Qual o horário?"));
+        var executor = new Seceletesc.Infraestrutura.Banco.ExecutorTenant(amb.App);
+        async Task<long> Contar(Guid tenant) => await executor.ExecutarAsync(tenant, async (c, tx, ct) =>
+        {
+            await using var cmd = new Npgsql.NpgsqlCommand("select count(*) from execucoes_motor", c, tx);
+            return (long)(await cmd.ExecuteScalarAsync(ct))!;
+        });
+
+        Assert.Equal(1L, await Contar(amb.TenantId));
+        Assert.Equal(0L, await Contar(BancoFixture.TenantB));
+        // Sem conteúdo: só metadados de formato fixo.
+        Assert.Equal("teste|falso|sucesso", await amb.ConsultarAsync<string>("select provedor || '|' || modelo || '|' || resultado from execucoes_motor where tenant_id = @tenant"));
+        var erro = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => executor.ExecutarAsync(amb.TenantId, async (c, tx, ct) =>
+        {
+            await using var cmd = new Npgsql.NpgsqlCommand("update execucoes_motor set modelo = 'outro'", c, tx);
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }));
+        Assert.NotNull(erro.SqlState);
     }
 
     [Fact]

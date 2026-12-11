@@ -21,7 +21,11 @@ public sealed record PermissoesConhecimento(IReadOnlyList<string>? Classificacoe
 public sealed record ResumoConhecimento(
     Guid Id, string Assunto, string Status, int VersaoVigente, int UltimaVersao, bool TemEdicaoPendente, DateTimeOffset CriadoEm,
     bool PrecisaReavaliacao = false, string? EscopoTipo = null, Guid? EscopoRef = null, string? EscopoNumero = null, bool Expirado = false,
-    Guid? ConversaOrigem = null);
+    Guid? ConversaOrigem = null)
+{
+    /// <summary>Por que a IA não vai usar o item (A6); vazio = pode ser usado nas conversas do escopo.</summary>
+    public IReadOnlyList<string> AvisosUsoIa { get; init; } = [];
+}
 
 /// <param name="PropostaPorNome">Nomes só de usuários da mesma empresa (função do banco); nulo se não houver.</param>
 /// <param name="RejeitadaPorNome">Rejeição da versão: só para supervisor e administrador (o atendente não vê rejeições, S6).</param>
@@ -887,16 +891,21 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             var vigente = r.GetInt32(3);
             var ultima = r.IsDBNull(4) ? vigente : r.GetInt32(4);
             // Escopo de cliente aprovado antes da decisão 39 (sem número) não é mais usado: fica na lista de reavaliação.
-            var reavaliar = status == "Aprovado" && !r.IsDBNull(7)
-                && (r.GetFieldValue<bool?>(10) == true || ElegibilidadeConhecimento.ExcedeValidadeDaPolitica(
-                    new HashSet<Classificacao>(r.GetFieldValue<string[]>(7).Select(Enum.Parse<Classificacao>)),
-                    r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), politica));
+            var classificacoes = r.IsDBNull(7) ? null : new HashSet<Classificacao>(r.GetFieldValue<string[]>(7).Select(Enum.Parse<Classificacao>));
+            var validoAte = r.IsDBNull(8) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(8);
+            var aprovadaEm = r.IsDBNull(9) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(9);
+            var reavaliar = status == "Aprovado" && classificacoes is not null
+                && (r.GetFieldValue<bool?>(10) == true || ElegibilidadeConhecimento.ExcedeValidadeDaPolitica(classificacoes, validoAte, aprovadaEm, politica));
             var propostaPor = r.IsDBNull(16) ? (Guid?)null : r.GetGuid(16);
             var origemVisivel = usuario is null || usuario.PodeGerirAtendimento || propostaPor == usuario.Id;
             lista.Add(new ResumoConhecimento(r.GetGuid(0), r.GetString(1), status, vigente, ultima,
                 status == "Aprovado" && ultima > vigente && !r.GetBoolean(6), r.GetFieldValue<DateTimeOffset>(5), reavaliar,
                 r.GetString(11), r.IsDBNull(12) ? null : r.GetGuid(12), r.IsDBNull(13) ? null : r.GetString(13), r.GetBoolean(14),
-                origemVisivel ? ConversaDaOrigem(r.GetString(15), r.GetString(17), r.IsDBNull(18) ? null : r.GetGuid(18)) : null));
+                origemVisivel ? ConversaDaOrigem(r.GetString(15), r.GetString(17), r.IsDBNull(18) ? null : r.GetGuid(18)) : null)
+            {
+                AvisosUsoIa = ElegibilidadeConhecimento.AvisosDeUso(status, r.GetString(1), classificacoes, validoAte, aprovadaEm, r.GetString(11),
+                    r.GetBoolean(14), politica, r.GetFieldValue<bool?>(10) == true),
+            });
         }
 
         return lista;

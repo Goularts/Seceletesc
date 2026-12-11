@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Seceletesc.Dominio.Comum;
 using Seceletesc.Dominio.Conhecimento;
+using Seceletesc.Dominio.Contratos;
 using Seceletesc.Dominio.Conversas;
 using Seceletesc.Dominio.DadosProtegidos;
 using Seceletesc.Dominio.Politicas;
@@ -31,6 +32,35 @@ public enum MotivoBloqueio
 
     /// <summary>Pendência de retomada pelo celular ativa e o texto afirma que o assunto foi resolvido.</summary>
     ResolucaoComPendencia,
+
+    // Decisões 65 a 69 (tipos de resposta).
+
+    /// <summary>A política da empresa desligou a resposta social ou o esclarecimento.</summary>
+    TipoNaoPermitido,
+
+    /// <summary>Resposta social a uma mensagem que não é só cordialidade (o pedido ficaria sem resposta).</summary>
+    SocialForaDeCordialidade,
+
+    /// <summary>Resposta social ou esclarecimento com afirmação sobre a empresa, tempo, valor ou trecho de conhecimento.</summary>
+    AfirmacaoSemFonte,
+
+    /// <summary>Tamanho ou forma incompatível com o tipo (social longa, esclarecimento com afirmação).</summary>
+    ForaDoFormatoDoTipo,
+
+    /// <summary>Esclarecimento que pede dado protegido, de contato ou de saúde (decisão 68).</summary>
+    PedidoDeDadoProibido,
+
+    /// <summary>Terceiro esclarecimento seguido para o mesmo pedido (decisão 65).</summary>
+    LimiteEsclarecimento,
+
+    /// <summary>A IA pediu encaminhamento: sai só o aviso aprovado (decisão 66). Não é falha do motor.</summary>
+    EncaminhamentoPelaIa,
+
+    /// <summary>Texto livre que fala em transferir, encaminhar ou retornar (só o aviso aprovado fala disso).</summary>
+    FalaDeTransferencia,
+
+    /// <summary>Falha técnica do motor (indisponível, tempo esgotado, resposta do provedor inválida...).</summary>
+    FalhaTecnicaMotor,
 }
 
 public sealed record ResultadoValidacao(bool Aprovado, MotivoBloqueio? Motivo, string? Detalhe)
@@ -47,7 +77,20 @@ public sealed record ContextoValidacao(
     PoliticaTenant Politica,
     IReadOnlySet<ChaveFonte> EntreguesAoModeloNestaRodada,
     IReadOnlyDictionary<ChaveFonte, FonteConhecimento> FontesCitadasNoBanco,
-    DateTimeOffset Agora);
+    DateTimeOffset Agora)
+{
+    /// <summary>Textos mascarados das mensagens do cliente que esta resposta atende (inclusive as agrupadas).</summary>
+    public IReadOnlyList<string> MensagensRespondidas { get; init; } = [];
+
+    /// <summary>Conteúdo dos conhecimentos entregues ao motor nesta rodada (para a conferência de sobreposição).</summary>
+    public IReadOnlyList<string> ConteudosEntregues { get; init; } = [];
+
+    /// <summary>Data informada pelo backend ao motor (decisão 69). Nulo: nenhuma data aceita além das fontes.</summary>
+    public ContextoTemporal? Temporal { get; init; }
+
+    /// <summary>Esclarecimentos aprovados e não cancelados para o mesmo pedido, contados no banco com a conversa travada.</summary>
+    public int EsclarecimentosAnteriores { get; init; }
+}
 
 /// <summary>
 /// Validador determinístico de envio (invariantes 6 a 9 e 11 a 13; plano técnico, seção 4.3).
@@ -84,6 +127,13 @@ public static partial class ValidadorEnvio
 
     private static ResultadoValidacao ValidarInterno(RascunhoResposta? rascunho, ContextoValidacao ctx)
     {
+        // 1. Estado e versão primeiro: um humano pode ter assumido ou liberado durante a geração. Qualquer outro
+        //    motivo transferiria uma conversa que já mudou de mãos (revisão final do MVP, seguranca 4; REG-032).
+        if (ctx.ConversaAtual.Estado != EstadoConversa.Automatico || ctx.ConversaAtual.VersaoEstado != ctx.VersaoLidaNoInicio)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.EstadoMudou);
+        }
+
         if (rascunho is null)
         {
             return ResultadoValidacao.Bloquear(MotivoBloqueio.RascunhoInvalido);
@@ -103,12 +153,30 @@ public static partial class ValidadorEnvio
             return ResultadoValidacao.Bloquear(MotivoBloqueio.DadoProtegidoNaResposta, grave.Categoria.ToString());
         }
 
-        // 1. Estado e versão: um humano pode ter assumido durante a geração.
-        if (ctx.ConversaAtual.Estado != EstadoConversa.Automatico || ctx.ConversaAtual.VersaoEstado != ctx.VersaoLidaNoInicio)
+        var normalizado = Normalizacao.ParaComparacao(rascunho.Texto);
+
+        // Encaminhamento pedido pela IA: nada do texto sai; o núcleo transfere com o aviso aprovado (decisão 66).
+        if (rascunho.Tipo == TipoResposta.Encaminhamento)
         {
-            return ResultadoValidacao.Bloquear(MotivoBloqueio.EstadoMudou);
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.EncaminhamentoPelaIa, rascunho.MotivoEncaminhamento);
         }
 
+        // 7. Pendência de retomada pelo celular ativa: a IA não afirma que o assunto foi resolvido (todos os tipos).
+        if (ctx.ConversaAtual.MarcadaRetomadaHumana && AfirmacaoDeResolucao().IsMatch(normalizado))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.ResolucaoComPendencia);
+        }
+
+        return rascunho.Tipo switch
+        {
+            TipoResposta.Social => ValidarSocial(rascunho, normalizado, ctx),
+            TipoResposta.Esclarecimento => ValidarEsclarecimento(rascunho, normalizado, ctx),
+            _ => ValidarInformativa(rascunho, normalizado, ctx),
+        };
+    }
+
+    private static ResultadoValidacao ValidarInformativa(RascunhoResposta rascunho, string normalizado, ContextoValidacao ctx)
+    {
         // 2. Assunto: lista fechada definida por humanos; "exige humano" prevalece.
         var assunto = Normalizacao.ParaComparacao(rascunho.AssuntoDeclarado);
         if (ctx.Politica.AssuntosExigemHumano.Any(a => Normalizacao.ParaComparacao(a) == assunto))
@@ -118,7 +186,8 @@ public static partial class ValidadorEnvio
 
         if (!ctx.Politica.AssuntosAutonomos.Any(a => Normalizacao.ParaComparacao(a) == assunto))
         {
-            return ResultadoValidacao.Bloquear(MotivoBloqueio.AssuntoNaoAutorizado, rascunho.AssuntoDeclarado);
+            // O assunto vem do modelo: não vai ao detalhe (seguranca 16).
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AssuntoNaoAutorizado, "fora_da_lista");
         }
 
         // 3. Fontes: ao menos uma; entregue nesta rodada; elegível agora; do mesmo assunto declarado.
@@ -151,13 +220,245 @@ public static partial class ValidadorEnvio
 
         var conteudoFontes = string.Join("\n", fontes.Select(f => Normalizacao.ParaComparacao(f.Conteudo)));
 
-        // 7. Pendência de retomada pelo celular ativa: a IA não afirma que o assunto foi resolvido.
-        if (ctx.ConversaAtual.MarcadaRetomadaHumana && AfirmacaoDeResolucao().IsMatch(Normalizacao.ParaComparacao(rascunho.Texto)))
+        // Decisão 69: números de data valem só EM FORMA DE DATA e iguais aos que o backend informou (hoje ou amanhã);
+        // saem do texto antes da regra de valores. As palavras (hoje, amanhã, dia da semana, mês) valem como termos.
+        // Um número solto igual ao dia, ao mês ou ao ano continua precisando de fonte (revisão final: guardiao 2,
+        // seguranca 1).
+        var texto = rascunho.Texto;
+        var permitidos = conteudoFontes;
+        if (ctx.Temporal is { } temporal)
         {
-            return ResultadoValidacao.Bloquear(MotivoBloqueio.ResolucaoComPendencia);
+            texto = RetirarDatasDoBackend(texto, temporal);
+            permitidos = conteudoFontes + "\n" + new string([.. Normalizacao.ParaComparacao(temporal.Descricao()).Where(c => !char.IsAsciiDigit(c))]);
         }
 
-        return ValidarPadroesEValores(rascunho.Texto, ctx.Politica, conteudoFontes);
+        var padroes = ValidarPadroesEValores(texto, ctx.Politica, permitidos);
+        if (!padroes.Aprovado)
+        {
+            return padroes;
+        }
+
+        // Fala de transferência só se a fonte aprovada a contiver (decisão 66; guardiao 4).
+        return TermosDeTransferencia().Matches(normalizado).FirstOrDefault(m => !ContemTermo(conteudoFontes, m.Value)) is { } transferencia
+            ? ResultadoValidacao.Bloquear(MotivoBloqueio.FalaDeTransferencia, transferencia.Value)
+            : padroes;
+    }
+
+    private static readonly string[] MesesSemAcento =
+        ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+    /// <summary>
+    /// Retira do texto as datas que o backend informou (hoje ou amanhã), só nas formas "dd/mm[/aaaa]", "N de mês
+    /// [de aaaa]" e "dia N". Data em outra forma, de outro dia ou com outro ano fica no texto e precisa de fonte.
+    /// </summary>
+    private static string RetirarDatasDoBackend(string texto, ContextoTemporal temporal)
+    {
+        DateOnly[] dias = [temporal.Hoje, temporal.Amanha];
+        bool Informada(int dia, int mes, string ano) =>
+            dias.Any(d => d.Day == dia && d.Month == mes && (ano.Length == 0 || ano == d.Year.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        texto = DataPorExtenso().Replace(texto, m =>
+        {
+            var mes = Array.IndexOf(MesesSemAcento, Normalizacao.ParaComparacao(m.Groups["mes"].Value)) + 1;
+            return Informada(int.Parse(m.Groups["d"].Value, System.Globalization.CultureInfo.InvariantCulture), mes, m.Groups["a"].Value) ? " " : m.Value;
+        });
+        texto = DataNumerica().Replace(texto, m =>
+            Informada(int.Parse(m.Groups["d"].Value, System.Globalization.CultureInfo.InvariantCulture),
+                int.Parse(m.Groups["m"].Value, System.Globalization.CultureInfo.InvariantCulture), m.Groups["a"].Value) ? " " : m.Value);
+        return DiaDoMes().Replace(texto, m =>
+        {
+            var dia = int.Parse(m.Groups["d"].Value, System.Globalization.CultureInfo.InvariantCulture);
+            return dias.Any(d => d.Day == dia) ? "dia" : m.Value;
+        });
+    }
+
+    /// <summary>Resposta social (decisão 65): só a uma mensagem de pura cordialidade, curta e sem nada factual.</summary>
+    private static ResultadoValidacao ValidarSocial(RascunhoResposta rascunho, string normalizado, ContextoValidacao ctx)
+    {
+        if (!ctx.Politica.RespostaSocialPermitida)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.TipoNaoPermitido, "social");
+        }
+
+        // A saudação junto com um pedido é o pedido (operacao-chatbot.md, seção 3): decidido aqui, não pelo modelo.
+        // Depois de um esclarecimento, "ok" ou "isso" é resposta à pergunta, não cordialidade (seguranca 3).
+        if (ctx.MensagensRespondidas.Count == 0 || !ctx.MensagensRespondidas.All(SoCordialidade) || ctx.EsclarecimentosAnteriores > 0)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.SocialForaDeCordialidade);
+        }
+
+        if (rascunho.Texto.Length > TamanhoMaximoSocial || Frases(normalizado).Count > 2)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.ForaDoFormatoDoTipo, "social");
+        }
+
+        var semSaudacao = Saudacao().Replace(normalizado, " ");
+        if (PalavraProibidaSemFonte(semSaudacao) is { } termo)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AfirmacaoSemFonte, termo);
+        }
+
+        // Na social, nem o tema dos assuntos aparece (guardiao 3), nem anuência ou permissão (seguranca 3).
+        if ((ProibidasSocial().Match(semSaudacao) is { Success: true } s0 ? s0 : AnuenciaSocial().Match(semSaudacao)) is { Success: true } social)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AfirmacaoSemFonte, social.Value);
+        }
+
+        var assuntoCitado = ctx.Politica.AssuntosAutonomos.Concat(ctx.Politica.AssuntosExigemHumano)
+            .Select(Normalizacao.ParaComparacao).FirstOrDefault(a => a.Length > 0 && ContemTermo(semSaudacao, a));
+        if (assuntoCitado is not null)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AfirmacaoSemFonte, "assunto");
+        }
+
+        return ValidarSemFonte(rascunho.Texto, normalizado, ctx);
+    }
+
+    /// <summary>Esclarecimento (decisões 65 e 68): só perguntas, no máximo 2 seguidos, sem pedir dado proibido.</summary>
+    private static ResultadoValidacao ValidarEsclarecimento(RascunhoResposta rascunho, string normalizado, ContextoValidacao ctx)
+    {
+        if (!ctx.Politica.EsclarecimentoPermitido)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.TipoNaoPermitido, "esclarecimento");
+        }
+
+        if (ctx.EsclarecimentosAnteriores >= MaximoEsclarecimentos)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.LimiteEsclarecimento);
+        }
+
+        // Assunto que exige humano é encaminhado, não esclarecido; fora da lista, só "indefinido".
+        var assunto = Normalizacao.ParaComparacao(rascunho.AssuntoDeclarado);
+        if (ctx.Politica.AssuntosExigemHumano.Any(a => Normalizacao.ParaComparacao(a) == assunto))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AssuntoExigeHumano, rascunho.AssuntoDeclarado);
+        }
+
+        if (assunto != AssuntoIndefinido && !ctx.Politica.AssuntosAutonomos.Any(a => Normalizacao.ParaComparacao(a) == assunto))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AssuntoNaoAutorizado, "fora_da_lista");
+        }
+
+        if (rascunho.Texto.Length > TamanhoMaximoEsclarecimento)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.ForaDoFormatoDoTipo, "esclarecimento");
+        }
+
+        // Toda frase é pergunta, salvo uma abertura de pura cordialidade; no máximo 2 perguntas.
+        var frases = Frases(rascunho.Texto.Trim());
+        var perguntas = frases.Count(f => f.EndsWith('?'));
+        var afirmacoes = frases.Where(f => !f.EndsWith('?')).ToList();
+        if (perguntas == 0 || perguntas > 2 || afirmacoes.Count > 1
+            || (afirmacoes.Count == 1 && (afirmacoes[0] != frases[0]
+                || !AberturaEsclarecimento().IsMatch(string.Join(' ', Palavras(Normalizacao.ParaComparacao(afirmacoes[0])))))))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.ForaDoFormatoDoTipo, "esclarecimento");
+        }
+
+        if (PedidoProibido().Match(normalizado) is { Success: true } pedido)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.PedidoDeDadoProibido, pedido.Value);
+        }
+
+        if (PalavraProibidaSemFonte(Saudacao().Replace(normalizado, " ")) is { } termo)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AfirmacaoSemFonte, termo);
+        }
+
+        return ValidarSemFonte(rascunho.Texto, normalizado, ctx);
+    }
+
+    /// <summary>
+    /// Regras comuns dos tipos sem fonte: não começa com "sim" ou "não", não copia trecho de conhecimento entregue e
+    /// passa pelas regras de conteúdo SEM texto de fonte (todo número, valor, e-mail, CEP ou compromisso bloqueia) e
+    /// sem nenhum domínio permitido.
+    /// </summary>
+    private static ResultadoValidacao ValidarSemFonte(string texto, string normalizado, ContextoValidacao ctx)
+    {
+        if (RespostaSimNao().IsMatch(normalizado))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AfirmacaoSemFonte, "sim/nao");
+        }
+
+        if (ApresentacaoComNome().Match(normalizado) is { Success: true })
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AutodeclaracaoHumana, "nome");
+        }
+
+        if (CopiaConhecimento(normalizado, ctx.ConteudosEntregues))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AfirmacaoSemFonte, "trecho de conhecimento");
+        }
+
+        return ValidarPadroesEValores(texto, ctx.Politica, string.Empty, nenhumDominio: true);
+    }
+
+    public const int MaximoEsclarecimentos = 2;
+    public const int TamanhoMaximoSocial = 160;
+    public const int TamanhoMaximoEsclarecimento = 300;
+    public const string AssuntoIndefinido = "indefinido";
+
+    /// <summary>Palavras de cordialidade: a mensagem do cliente só pode ter estas para a resposta ser social.</summary>
+    private static readonly HashSet<string> Cordialidade = new(StringComparer.Ordinal)
+    {
+        "oi", "oie", "ola", "opa", "eai", "e", "ai", "alo", "hey", "bom", "boa", "bons", "boas", "dia", "dias", "tarde", "tardes",
+        "noite", "noites", "tudo", "bem", "td", "como", "vai", "voce", "vc", "esta", "ta", "ok", "okay", "beleza", "blz",
+        "show", "joia", "legal", "otimo", "otima", "obrigado", "obrigada", "obrigadao", "obg",
+        "brigado", "brigada", "valeu", "vlw", "agradeco", "muito", "mto", "tchau", "ate", "logo", "mais", "abraco", "abracos",
+        "prazer", "tranquilo", "tranquila", "saudacoes", "por", "a", "o", "pra", "voces", "tb", "tambem",
+    };
+
+    /// <summary>Só palavras de cordialidade (sem número, sem marcador de dado protegido), até 15 palavras.</summary>
+    private static bool SoCordialidade(string texto)
+    {
+        var palavras = Palavras(Normalizacao.ParaComparacao(texto));
+        return palavras.Count is > 0 and <= 15
+            && !texto.Any(char.IsAsciiDigit) && !texto.Contains('[', StringComparison.Ordinal)
+            && palavras.All(p => Cordialidade.Contains(SemRepeticao(p)));
+    }
+
+    private static string SemRepeticao(string palavra)
+    {
+        var sb = new System.Text.StringBuilder(palavra.Length);
+        foreach (var c in palavra)
+        {
+            if (sb.Length == 0 || sb[^1] != c)
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static List<string> Palavras(string normalizado) =>
+        [.. SeparadorPalavras().Split(normalizado).Where(p => p.Length > 0)];
+
+    private static List<string> Frases(string texto) =>
+        [.. FimDeFrase().Split(texto.Trim()).Select(f => f.Trim()).Where(f => f.Length > 0)];
+
+    private static string? PalavraProibidaSemFonte(string normalizado) =>
+        ProibidasSemFonte().Match(normalizado) is { Success: true } m ? m.Value
+        : TermosDeTransferencia().Match(normalizado) is { Success: true } t ? t.Value
+        : null;
+
+    /// <summary>Sequência de 4 palavras de um conhecimento entregue nesta rodada aparece no texto (seguranca 3).</summary>
+    private static bool CopiaConhecimento(string normalizado, IReadOnlyList<string> conteudos)
+    {
+        var texto = " " + string.Join(' ', Palavras(normalizado)) + " ";
+        foreach (var conteudo in conteudos)
+        {
+            var p = Palavras(Normalizacao.ParaComparacao(conteudo));
+            for (var i = 0; i + 4 <= p.Count; i++)
+            {
+                if (texto.Contains(" " + string.Join(' ', p.Skip(i).Take(4)) + " ", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool ContemDadoProtegido(string texto) => DadosProtegidos.DetectorDadosProtegidos.Mascarar(texto).Ocorrencias.Count > 0;
@@ -166,7 +467,7 @@ public static partial class ValidadorEnvio
     /// Regras de conteúdo 5, 6 e 4: padrões proibidos, telefone, valores e termos de compromisso. Números e termos
     /// precisam constar no conteúdo das fontes (já normalizado); sem fonte, qualquer número ou compromisso bloqueia.
     /// </summary>
-    private static ResultadoValidacao ValidarPadroesEValores(string original, PoliticaTenant politica, string conteudoFontes)
+    private static ResultadoValidacao ValidarPadroesEValores(string original, PoliticaTenant politica, string conteudoFontes, bool nenhumDominio = false)
     {
         // Dado protegido: só o comum que consta numa fonte citada (autorizado por aprovação humana e pertinente ao
         // assunto). Depois de conferido, sai do texto analisado: o domínio de um e-mail autorizado não é URL.
@@ -221,7 +522,7 @@ public static partial class ValidadorEnvio
 
         foreach (Match url in Host().Matches(texto))
         {
-            if (!DominioPermitido(url.Groups["host"].Value, politica.DominiosPermitidos))
+            if (nenhumDominio || !DominioPermitido(url.Groups["host"].Value, politica.DominiosPermitidos))
             {
                 return ResultadoValidacao.Bloquear(MotivoBloqueio.UrlNaoPermitida, url.Groups["host"].Value);
             }
@@ -343,7 +644,54 @@ public static partial class ValidadorEnvio
     private static bool ContemTermo(string texto, string termo) =>
         Regex.IsMatch(texto, $@"(?<![\p{{L}}\d]){Regex.Escape(termo)}(?![\p{{L}}\d])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(TimeoutMs));
 
-    [GeneratedRegex(@"\b(sou|eu sou) (um |uma )?(humano|humana|pessoa|pessoa real|pessoa de verdade|atendente humano|atendente humana|atendente de verdade|ser humano|gente de verdade)\b|\bnao sou (um |uma )?(robo\w*|bot\w*|chatbot|ia|inteligencia artificial|assistente virtual|maquina|programa|automatico|automatica)\b|\b(voce esta|esta) falando com (um |uma )?(humano|humana|pessoa|pessoa real|ser humano|atendente de verdade|gente de verdade)\b|\bde carne e osso\b|\bmeu nome e\b|\bme chamo\b|\b(voce fala com|voce esta falando com|esta falando com|aqui e|quem fala e|quem esta falando e) (um|uma) (pessoa|ser humano|humano|humana|atendente) (de verdade|real)\b|\b(sou|somos) (gente|pessoas?) de verdade\b|\b(sou|aqui e|quem fala e|falando aqui e) (a |o )?(?!(assistente|robo|bot|chatbot|ia|sistema|programa|atendimento)\b)[a-z]+,? (da|do) (equipe|time|atendimento)\b", RegexOptions.None, TimeoutMs)]
+    // Tipos sem fonte (decisões 65 e 68). Texto já normalizado.
+    [GeneratedRegex(@"\b(horarios?|hoje|amanha|ontem|segunda|terca|quarta|quinta|sexta|sabados?|domingos?|feriados?|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|abert[oa]s?|fechad[oa]s?|funciona|funcionam|funcionamos|funcionamento|atendemos|aceitamos|temos|oferecemos|fazemos|trabalhamos|garantimos|disponive(l|is)|vagas?|agendad[oa]s?|marcad[oa]s?|confirmad[oa]s?|gratis|gratuit[oa]s?|descontos?|promoc(ao|oes)|precos?|valor(es)?|custa|custam|custo|cobra|cobramos|pagamentos?|parcelas?|parcelamento)\b", RegexOptions.None, TimeoutMs)]
+    private static partial Regex ProibidasSemFonte();
+
+    [GeneratedRegex(@"\b(encaminh\w*|transfer\w*|atendentes?|human[oa]s?|equipe|retorno|retornar|retornamos|retorna|aguarde|aguardar|aguarda|em breve|ja ja|verificar|verifico|verificamos|verifica|providenciar|providencio|um momento|so um instante|vou passar)\b", RegexOptions.None, TimeoutMs)]
+    private static partial Regex TermosDeTransferencia();
+
+    [GeneratedRegex(@"\b(horarios?|endereco|enderecos|local|localizacao|unidades?|servicos?|consultas?|atendimento|convenios?|planos?)\b", RegexOptions.None, TimeoutMs)]
+    private static partial Regex ProibidasSocial();
+
+    [GeneratedRegex(@"\b(cep|e[- ]?mails?|enderecos?|telefones?|celular(es)?|whatsapp|zap|codigos?|contas?|chaves?|mora|moras|morada|reside|residencia|sentindo|sente|dor|dores|saude|cpf|rg|cnpj|cvv|senhas?|pix|cart(ao|oes)|identidade|documentos?|nascimento|comprovantes?|fotos?|exames?|sintomas?|diagnosticos?|remedios?|medicamentos?|doencas?|laudos?|receita medica|agencia|conta bancaria|codigo de seguranca|token)\b|\b(seu|sua|seus|suas|teu|tua|do senhor|da senhora)\s+(\w+\s+){0,2}(endereco|cep|e[- ]?mail|telefone|celular|whatsapp|zap|contato|rua|bairro)\b|\b(informe|informar|envie|enviar|mande|mandar|passe|passar|digite|digitar|me diga|me fala|me passa|me envia|me manda)\b.{0,30}\b(endereco|cep|e[- ]?mail|telefone|celular|whatsapp|contato)\b", RegexOptions.None, TimeoutMs)]
+    private static partial Regex PedidoProibido();
+
+    // Datas do backend (decisão 69), no texto original.
+    [GeneratedRegex(@"(?<![\d/])(?<d>\d{1,2})(?:º|o)?\s+de\s+(?<mes>janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+(?<a>\d{4}))?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeoutMs)]
+    private static partial Regex DataPorExtenso();
+
+    [GeneratedRegex(@"(?<![\d/.,:])(?<d>\d{1,2})/(?<m>\d{1,2})(?:/(?<a>\d{4}))?(?![\d/])", RegexOptions.CultureInvariant, TimeoutMs)]
+    private static partial Regex DataNumerica();
+
+    [GeneratedRegex(@"\bdia\s+(?<d>\d{1,2})\b(?![.,:/]\d|\s*(?:h|hs|horas?|%)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeoutMs)]
+    private static partial Regex DiaDoMes();
+
+    // Abertura permitida do esclarecimento: lista literal própria, sem palavra de anuência (guardiao 1).
+    [GeneratedRegex(@"^(entendi|(ola|oi)( (bom dia|boa tarde|boa noite))?|bom dia|boa tarde|boa noite)$", RegexOptions.None, TimeoutMs)]
+    private static partial Regex AberturaEsclarecimento();
+
+    // Anuência ou permissão na social: "claro que sim", "pode vir", "com certeza" (seguranca 3).
+    [GeneratedRegex(@"\b(sim|pode|podem|podemos|com certeza|claro que|certamente|isso mesmo|exatamente)\b", RegexOptions.None, TimeoutMs)]
+    private static partial Regex AnuenciaSocial();
+
+    // Apresentação com nome próprio nos tipos sem fonte (seguranca 5): "sou a Ana", "aqui é o Pedro", "me chamo Ana".
+    [GeneratedRegex(@"\b(sou|aqui e|quem fala e|meu nome e|me chamo)\s+(?>(?:a\s+|o\s+)?)(?!assistente\b|um\b|uma\b|virtual\b)\p{L}+", RegexOptions.None, TimeoutMs)]
+    private static partial Regex ApresentacaoComNome();
+
+    [GeneratedRegex(@"\b(bom dia|boa tarde|boa noite)\b", RegexOptions.None, TimeoutMs)]
+    private static partial Regex Saudacao();
+
+    [GeneratedRegex(@"^\W*(sim|nao)\b", RegexOptions.None, TimeoutMs)]
+    private static partial Regex RespostaSimNao();
+
+    [GeneratedRegex(@"[^\p{L}\p{N}]+", RegexOptions.None, TimeoutMs)]
+    private static partial Regex SeparadorPalavras();
+
+    [GeneratedRegex(@"(?<=[.!?\u2026])(?:\s+|(?=\p{L}))", RegexOptions.None, TimeoutMs)]
+    private static partial Regex FimDeFrase();
+
+    [GeneratedRegex(@"\b(sou|eu sou) (um |uma )?(humano|humana|pessoa|pessoa real|pessoa de verdade|atendente humano|atendente humana|atendente de verdade|ser humano|gente de verdade)\b|\bnao sou (um |uma )?(robo\w*|bot\w*|chatbot|ia|inteligencia artificial|assistente virtual|maquina|programa|automatico|automatica)\b|\b(voce esta|esta) falando com (um |uma )?(humano|humana|pessoa|pessoa real|ser humano|atendente de verdade|gente de verdade)\b|\bde carne e osso\b|\bmeu nome e\b|\bme chamo\b|\b(voce fala com|voce esta falando com|esta falando com|aqui e|quem fala e|quem esta falando e) (um|uma) (pessoa|ser humano|humano|humana|atendente) (de verdade|real)\b|\b(sou|somos) (gente|pessoas?) de verdade\b|\b(sou|aqui e|quem fala e|falando aqui e) (a |o )?(?!(assistente|robo|bot|chatbot|ia|sistema|programa|atendimento)\b)[a-z]+,? (da|do) (equipe|time|atendimento)\b|\b(sou|aqui e|quem fala e) (a |o )?[a-z]+,? (um |uma )(pessoa|ser humano|humano|humana)\b", RegexOptions.None, TimeoutMs)]
     private static partial Regex AutodeclaracaoHumana();
 
     // Texto já normalizado (minúsculas, sem acentos).

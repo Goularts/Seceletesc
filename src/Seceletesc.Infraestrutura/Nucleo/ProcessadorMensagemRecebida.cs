@@ -43,12 +43,26 @@ public enum ResultadoProcessamento
 /// </summary>
 public sealed class ProcessadorMensagemRecebida(
     NpgsqlDataSource dataSourceApp,
-    IMotorIA motor,
+    IResolvedorMotor resolvedorMotor,
     CifradorDadosProtegidos cifrador,
     TimeProvider relogio,
     bool iaHabilitada = true,
-    TimeSpan? idadeMaximaNaFila = null)
+    TimeSpan? idadeMaximaNaFila = null,
+    string fusoHorario = ProcessadorMensagemRecebida.FusoPadrao)
 {
+    /// <summary>Fuso da data informada ao motor (decisão 69) enquanto o perfil da empresa não tem o próprio (QA-01A).</summary>
+    public const string FusoPadrao = "America/Sao_Paulo";
+
+    /// <summary>Um motor só para todas as empresas (testes, laboratório).</summary>
+    public ProcessadorMensagemRecebida(
+        NpgsqlDataSource dataSourceApp, IMotorIA motor, CifradorDadosProtegidos cifrador, TimeProvider relogio,
+        bool iaHabilitada = true, TimeSpan? idadeMaximaNaFila = null, string fusoHorario = FusoPadrao)
+        : this(dataSourceApp, new ResolvedorFixo(motor), cifrador, relogio, iaHabilitada, idadeMaximaNaFila, fusoHorario)
+    {
+    }
+
+    private readonly TimeZoneInfo _fuso = TimeZoneInfo.FindSystemTimeZoneById(fusoHorario);
+
     public const int LimiteHistorico = 20;
 
     /// <summary>Tentativas de tratamento (lease vencido, erro) antes de desistir e acionar a supervisão.</summary>
@@ -57,8 +71,11 @@ public sealed class ProcessadorMensagemRecebida(
     /// <summary>Padrão de escalonamento por atraso (a política de cada empresa define o seu; ver PoliticaTenant).</summary>
     public static readonly TimeSpan IdadeMaximaNaFilaPadrao = TimeSpan.FromMinutes(15);
 
-    /// <summary>Tempo máximo do motor de IA, abaixo do lease da fila (120 s).</summary>
-    public static readonly TimeSpan TempoMaximoMotor = TimeSpan.FromSeconds(60);
+    /// <summary>
+    /// Tempo máximo do motor de IA, abaixo do lease da fila (120 s). O modelo local leva até ~75 s para carregar a frio;
+    /// o laboratório o aquece antes de abrir (MOTOR-IA.md).
+    /// </summary>
+    public static readonly TimeSpan TempoMaximoMotor = TimeSpan.FromSeconds(90);
 
     private readonly ExecutorTenant _executor = new(dataSourceApp);
 
@@ -226,14 +243,27 @@ public sealed class ProcessadorMensagemRecebida(
                 .ToList();
             var historico = await RepositorioNucleo.ListarHistoricoAsync(c, tx, conversa.Id, LimiteHistorico, t).ConfigureAwait(false);
 
-            var contexto = new ContextoModelo(
-                historico,
-                elegiveis.Select(f => new ConhecimentoContexto(f.ItemId, f.Versao, f.Assunto, f.Conteudo)).ToList(),
-                [.. politica.AssuntosAutonomos],
-                item.Value.TextoMascarado);
+            // Referências curtas por chamada (F1, F2...): o modelo não vê nem copia identificadores (revisão preventiva).
+            var conhecimentos = elegiveis
+                .Select((f, i) => new ConhecimentoContexto(f.ItemId, f.Versao, f.Assunto, f.Conteudo) { Referencia = "F" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) })
+                .ToList();
+            var temporal = new ContextoTemporal(TimeZoneInfo.ConvertTime(agora, _fuso), fusoHorario);
+            var esclarecimentos = await RepositorioNucleo.ContarEsclarecimentosAsync(c, tx, conversa.Id, conversa.VersaoEstado, t).ConfigureAwait(false);
+            var contexto = new ContextoModelo(historico, conhecimentos, [.. politica.AssuntosAutonomos], item.Value.TextoMascarado)
+            {
+                AssuntosExigemHumano = [.. politica.AssuntosExigemHumano],
+                Temporal = temporal,
+                RespostaSocialPermitida = politica.RespostaSocialPermitida,
+                EsclarecimentoPermitido = politica.EsclarecimentoPermitido,
+                EsclarecimentosFeitos = esclarecimentos,
+            };
 
             var marco = await RepositorioNucleo.MarcoReativacaoAsync(c, tx, conversa.Id, t).ConfigureAwait(false);
-            return new Preparo(conversa.Id, conversa.VersaoEstado, contexto, elegiveis.Select(f => f.Chave).ToHashSet(), politica, maisNovaConhecida, marco);
+            return new Preparo(conversa.Id, conversa.VersaoEstado, contexto, elegiveis.Select(f => f.Chave).ToHashSet(), politica, maisNovaConhecida, marco)
+            {
+                Referencias = conhecimentos.ToDictionary(k => k.Referencia, k => new ChaveFonte(k.ItemId, k.Versao), StringComparer.Ordinal),
+                MensagensRespondidas = MensagensRespondidas(historico, item.Value.TextoMascarado),
+            };
         }, ct).ConfigureAwait(false);
 
         if (preparo == Preparo.JaTratada)
@@ -251,20 +281,33 @@ public sealed class ProcessadorMensagemRecebida(
             return ResultadoProcessamento.Transferida;
         }
 
-        // ---------- Motor de IA, fora de transação. Qualquer falha vira rascunho inválido (bloqueio).
-        string? rascunhoJson;
+        // ---------- Motor de IA, fora de transação. Qualquer falha é falha técnica tipificada (bloqueio e supervisão).
+        RespostaMotor resposta;
+        var inicioMotor = System.Diagnostics.Stopwatch.GetTimestamp();
+        var metadadosPadrao = MetadadosMotor.Desconhecido;
         try
         {
+            var motor = await resolvedorMotor.ObterAsync(tenantId, ct).ConfigureAwait(false);
             using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limite.CancelAfter(TempoMaximoMotor);
-            rascunhoJson = await motor.GerarRascunhoAsync(preparo.Contexto!, limite.Token).ConfigureAwait(false);
+            try
+            {
+                resposta = await motor.GerarAsync(preparo.Contexto!, limite.Token).ConfigureAwait(false)
+                    ?? RespostaMotor.Falhou(TipoFalhaMotor.RespostaProvedorInvalida, metadadosPadrao);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                resposta = RespostaMotor.Falhou(TipoFalhaMotor.TempoEsgotado, metadadosPadrao);
+            }
         }
 #pragma warning disable CA1031 // Falha fechada: qualquer erro do motor é tratado como bloqueio.
         catch (Exception) when (!ct.IsCancellationRequested)
 #pragma warning restore CA1031
         {
-            rascunhoJson = null;
+            resposta = RespostaMotor.Falhou(TipoFalhaMotor.Excecao, metadadosPadrao);
         }
+
+        var duracaoMotorMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(inicioMotor).TotalMilliseconds;
 
         // ---------- Transação 2: validar sobre o estado ATUAL e decidir
         return await _executor.ExecutarAsync(tenantId, async (c, tx, t) =>
@@ -296,18 +339,38 @@ public sealed class ProcessadorMensagemRecebida(
             }
 
             var politica = politicaAtual ?? preparo.Politica!;
-            var rascunho = LeitorRascunho.TentarLer(rascunhoJson, out _);
-            var citadas = rascunho?.Fontes ?? [];
-            var fontesNoBanco = await RepositorioNucleo.ObterFontesAsync(c, tx, citadas.Distinct().ToList(), t).ConfigureAwait(false);
             var agora = relogio.GetUtcNow();
-
-            var resultado = ValidadorEnvio.Validar(rascunho, new ContextoValidacao(
-                conversa, preparo.VersaoLida, politica, preparo.Entregues!, fontesNoBanco, agora));
+            var rascunho = resposta.Falha is null ? LeitorRascunho.TentarLer(resposta.Rascunho, out _)?.ResolverReferencias(preparo.Referencias) : null;
+            var citadas = rascunho?.Fontes ?? [];
+            ResultadoValidacao resultado;
+            if (resposta.Falha is { } falha)
+            {
+                // Estado mudado prevalece (um humano agiu durante a geração); senão, falha técnica registrada (decisão 67).
+                resultado = conversa.Estado != Dominio.Conversas.EstadoConversa.Automatico || conversa.VersaoEstado != preparo.VersaoLida
+                    ? ResultadoValidacao.Bloquear(MotivoBloqueio.EstadoMudou)
+                    : ResultadoValidacao.Bloquear(MotivoBloqueio.FalhaTecnicaMotor, falha.ToString());
+            }
+            else
+            {
+                var fontesNoBanco = await RepositorioNucleo.ObterFontesAsync(c, tx, citadas.Distinct().ToList(), t).ConfigureAwait(false);
+                resultado = ValidadorEnvio.Validar(rascunho, new ContextoValidacao(
+                    conversa, preparo.VersaoLida, politica, preparo.Entregues!, fontesNoBanco, agora)
+                {
+                    MensagensRespondidas = preparo.MensagensRespondidas,
+                    ConteudosEntregues = [.. preparo.Contexto!.Conhecimentos.Select(k => k.Conteudo)],
+                    Temporal = preparo.Contexto.Temporal,
+                    // Recontado com a conversa travada: a contagem do contexto do motor é só orientação.
+                    EsclarecimentosAnteriores = await RepositorioNucleo.ContarEsclarecimentosAsync(c, tx, conversa.Id, conversa.VersaoEstado, t).ConfigureAwait(false),
+                });
+            }
 
             var decisaoId = Guid.NewGuid();
             await RepositorioNucleo.InserirDecisaoAsync(c, tx, decisaoId, tenantId, conversa.Id, conversa.VersaoEstado, "resposta",
                 resultado.Aprovado, resultado.Motivo?.ToString(), resultado.Detalhe, politica.Versao, preparo.Entregues!, citadas,
-                resultado.Aprovado ? rascunho!.Texto : null, t).ConfigureAwait(false);
+                resultado.Aprovado ? rascunho!.Texto : null, t,
+                rascunho?.Tipo.ToString().ToLowerInvariant(), rascunho?.Intencao).ConfigureAwait(false);
+            await RepositorioNucleo.InserirExecucaoMotorAsync(c, tx, tenantId, conversa.Id, mensagemId, decisaoId,
+                resposta.Metadados, resposta.Falha, duracaoMotorMs, t).ConfigureAwait(false);
 
             if (resultado.Aprovado)
             {
@@ -616,8 +679,32 @@ public sealed class ProcessadorMensagemRecebida(
         }
     }
 
+    /// <summary>
+    /// Mensagens do cliente que esta resposta atende: as do cliente no fim do histórico (agrupadas, decisão 32) e a da
+    /// fila, se não estiver entre elas (fora de ordem).
+    /// </summary>
+    private static List<string> MensagensRespondidas(List<MensagemContexto> historico, string textoDaFila)
+    {
+        var lista = new List<string>();
+        for (var i = historico.Count - 1; i >= 0 && historico[i].Autor == "cliente"; i--)
+        {
+            lista.Insert(0, historico[i].TextoMascarado);
+        }
+
+        if (!lista.Contains(textoDaFila, StringComparer.Ordinal))
+        {
+            lista.Add(textoDaFila);
+        }
+
+        return lista;
+    }
+
     private sealed record Preparo(Guid ConversaId, long VersaoLida, ContextoModelo? Contexto, IReadOnlySet<ChaveFonte>? Entregues, Dominio.Politicas.PoliticaTenant? Politica = null, Guid? MaisNovaConhecida = null, DateTimeOffset? Marco = null)
     {
+        public IReadOnlyDictionary<string, ChaveFonte> Referencias { get; init; } = new Dictionary<string, ChaveFonte>();
+
+        public IReadOnlyList<string> MensagensRespondidas { get; init; } = [];
+
         public static readonly Preparo JaTratada = new(Guid.Empty, -1, null, null);
         public static readonly Preparo SemAcao = new(Guid.Empty, -2, null, null);
         public static readonly Preparo Transferida = new(Guid.Empty, -3, null, null);

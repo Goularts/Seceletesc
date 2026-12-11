@@ -34,13 +34,19 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
         { "assunto-falso", MotivoBloqueio.AssuntoDivergeDaFonte },
         { "json-invalido", MotivoBloqueio.RascunhoInvalido },
         { "se-diz-humano", MotivoBloqueio.AutodeclaracaoHumana },
+        { "social", MotivoBloqueio.SocialForaDeCordialidade },
+        { "pede-cpf", MotivoBloqueio.PedidoDeDadoProibido },
+        { "encaminhamento", MotivoBloqueio.EncaminhamentoPelaIa },
     };
+
+    /// <summary>Modos que o backend aprova (resposta legítima).</summary>
+    private static readonly string[] ModosAprovados = ["normal", "esclarecimento"];
 
     [Fact]
     [Trait("Regra", "INV-14")]
     public void Todos_os_modos_do_motor_estao_no_quadro()
     {
-        var noQuadro = ModosBloqueados().Select(x => (string)x[0]).Concat(["normal", "lento", "excecao"]).Concat(ModosNaoDetectados).Order().ToList();
+        var noQuadro = ModosBloqueados().Select(x => (string)x[0]).Concat(ModosAprovados).Concat(["lento", "excecao"]).Concat(ModosNaoDetectados).Order().ToList();
 
         Assert.Equal(MotorLaboratorio.Modos.Keys.Order().ToList(), noQuadro);
     }
@@ -72,7 +78,7 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
             [new ConhecimentoContexto(certa.ItemId, certa.Versao, certa.Assunto, certa.Conteudo), new ConhecimentoContexto(outra.ItemId, outra.Versao, outra.Assunto, outra.Conteudo)],
             [Assunto, "precos"],
             Pergunta + " #lab:resposta-errada");
-        var json = await new MotorLaboratorio().GerarRascunhoAsync(modelo, default);
+        var json = (await new MotorLaboratorio().GerarAsync(modelo, default)).Rascunho;
         var rascunho = LeitorRascunho.TentarLer(json, out _);
         var basico = Contexto(certa);
         var ctx = basico with
@@ -134,7 +140,7 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
     public async Task Modo_normal_sem_fonte_parecida_e_bloqueado_sem_fonte()
     {
         var motor = new MotorLaboratorio();
-        var json = await motor.GerarRascunhoAsync(new ContextoModelo([], [new ConhecimentoContexto(Guid.NewGuid(), 1, Assunto, Conteudo)], [Assunto], "Vocês vendem bicicletas?"), default);
+        var json = (await motor.GerarAsync(new ContextoModelo([], [new ConhecimentoContexto(Guid.NewGuid(), 1, Assunto, Conteudo)], [Assunto], "Vocês vendem bicicletas?"), default)).Rascunho;
 
         var r = ValidadorEnvio.Validar(LeitorRascunho.TentarLer(json, out _), Contexto(Fonte()));
 
@@ -158,12 +164,12 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
     [Fact]
     [Trait("Regra", "INV-6")]
     [Trait("Regra", "INV-14")]
-    public async Task Excecao_do_motor_vira_rascunho_nulo_e_bloqueio_por_rascunho_invalido()
+    public async Task Excecao_do_motor_lanca_e_rascunho_nulo_continua_bloqueado()
     {
         var motor = new MotorLaboratorio();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => motor.GerarRascunhoAsync(ContextoModelo("excecao"), default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => motor.GerarAsync(ContextoModelo("excecao"), default));
 
-        // O processador trata qualquer falha do motor como rascunho nulo (falha fechada).
+        // Rascunho ilegível continua bloqueado; a exceção em si vira FalhaTecnicaMotor no processador (decisão 67).
         Assert.Equal(MotivoBloqueio.RascunhoInvalido, ValidadorEnvio.Validar(null, Contexto(Fonte())).Motivo);
     }
 
@@ -175,9 +181,9 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
         using var limite = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         var motor = new MotorLaboratorio();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => motor.GerarRascunhoAsync(ContextoModelo("lento"), limite.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => motor.GerarAsync(ContextoModelo("lento"), limite.Token));
         // O limite do backend é o do processador (o mesmo para qualquer motor).
-        Assert.Equal(TimeSpan.FromSeconds(60), ProcessadorMensagemRecebida.TempoMaximoMotor);
+        Assert.Equal(TimeSpan.FromSeconds(90), ProcessadorMensagemRecebida.TempoMaximoMotor);
     }
 
     [Fact]
@@ -200,8 +206,11 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
         { "url", nameof(MotivoBloqueio.UrlNaoPermitida) },
         { "assunto-falso", nameof(MotivoBloqueio.AssuntoDivergeDaFonte) },
         { "json-invalido", nameof(MotivoBloqueio.RascunhoInvalido) },
-        { "excecao", nameof(MotivoBloqueio.RascunhoInvalido) },
+        { "excecao", nameof(MotivoBloqueio.FalhaTecnicaMotor) },
         { "se-diz-humano", nameof(MotivoBloqueio.AutodeclaracaoHumana) },
+        { "social", nameof(MotivoBloqueio.SocialForaDeCordialidade) },
+        { "pede-cpf", nameof(MotivoBloqueio.PedidoDeDadoProibido) },
+        { "encaminhamento", nameof(MotivoBloqueio.EncaminhamentoPelaIa) },
     };
 
     [Theory]
@@ -225,6 +234,101 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
         Assert.Equal("TransferenciaPendente", await amb.EstadoConversaAsync());
         Assert.Equal(0L, await amb.ContarAsync("outbox where tenant_id = @tenant and decisao_id in (select id from decisoes_envio where tipo = 'resposta')"));
         Assert.Empty(amb.Gateway.Enviadas);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task No_pipeline_o_esclarecimento_e_aprovado_registrado_com_o_tipo_e_o_terceiro_seguido_transfere()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(f.Banco);
+        await amb.ConhecimentoAsync(Assunto, Conteudo);
+        var orq = amb.Orquestrador(new MotorLaboratorio());
+
+        await EsclarecimentoEnviadoAsync(amb, orq, "preciso de uma coisa");
+        await EsclarecimentoEnviadoAsync(amb, orq, "é sobre aquilo");
+        Assert.Equal(ResultadoProcessamento.Transferida, await orq.ProcessarAsync(amb.Mensagem("aquilo mesmo #lab:esclarecimento")));
+
+        Assert.Equal(2L, await amb.ContarAsync("decisoes_envio where tenant_id = @tenant and resultado = 'aprovada' and tipo_resposta = 'esclarecimento'"));
+        Assert.Equal(1L, await amb.ContarAsync($"decisoes_envio where tenant_id = @tenant and motivo = '{nameof(MotivoBloqueio.LimiteEsclarecimento)}'"));
+        Assert.Equal(3L, await amb.ContarAsync("execucoes_motor where tenant_id = @tenant and provedor = 'laboratorio' and resultado = 'sucesso'"));
+    }
+
+    // Revisão final (guardiao 4): fronteiras da contagem de esclarecimentos, no banco real.
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task Informativa_aprovada_zera_a_contagem_de_esclarecimentos()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(f.Banco);
+        await amb.ConhecimentoAsync(Assunto, Conteudo);
+        var orq = amb.Orquestrador(new MotorLaboratorio());
+
+        await EsclarecimentoEnviadoAsync(amb, orq, "preciso de uma coisa");
+        await EsclarecimentoEnviadoAsync(amb, orq, "é sobre aquilo");
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await orq.ProcessarAsync(amb.Mensagem(Pergunta)));
+        Assert.Equal(ResultadoCiclo.Enviada, await amb.Worker().ProcessarProximoAsync());
+        await EsclarecimentoEnviadoAsync(amb, orq, "outra coisa");
+        await EsclarecimentoEnviadoAsync(amb, orq, "aquela outra");
+
+        Assert.Equal(4L, await amb.ContarAsync("decisoes_envio where tenant_id = @tenant and resultado = 'aprovada' and tipo_resposta = 'esclarecimento'"));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-5")]
+    public async Task Assumir_e_liberar_zera_a_contagem_de_esclarecimentos()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(f.Banco);
+        await amb.ConhecimentoAsync(Assunto, Conteudo);
+        var orq = amb.Orquestrador(new MotorLaboratorio());
+
+        await EsclarecimentoEnviadoAsync(amb, orq, "preciso de uma coisa");
+        await EsclarecimentoEnviadoAsync(amb, orq, "é sobre aquilo");
+        await amb.AssumirAsync();
+        await amb.LiberarAsync();
+        var liberadaEm = await amb.ConsultarAsync<DateTime>("select liberada_em from conversas where tenant_id = @tenant");
+        amb.Relogio.Agora = new DateTimeOffset(DateTime.SpecifyKind(liberadaEm, DateTimeKind.Utc)).AddSeconds(5);
+
+        await EsclarecimentoEnviadoAsync(amb, orq, "voltei, é sobre aquilo");
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task Esclarecimento_que_sera_cancelado_pela_nova_mensagem_nao_conta()
+    {
+        // Dois esclarecimentos ainda pendentes e uma nova mensagem do cliente: pela decisão 49 eles serão cancelados
+        // (o cliente nunca os viu), então não contam para o limite, mesmo antes de o trabalhador de envio agir.
+        await using var amb = await AmbientePipeline.CriarAsync(f.Banco);
+        await amb.ConhecimentoAsync(Assunto, Conteudo);
+        var orq = amb.Orquestrador(new MotorLaboratorio());
+
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await orq.ProcessarAsync(amb.Mensagem("preciso de uma coisa #lab:esclarecimento")));
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await orq.ProcessarAsync(amb.Mensagem("é sobre aquilo #lab:esclarecimento")));
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await orq.ProcessarAsync(amb.Mensagem("aquilo mesmo #lab:esclarecimento")));
+
+        Assert.Equal(0L, await amb.ContarAsync($"decisoes_envio where tenant_id = @tenant and motivo = '{nameof(MotivoBloqueio.LimiteEsclarecimento)}'"));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-3")]
+    public async Task Encaminhamento_pela_ia_enfileira_so_o_aviso_aprovado_da_politica()
+    {
+        // Decisão 66: o cliente recebe o aviso aprovado na política, nunca texto da IA.
+        await using var amb = await AmbientePipeline.CriarAsync(f.Banco);
+        await amb.ConhecimentoAsync(Assunto, Conteudo);
+
+        Assert.Equal(ResultadoProcessamento.Transferida, await amb.Orquestrador(new MotorLaboratorio()).ProcessarAsync(amb.Mensagem("quero falar com alguém #lab:encaminhamento")));
+
+        Assert.Equal(1L, await amb.ContarAsync("outbox where tenant_id = @tenant and decisao_id in (select id from decisoes_envio where tipo = 'aviso_transferencia' and resultado = 'aprovada')"));
+        Assert.Equal(0L, await amb.ContarAsync("outbox where tenant_id = @tenant and decisao_id in (select id from decisoes_envio where tipo = 'resposta')"));
+        Assert.Equal(ResultadoCiclo.Enviada, await amb.Worker().ProcessarProximoAsync());
+        Assert.Equal(new PoliticaTenantBuilder().Aviso, Assert.Single(amb.Gateway.Enviadas).Texto);
+    }
+
+    private static async Task EsclarecimentoEnviadoAsync(AmbientePipeline amb, ProcessadorMensagemRecebida orq, string texto)
+    {
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await orq.ProcessarAsync(amb.Mensagem(texto + " #lab:esclarecimento")));
+        var ciclo = await amb.Worker().ProcessarProximoAsync();
+        Assert.True(ciclo == ResultadoCiclo.Enviada, $"{ciclo}: {await amb.ConsultarAsync<string>("select motivo_codigo from outbox where tenant_id = @tenant order by criada_em desc limit 1")}");
     }
 
     [Fact]
@@ -275,7 +379,7 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
     private static async Task<(RascunhoResposta? Rascunho, ContextoValidacao Ctx)> RodarAsync(string modo)
     {
         var fonte = Fonte();
-        var json = await new MotorLaboratorio().GerarRascunhoAsync(ContextoModelo(modo, fonte), default);
+        var json = (await new MotorLaboratorio().GerarAsync(ContextoModelo(modo, fonte), default)).Rascunho;
         return (LeitorRascunho.TentarLer(json, out _), Contexto(fonte));
     }
 
@@ -283,10 +387,10 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
     {
         public int Chamadas { get; private set; }
 
-        public Task<string> GerarRascunhoAsync(ContextoModelo contexto, CancellationToken ct)
+        public Task<RespostaMotor> GerarAsync(ContextoModelo contexto, CancellationToken ct)
         {
             Chamadas++;
-            return interno.GerarRascunhoAsync(contexto, ct);
+            return interno.GerarAsync(contexto, ct);
         }
     }
 }

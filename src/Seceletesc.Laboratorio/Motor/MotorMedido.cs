@@ -19,15 +19,15 @@ public sealed class MotorMedido(IMotorIA interno, TimeProvider relogio) : IMotor
 
     public IReadOnlyCollection<MedicaoMotor> Medicoes => _medicoes;
 
-    public async Task<string> GerarRascunhoAsync(ContextoModelo contexto, CancellationToken ct)
+    public async Task<RespostaMotor> GerarAsync(ContextoModelo contexto, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(contexto);
         var modo = MotorLaboratorio.ModoDa(contexto.MensagemAResponder ?? "");
         var inicio = Stopwatch.GetTimestamp();
         try
         {
-            var r = await interno.GerarRascunhoAsync(contexto, ct).ConfigureAwait(false);
-            Registrar("gerado", modo, inicio);
+            var r = await interno.GerarAsync(contexto, ct).ConfigureAwait(false);
+            Registrar(r.Falha is { } falha ? "falha_" + falha.ToString().ToLowerInvariant() : "gerado", modo, inicio);
             return r;
         }
         catch (OperationCanceledException)

@@ -38,6 +38,34 @@ export function situacaoDe(c: ResumoConhecimento, classificacoes?: readonly stri
   return s;
 }
 
+/** Motivos, calculados pelo backend, pelos quais a IA não usa um item (critério A6). */
+export const TEXTO_AVISO_USO: Record<string, string> = {
+  assunto_nao_autonomo: 'o assunto não está entre os que a IA responde sozinha (Políticas)',
+  assunto_exige_humano: 'o assunto exige atendimento humano (Políticas)',
+  classificacao_nao_permitida: 'a classificação não é liberada para resposta automática (Políticas)',
+  conhecimento_de_cliente_minimizado: 'conhecimento de cliente não é enviado à IA (Políticas)',
+  expirado: 'a validade venceu',
+  sem_validade: 'falta validade (obrigatória fora de Público)',
+  validade_acima_da_politica: 'a validade passa do prazo máximo da política',
+  escopo_proposta: 'escopo de proposta não é usado (decisão 18)',
+  cliente_sem_numero: 'escopo de cliente sem o número de atendimento (decisão 39): reaprove indicando o número',
+};
+
+/** Avisos que impedem o uso de um item aprovado (os de status já aparecem no selo). */
+export function avisosDeUso(c: ResumoConhecimento): string[] {
+  return (c.avisosUsoIa ?? []).filter((a) => Object.hasOwn(TEXTO_AVISO_USO, a));
+}
+
+export function AvisoUsoIa({ item }: { item: ResumoConhecimento }) {
+  const avisos = avisosDeUso(item);
+  if (avisos.length === 0) return null;
+  return (
+    <p className="aviso-recusa" role="note">
+      A IA não vai usar este item: {avisos.map((a) => TEXTO_AVISO_USO[a]).join('; ')}.
+    </p>
+  );
+}
+
 function situacaoBase(c: ResumoConhecimento): Situacao {
   if (c.status === 'Revogado') return { rotulo: 'revogado (arquivado)', cor: 'falha', emUso: false };
   if (c.status === 'Rejeitado') return { rotulo: 'rejeitado (arquivado)', cor: 'falha', emUso: false };
@@ -45,6 +73,7 @@ function situacaoBase(c: ResumoConhecimento): Situacao {
   if (c.status === 'Aprovado' && (c.expirado || c.precisaReavaliacao)) {
     return { rotulo: c.expirado ? 'fora de uso · validade vencida' : 'fora de uso · precisa reavaliação', cor: 'sinal', emUso: false };
   }
+  if (c.status === 'Aprovado' && avisosDeUso(c).length > 0) return { rotulo: 'aprovado · a IA não usa', cor: 'sinal', emUso: false };
   if (c.status === 'Aprovado') return { rotulo: 'em uso', cor: 'ok', emUso: true };
   return { rotulo: c.status, cor: 'neutro', emUso: false };
 }
@@ -143,6 +172,7 @@ function ListaPorAssunto({ itens, selecionado, conversas }: { itens: ResumoConhe
                     <td>
                       <Selo cor={s.cor}>{s.rotulo}</Selo>
                       {c.temEdicaoPendente && <Selo cor="atencao">edição pendente</Selo>}
+                      {avisosDeUso(c).length > 0 && <span className="nota"> {avisosDeUso(c).map((a) => TEXTO_AVISO_USO[a]).join('; ')}</span>}
                     </td>
                     <td className="mono">v{c.versaoVigente}{c.ultimaVersao !== c.versaoVigente ? ` (última v${c.ultimaVersao})` : ''}</td>
                     <td className="mono">{dataHora(c.criadoEm)}</td>
@@ -329,6 +359,7 @@ function DetalheCarregado({ d, conversas, aoMudar }: { d: DetalheConhecimento; c
         titulo={<><TextoExterno texto={d.item.assunto} /> <Selo cor={s.cor}>{s.rotulo}</Selo>{d.item.temEdicaoPendente && <Selo cor="atencao">edição pendente</Selo>}</>}
         acoes={<a href={hrefRota('conhecimento')} className="botao-link">+ nova configuração</a>}
       >
+        <AvisoUsoIa item={d.item} />
         {exibida ? (
           <>
             <p className="nota">{vigente ? `Em vigor: v${vigente.versao}` : `Proposta: v${exibida.versao} (ainda não é usada)`}</p>
@@ -431,6 +462,9 @@ function Aprovacao({ d, v1, vigente, proposta, conversas, origem, admin, aoMudar
     <Painel titulo={<>Aprovar <Mono>v{d.item.ultimaVersao}</Mono> (o backend decide pelo papel)</>}>
       <form className="formulario" onSubmit={(e) => { e.preventDefault(); void aprovar.rodar(); }}>
         <FormularioPermissoes valor={perm} aoMudar={setPerm} conversas={conversas} origem={origem} />
+        {avisosDeUso(d.item).some((a) => a.startsWith('assunto_')) && (
+          <p className="aviso-recusa" role="note">Mesmo aprovado, a IA não vai usar este item: {avisosDeUso(d.item).filter((a) => a.startsWith('assunto_')).map((a) => TEXTO_AVISO_USO[a]).join('; ')}.</p>
+        )}
         <table className="tabela compacta" aria-label="resumo da aprovação">
           <thead><tr><th></th><th>abrangência</th><th>classificação</th><th>validade</th></tr></thead>
           <tbody>

@@ -9,7 +9,11 @@
 //   node ferramentas\laboratorio\laboratorio.cjs iniciar     sobe o servidor do laboratório e a interface em https://127.0.0.1:7443
 //   node ferramentas\laboratorio\laboratorio.cjs recriar     apaga e recria SÓ o banco do laboratório registrado
 //   node ferramentas\laboratorio\laboratorio.cjs situacao    mostra a instância registrada e as condições
+//   node ferramentas\laboratorio\laboratorio.cjs motor laboratorio | motor ollama:qwen3:8b | motor ollama:deepseek-r1:8b
+//                                                             escolhe o motor do próximo "iniciar" (decisão 67)
 // Tudo o que é gerado fica em .local\laboratorio\ (fora do Git). Chaves de usuário: .local\laboratorio\usuarios.json.
+// Com o motor Ollama, o "iniciar" sobe o Ollama portátil de .local\ia (só em 127.0.0.1), aquece o modelo e o encerra
+// junto com o servidor. Ver docs\laboratorio\MOTOR-IA.md.
 
 process.noDeprecation = true;
 const { spawn, spawnSync } = require('node:child_process');
@@ -24,6 +28,7 @@ const PASTA = path.join(RAIZ, '.local', 'laboratorio');
 const SENHA = process.env.SECELETESC_DB_SENHA_LOCAL || 'somente-dev-local'; // padrão do docker-compose (só local)
 const PORTA_LAB = 7443;
 const URL_LAB = `https://127.0.0.1:${PORTA_LAB}`;
+const IA = path.join(RAIZ, '.local', 'ia');
 const arq = (nome) => path.join(PASTA, nome);
 const ler = (nome) => (fs.existsSync(arq(nome)) ? JSON.parse(fs.readFileSync(arq(nome), 'utf8')) : null);
 const gravar = (nome, obj) => fs.writeFileSync(arq(nome), JSON.stringify(obj, null, 2));
@@ -194,7 +199,7 @@ function prepararConfiguracao(reg) {
       ChaveCredenciais: fs.readFileSync(path.join(chaves, 'chave-credenciais-whatsapp.txt'), 'utf8').trim(),
     },
     DadosProtegidos: { ChavePublicaPem: fs.readFileSync(path.join(chaves, 'dados-protegidos-publica.pem'), 'utf8') },
-    Motor: { Provedor: 'laboratorio' },
+    Motor: motorEscolhido(),
     Logging: { LogLevel: { Default: 'Warning', 'Microsoft.Hosting.Lifetime': 'Information' } },
   };
   cond.conferirConfiguracao(cfg, reg);
@@ -324,9 +329,110 @@ function construirInterface() {
   cond.exigir(fs.existsSync(indice) && fs.statSync(indice).mtimeMs >= maisRecente(fontes), 'a compilação terminou, mas a interface continua mais velha que o código');
 }
 
+// ---------------------------------------------------------------- motor (decisão 67)
+
+/** Seção Motor da configuração, conforme a escolha gravada pelo comando "motor" (padrão: o simulado). */
+function motorEscolhido() {
+  const escolha = ler('motor.json');
+  const motor = escolha && escolha.Provedor === 'ollama'
+    ? { Provedor: 'ollama', Ollama: { Endereco: cond.OLLAMA.endereco, Modelo: escolha.Modelo } }
+    : { Provedor: 'laboratorio' };
+  cond.conferirMotor(motor);
+  return motor;
+}
+
+function motor() {
+  const valor = String(process.argv[3] || '');
+  const modelo = valor.startsWith('ollama:') ? valor.slice('ollama:'.length) : null;
+  cond.exigir(valor === 'laboratorio' || (modelo && Object.prototype.hasOwnProperty.call(cond.OLLAMA.modelos, modelo)),
+    `motor desconhecido; use laboratorio ou ollama:<modelo> (${Object.keys(cond.OLLAMA.modelos).join(', ')})`);
+  fs.mkdirSync(PASTA, { recursive: true });
+  gravar('motor.json', modelo ? { Provedor: 'ollama', Modelo: modelo } : { Provedor: 'laboratorio' });
+  console.log(`Motor do próximo "iniciar": ${modelo ? 'Ollama local, modelo ' + modelo : 'simulado (determinístico)'}.`);
+}
+
+/** Chamada ao Ollama local (só 127.0.0.1, sem proxy). */
+function ollama(metodo, rota, corpo, limiteMs = 5000) {
+  const http = require('node:http');
+  return new Promise((resolve, reject) => {
+    const dados = corpo ? JSON.stringify(corpo) : null;
+    const req = http.request({ host: '127.0.0.1', port: 11434, path: rota, method: metodo, timeout: limiteMs, agent: false,
+      headers: dados ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(dados) } : {} }, (res) => {
+      let texto = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { if (texto.length < 1024 * 1024) texto += c; });
+      res.on('end', () => resolve({ status: res.statusCode, texto }));
+    });
+    req.on('timeout', () => req.destroy(new Error('tempo esgotado')));
+    req.on('error', reject);
+    if (dados) req.write(dados);
+    req.end();
+  });
+}
+
+/**
+ * Sobe o Ollama portátil do projeto com ambiente limpo, só em loopback, confere o binário e o modelo e o aquece.
+ * Devolve o processo, que só esta ferramenta encerra. Qualquer falha encerra o que foi iniciado e para.
+ */
+async function iniciarOllama(modelo) {
+  const exe = path.join(IA, 'ollama', 'ollama.exe');
+  cond.exigir(fs.existsSync(exe), 'Ollama portátil não encontrado em .local\\ia\\ollama (ver docs\\laboratorio\\MOTOR-IA.md)');
+  const hash = crypto.createHash('sha256').update(fs.readFileSync(exe)).digest('hex');
+  cond.exigir(hash === cond.OLLAMA.sha256, 'ollama.exe com hash diferente do versionado; nada foi iniciado');
+  let ocupada = false;
+  try { ocupada = (await ollama('GET', '/api/version')).status > 0; } catch { /* porta livre */ }
+  cond.exigir(!ocupada, 'a porta 11434 já está em uso (outro Ollama?); encerre-o antes de iniciar o laboratório com o motor real');
+
+  // Ambiente limpo: só o necessário ao Windows e à GPU, mais as variáveis do Ollama; nada de proxy, origens ou nuvem.
+  const herdar = new Set(['SYSTEMROOT', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'HOMEDRIVE', 'HOMEPATH',
+    'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'CUDA_VISIBLE_DEVICES']);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([n]) => herdar.has(n.toUpperCase())));
+  Object.assign(env, {
+    OLLAMA_HOST: '127.0.0.1:11434', OLLAMA_MODELS: path.join(IA, 'modelos'), OLLAMA_NUM_PARALLEL: '1', OLLAMA_MAX_LOADED_MODELS: '1',
+    OLLAMA_NO_CLOUD: '1', OLLAMA_DEBUG: '0', OLLAMA_KEEP_ALIVE: '30m',
+  });
+  const proc = spawn(exe, ['serve'], { cwd: IA, shell: false, env, stdio: 'ignore', windowsHide: true });
+  try {
+    let versao = null;
+    for (let i = 0; i < 30 && !versao; i++) {
+      try { const r = await ollama('GET', '/api/version'); if (r.status === 200) versao = JSON.parse(r.texto).version; } catch { /* subindo */ }
+      if (!versao) await new Promise((r) => setTimeout(r, 1000));
+    }
+    cond.exigir(versao && proc.exitCode === null, 'o Ollama iniciado pela ferramenta não respondeu');
+    const tags = JSON.parse((await ollama('GET', '/api/tags')).texto);
+    const instalado = (tags.models || []).find((m) => m.name === modelo);
+    cond.exigir(instalado, `modelo ${modelo} não está instalado em .local\\ia\\modelos (ver MOTOR-IA.md)`);
+    cond.exigir(instalado.digest === cond.OLLAMA.modelos[modelo], `modelo ${modelo} instalado é diferente do aprovado (digest)`);
+    console.log(`- Ollama ${versao} no ar em 127.0.0.1:11434; aquecendo ${modelo} (a primeira carga pode levar mais de 1 minuto)...`);
+    const inicio = Date.now();
+    const aquecimento = await ollama('POST', '/api/generate', { model: modelo, prompt: '', keep_alive: '30m' }, 240000);
+    cond.exigir(aquecimento.status === 200, `o modelo ${modelo} não carregou (HTTP ${aquecimento.status})`);
+    console.log(`- modelo carregado em ${Math.round((Date.now() - inicio) / 1000)} s; motor real disponível`);
+    return proc;
+  } catch (e) {
+    encerrarArvore(proc);
+    throw e;
+  }
+}
+
+// Encerra o processo que esta ferramenta iniciou e os filhos dele (o runner do Ollama carrega o modelo num processo
+// filho, que no Windows sobrevive a proc.kill()). Só o PID que a própria ferramenta criou (revisão final, seguranca 9).
+function encerrarArvore(proc) {
+  if (!proc || proc.exitCode !== null) return;
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/T', '/F', '/PID', String(proc.pid)], { stdio: 'ignore', windowsHide: true });
+  } else {
+    proc.kill();
+  }
+}
+
 async function iniciar() {
   const reg = antesDe('ligar o envio no servidor do laboratório');
-  cond.conferirConfiguracao(ler('configuracao.json'), reg);
+  const cfg = ler('configuracao.json');
+  cond.exigir(cfg, 'configuração do laboratório ausente; rode "preparar" antes');
+  cfg.Motor = motorEscolhido();
+  cond.conferirConfiguracao(cfg, reg);
+  gravar('configuracao.json', cfg);
   construirInterface();
   rodar('dotnet', ['build', 'src/Seceletesc.Laboratorio', '-v', 'q', '-nologo']);
   // Revisão final da F5 (segurança 13): as chaves dos usuários fictícios só vão para o processo que esta ferramenta
@@ -334,11 +440,17 @@ async function iniciar() {
   let ocupada = false;
   try { ocupada = (await chamar('GET', '/laboratorio/ambiente')).status > 0; } catch { /* porta livre */ }
   cond.exigir(!ocupada, `outro processo já escuta em ${URL_LAB}; encerre-o antes de iniciar o laboratório`);
+  // Motor real: o Ollama sobe antes do servidor e cai junto com ele. Indisponível não troca de motor (decisão 67).
+  const procOllama = cfg.Motor.Provedor === 'ollama' ? await iniciarOllama(cfg.Motor.Ollama.Modelo) : null;
+  const encerrarOllama = () => encerrarArvore(procOllama);
+  process.on('exit', encerrarOllama);
+  process.on('SIGINT', () => { encerrarOllama(); });
+  if (procOllama) procOllama.on('exit', (c) => console.log(`Ollama encerrado (código ${c}); o motor real fica indisponível e as mensagens vão para a supervisão.`));
   const servidor = spawn('dotnet', [LAB_DLL], {
     cwd: RAIZ, shell: false, stdio: ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Laboratorio', DOTNET_ENVIRONMENT: 'Laboratorio' },
   });
-  servidor.on('exit', (c) => { console.log(`Servidor do laboratório encerrado (código ${c}).`); process.exit(c || 0); });
+  servidor.on('exit', (c) => { console.log(`Servidor do laboratório encerrado (código ${c}).`); encerrarOllama(); process.exit(c || 0); });
   for (let i = 0; i < 60; i++) {
     try { if ((await chamar('GET', '/laboratorio/ambiente')).status === 200) break; } catch { /* subindo */ }
     await new Promise((r) => setTimeout(r, 1000));
@@ -389,10 +501,10 @@ async function reconhecer() {
   console.log('Contêiner reconhecido. Próximo passo: node ferramentas\\laboratorio\\laboratorio.cjs iniciar');
 }
 
-const comandos = { preparar, recriar, iniciar, situacao, reconhecer };
+const comandos = { preparar, recriar, iniciar, situacao, reconhecer, motor };
 const nome = process.argv[2] || 'situacao';
-if (!comandos[nome] || process.argv.length > 3) {
-  console.error('Uso: node ferramentas\\laboratorio\\laboratorio.cjs preparar|iniciar|recriar|situacao|reconhecer');
+if (!comandos[nome] || process.argv.length > (nome === 'motor' ? 4 : 3)) {
+  console.error('Uso: node ferramentas\\laboratorio\\laboratorio.cjs preparar|iniciar|recriar|situacao|reconhecer|motor <laboratorio|ollama:modelo>');
   process.exitCode = 2;
 } else {
   Promise.resolve().then(comandos[nome]).catch((e) => { console.error('\nLaboratório: ' + e.message); process.exitCode = 1; });

@@ -27,6 +27,8 @@ public static class PoliticaJson
             AtrasoEscalonamentoMinutos = (int)p.AtrasoEscalonamentoFila.TotalMinutes,
             DominiosPermitidos = [.. p.DominiosPermitidos],
             EnviarConhecimentoClienteAoModelo = p.EnviarConhecimentoClienteAoModelo,
+            RespostaSocialPermitida = p.RespostaSocialPermitida,
+            EsclarecimentoPermitido = p.EsclarecimentoPermitido,
             ValidadeMensagemAutomaticaSegundos = (int)p.ValidadeMensagemAutomatica.TotalSeconds,
         }, Opcoes);
     }
@@ -58,6 +60,9 @@ public static class PoliticaJson
             AtrasoEscalonamentoFila = dto.AtrasoEscalonamentoMinutos is { } escalonamento ? TimeSpan.FromMinutes(escalonamento) : padrao.AtrasoEscalonamentoFila,
             DominiosPermitidos = new HashSet<string>(dto.DominiosPermitidos ?? []),
             EnviarConhecimentoClienteAoModelo = dto.EnviarConhecimentoClienteAoModelo,
+            // Ausente = ligado (decisão 65): políticas publicadas antes do campo passam a permitir social e esclarecimento.
+            RespostaSocialPermitida = dto.RespostaSocialPermitida ?? true,
+            EsclarecimentoPermitido = dto.EsclarecimentoPermitido ?? true,
             ValidadeMensagemAutomatica = dto.ValidadeMensagemAutomaticaSegundos is > 0 and var s
                 ? TimeSpan.FromSeconds(s)
                 : padrao.ValidadeMensagemAutomatica,
@@ -102,6 +107,10 @@ public static class PoliticaJson
         public int? AtrasoEscalonamentoMinutos { get; set; }
 
         public bool EnviarConhecimentoClienteAoModelo { get; set; }
+
+        public bool? RespostaSocialPermitida { get; set; }
+
+        public bool? EsclarecimentoPermitido { get; set; }
 
         public int? ValidadeMensagemAutomaticaSegundos { get; set; }
     }

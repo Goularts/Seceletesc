@@ -26,10 +26,12 @@ internal sealed class MotorFalso(Func<ContextoModelo, Task<string>> responder) :
 {
     public List<ContextoModelo> Contextos { get; } = [];
 
-    public async Task<string> GerarRascunhoAsync(ContextoModelo contexto, CancellationToken ct)
+    public static readonly MetadadosMotor Metadados = new("teste", "falso");
+
+    public async Task<RespostaMotor> GerarAsync(ContextoModelo contexto, CancellationToken ct)
     {
         Contextos.Add(contexto);
-        return await responder(contexto).ConfigureAwait(false);
+        return RespostaMotor.Sucesso(await responder(contexto).ConfigureAwait(false), Metadados);
     }
 
     /// <summary>Rascunho citando todos os conhecimentos do assunto recebidos no contexto.</summary>

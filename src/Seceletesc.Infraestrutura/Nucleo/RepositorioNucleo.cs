@@ -283,12 +283,14 @@ internal static class RepositorioNucleo
     public static async Task InserirDecisaoAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, Guid id, Guid tenantId, Guid conversaId, long versaoEstado, string tipo, bool aprovada,
         string? motivo, string? detalhe, int? politicaVersao, IEnumerable<ChaveFonte> entregues, IEnumerable<ChaveFonte> citadas,
-        string? textoAprovado, CancellationToken ct)
+        string? textoAprovado, CancellationToken ct, string? tipoResposta = null, string? intencao = null)
     {
         await using var cmd = Cmd(c, tx, """
-            insert into decisoes_envio (id, tenant_id, conversa_id, versao_estado, tipo, resultado, motivo, detalhe, politica_versao, itens_entregues, fontes_citadas, texto_sha256)
-            values (@id, @t, @c, @v, @tipo, @res, @mot, @det, @pv, @ent::jsonb, @cit::jsonb, @hash)
+            insert into decisoes_envio (id, tenant_id, conversa_id, versao_estado, tipo, resultado, motivo, detalhe, politica_versao, itens_entregues, fontes_citadas, texto_sha256, tipo_resposta, intencao)
+            values (@id, @t, @c, @v, @tipo, @res, @mot, @det, @pv, @ent::jsonb, @cit::jsonb, @hash, @tr, @int)
             """);
+        cmd.Parameters.AddWithValue("tr", (object?)tipoResposta ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("int", (object?)intencao ?? DBNull.Value);
         cmd.Parameters.AddWithValue("hash", textoAprovado is null ? DBNull.Value : HashTexto(textoAprovado));
         cmd.Parameters.AddWithValue("id", id);
         cmd.Parameters.AddWithValue("t", tenantId);
@@ -301,6 +303,81 @@ internal static class RepositorioNucleo
         cmd.Parameters.AddWithValue("pv", (object?)politicaVersao ?? DBNull.Value);
         cmd.Parameters.AddWithValue("ent", ChavesJson(entregues));
         cmd.Parameters.AddWithValue("cit", ChavesJson(citadas));
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Esclarecimentos seguidos da IA no período atual da conversa (decisão 65): conta as respostas aprovadas do tipo
+    /// esclarecimento desde a última informativa aprovada ou bloqueio, na mesma versão de estado (assumir ou liberar
+    /// reinicia). A social não zera nem conta. Esclarecimento cancelado antes do envio não conta nem interrompe a sequência.
+    /// </summary>
+    public static async Task<int> ContarEsclarecimentosAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid conversaId, long versaoEstado, CancellationToken ct)
+    {
+        await using var cmd = Cmd(c, tx, """
+            select d.resultado, d.tipo_resposta from decisoes_envio d
+             where d.conversa_id = @c and d.tipo = 'resposta' and d.versao_estado = @v
+               and not exists (select 1 from outbox o where o.decisao_id = d.id and o.status = 'cancelada')
+               -- Pendente que será cancelado pela decisão 49 (mesmo critério do histórico): o cliente nunca o viu
+               -- e não conta, mesmo que o trabalhador de envio ainda não tenha agido (revisão final: guardiao 3).
+               and not exists (select 1 from outbox o where o.decisao_id = d.id and o.status = 'pendente'
+                                 and exists (select 1 from mensagens n join conversas cv on cv.id = n.conversa_id
+                                              where n.conversa_id = o.conversa_id and n.direcao = 'entrada' and n.criada_em > o.criada_em
+                                                and n.texto_mascarado <> @reacao
+                                                and (cv.liberada_em is null or n.ocorrida_em > cv.liberada_em)
+                                                and not exists (select 1 from mensagens_fora_de_operacao x where x.mensagem_id = n.id and x.tenant_id = n.tenant_id)))
+             order by d.criada_em desc, d.id desc
+             limit 50
+            """);
+        cmd.Parameters.AddWithValue("c", conversaId);
+        cmd.Parameters.AddWithValue("v", versaoEstado);
+        cmd.Parameters.AddWithValue("reacao", ProcessadorMensagemRecebida.TextoReacao);
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var total = 0;
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var tipo = r.IsDBNull(1) ? "informativa" : r.GetString(1);
+            if (r.GetString(0) != "aprovada" || tipo is "informativa" or "encaminhamento")
+            {
+                break;
+            }
+
+            if (tipo == "esclarecimento")
+            {
+                total++;
+            }
+        }
+
+        return total;
+    }
+
+    /// <summary>Metadados técnicos de uma chamada ao motor (sem conteúdo), já saneados.</summary>
+    public static async Task InserirExecucaoMotorAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, Guid conversaId, Guid mensagemId, Guid? decisaoId,
+        MetadadosMotor metadados, TipoFalhaMotor? falha, long duracaoTotalMs, CancellationToken ct)
+    {
+        var m = metadados.Saneados();
+        await using var cmd = Cmd(c, tx, """
+            insert into execucoes_motor (id, tenant_id, conversa_id, mensagem_id, decisao_id, provedor, modelo, digest, versao_instrucao,
+                                         resultado, falha, tokens_entrada, tokens_saida, duracao_total_ms, duracao_carga_ms, duracao_geracao_ms)
+            values (@id, @t, @c, @m, @d, @p, @mod, @dg, @vi, @res, @f, @te, @ts, @dt, @dc, @dge)
+            """);
+        static object Ms(long? v) => v is null ? DBNull.Value : (int)Math.Min(v.Value, int.MaxValue);
+        cmd.Parameters.AddWithValue("id", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("t", tenantId);
+        cmd.Parameters.AddWithValue("c", conversaId);
+        cmd.Parameters.AddWithValue("m", mensagemId);
+        cmd.Parameters.AddWithValue("d", (object?)decisaoId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("p", m.Provedor);
+        cmd.Parameters.AddWithValue("mod", m.Modelo);
+        cmd.Parameters.AddWithValue("dg", m.Digest is null ? DBNull.Value : m.Digest.Replace("sha256:", "", StringComparison.Ordinal));
+        cmd.Parameters.AddWithValue("vi", (object?)m.VersaoInstrucao ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("res", falha is null ? "sucesso" : "falha");
+        cmd.Parameters.AddWithValue("f", falha is null ? DBNull.Value : falha.Value.ToString());
+        cmd.Parameters.AddWithValue("te", (object?)m.TokensEntrada ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("ts", (object?)m.TokensSaida ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("dt", (int)Math.Clamp(duracaoTotalMs, 0, int.MaxValue));
+        cmd.Parameters.AddWithValue("dc", Ms(m.DuracaoCargaMs));
+        cmd.Parameters.AddWithValue("dge", Ms(m.DuracaoGeracaoMs));
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
