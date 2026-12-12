@@ -239,3 +239,11 @@ label.inline { flex-direction: row !important; align-items: center; gap: 5px; fo
 .toast-corpo { flex: 1; background: none; border: none; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; }
 .toast-tipo { font-size: 11px; color: var(--texto-fraco); text-transform: uppercase; }
 .toast-fechar { background: none; border: none; color: var(--texto-fraco); }
+
+/* Políticas (marco politicas-painel) */
+.grade-politicas { display: flex; flex-direction: column; gap: 10px; max-width: 980px; }
+.campo-bloco { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--texto-fraco); margin: 6px 0; }
+.grade-validade { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.aviso-amplia { color: #ffe0a3; background: #2a2109; border: 1px solid #7d6420; border-radius: 4px; padding: 6px 8px; margin: 6px 0; font-size: 12.5px; }
+.linha-amplia td { background: #2a2109; }
+.resumo-publicacao { display: flex; flex-direction: column; gap: 6px; }
