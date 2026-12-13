@@ -32,6 +32,7 @@ G12. As etapas são proporcionais ao risco (seção 3): mudança pequena não ca
 | Regressões | `docs/desenvolvimento/regressoes.md` |
 | Retrabalho e correção do processo | `docs/desenvolvimento/retrabalho.md` |
 | Áreas, regras e revisores por arquivo | `docs/desenvolvimento/mapa-impacto.json` |
+| Melhorias pedidas (situação, homologação, prioridade, duplicidades) | `docs/desenvolvimento/backlog-melhorias.md` (procedimento na seção 1 do próprio arquivo) |
 
 A memória do Ruflo guarda cópias para busca por significado (namespaces `decisoes`, `invariantes`, `regressoes`, `governanca`, `pendencias`, `retrabalho`) e o ciclo de cada marco (namespace `marcos` e tarefas do Ruflo).
 

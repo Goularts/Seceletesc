@@ -1,5 +1,7 @@
 # QA funcional e homologação da F5
 
+> Situação, prioridade e homologação de cada item ficam em `docs/desenvolvimento/backlog-melhorias.md` (desde 2026-12-13). Este arquivo guarda o detalhe técnico das observações do QA (atual, esperado, causa, solução) e os roteiros manuais. Correspondência: QA-01.1 = MEL-037, QA-01.2 = MEL-038, QA-02.1 a 02.3 = MEL-018, QA-02.4 e 02.5 = MEL-019, QA-01A = MEL-035, QA-01B = MEL-036, QA-02A.1 = MEL-020, QA-02A.2 e 02A.4 = MEL-022, QA-02A.3 = MEL-021, D-QA-1 = MEL-023.
+
 Registro consolidado das observações do QA do Laboratório (pedido do Victor, 2026-12-08). Cada observação diz:
 - de que **tipo** é: defeito, usabilidade ou regra de negócio;
 - o comportamento atual e o esperado;

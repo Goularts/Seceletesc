@@ -1,5 +1,7 @@
 # Estado real do projeto (auditoria de 2026-11-25, F4.5)
 
+> **Retrato histórico.** Desde então vieram o laboratório com interface (F5, PR #16) e o motor real local (Ollama). O estado atual de cada funcionalidade está em `docs/desenvolvimento/backlog-melhorias.md`.
+
 Testes automatizados não são disponibilidade em produção. Abaixo, o que foi **executado de verdade** na máquina local, sem serviços externos (`node ferramentas\demo\demo-local.cjs`).
 
 ## Resumo
