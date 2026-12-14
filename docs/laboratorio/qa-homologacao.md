@@ -61,7 +61,7 @@ Diagnóstico e desenho em `qa-01a-01b-02a-desenho.md`. Nada implementado; cada u
 
 Não bloqueiam QA-01 nem QA-02.
 
-- **D-QA-1 (decidida em 2026-12-08: planejar com o QA-03, decisão 59): abrangência "um ID controle".** Hoje o conhecimento vale para a empresa toda, para um cliente num número ou para uma conversa. Um conhecimento que valha só para um número da empresa (por exemplo, a unidade de outra cidade) é **escopo novo**, e muda o que a IA pode usar. *Recomendação:* aprovar como evolução, planejada com o QA-03 (assuntos por número), com precedência explícita, na ordem conversa → cliente no número → número → empresa, e com teste de não ampliação.
+- **D-QA-1 (decidida em 2026-12-08: planejar com o QA-03, decisão 59): abrangência "um ID controle".** Hoje o conhecimento vale para a empresa toda, para um cliente num número ou para uma conversa. Um conhecimento que valha só para um número da empresa (por exemplo, a unidade de outra cidade) é **escopo novo**, e muda o que a IA pode usar. *Recomendação:* aprovar como evolução, planejada com o QA-03 (assuntos por número), com precedência explícita, na ordem conversa → cliente no número → número → empresa, e com teste de não ampliação. *(Ordem superada pelas decisões 62 e 63: cliente no ID controle → ID controle → global; "esta conversa" e "cliente no ID controle" viram uma opção só na tela.)*
 
 ## Como repetir os testes manualmente
 
@@ -89,6 +89,8 @@ Não bloqueiam QA-01 nem QA-02.
 **Roteiro C: recusas (o backend decide), como supervisor**
 1. Repita os passos 1 a 3 do roteiro B como **supervisor**: o aviso diz que só o administrador amplia. Ao aprovar, o backend recusa (403).
 2. Clique em **esta conversa** e aprove: aceito, porque é o escopo da origem.
+
+*Este roteiro reflete a tela atual. Quando o QA-02A (MEL-020) unificar "esta conversa" e "cliente no ID controle" (decisão 62), o passo 2 muda.*
 
 **Testes automáticos:**
 - integração: `QaF5Testes` (14 casos: 422, B1, B2, B3, apelido, nomes);
