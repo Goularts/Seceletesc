@@ -15,13 +15,21 @@ namespace Seceletesc.Infraestrutura.Supervisao;
 /// </summary>
 public sealed record PermissoesConhecimento(IReadOnlyList<string>? Classificacoes, string? EscopoTipo, Guid? EscopoRef, DateTimeOffset? ValidoAte, string? EscopoNumero = null);
 
+/// <param name="EscopoTipo">Abrangência da versão vigente aprovada; sem aprovada, a da proposta (v1). QA-02.</param>
+/// <param name="Expirado">A versão vigente passou da validade: fora de uso (decisão 28).</param>
+/// <param name="ConversaOrigem">Conversa de onde a sugestão nasceu. Para o atendente, só se a sugestão for dele.</param>
 public sealed record ResumoConhecimento(
     Guid Id, string Assunto, string Status, int VersaoVigente, int UltimaVersao, bool TemEdicaoPendente, DateTimeOffset CriadoEm,
-    bool PrecisaReavaliacao = false);
+    bool PrecisaReavaliacao = false, string? EscopoTipo = null, Guid? EscopoRef = null, string? EscopoNumero = null, bool Expirado = false,
+    Guid? ConversaOrigem = null);
 
+/// <param name="PropostaPorNome">Nomes só de usuários da mesma empresa (função do banco); nulo se não houver.</param>
+/// <param name="RejeitadaPorNome">Rejeição da versão: só para supervisor e administrador (o atendente não vê rejeições, S6).</param>
 public sealed record VersaoConhecimento(
     int Versao, string Conteudo, IReadOnlyList<string> Classificacoes, string EscopoTipo, Guid? EscopoRef, DateTimeOffset? ValidoAte,
-    string Origem, Guid? AprovadaPor, DateTimeOffset? AprovadaEm, DateTimeOffset CriadaEm, string? EscopoNumero = null);
+    string Origem, Guid? AprovadaPor, DateTimeOffset? AprovadaEm, DateTimeOffset CriadaEm, string? EscopoNumero = null,
+    Guid? PropostaPor = null, string? PropostaPorNome = null, string? AprovadaPorNome = null,
+    string? RejeitadaPorNome = null, DateTimeOffset? RejeitadaEm = null, string? MotivoRejeicao = null);
 
 public sealed record EventoConhecimento(string Tipo, JsonElement Dados, DateTimeOffset OcorridoEm);
 
@@ -90,6 +98,10 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             {
                 return ResultadoOperacao.Invalida("sugestão ligada a uma conversa fica no escopo desse atendimento ou do cliente dele no mesmo número");
             }
+            if (!await EscopoAtribuidoAoAtendenteAsync(c, tx, usuario, escopoTipo, escopoRef, escopoNumero, t).ConfigureAwait(false))
+            {
+                return ResultadoOperacao.Invalida("o atendente só sugere conhecimento de cliente ou atendimento das conversas atribuídas a ele");
+            }
             if (await ConferirReferenciaAsync(c, tx, usuario.TenantId, escopoTipo, escopoRef, escopoNumero, t).ConfigureAwait(false) is { } refInvalida)
             {
                 return ResultadoOperacao.Invalida(refInvalida);
@@ -129,7 +141,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             cmd.Parameters.AddWithValue("limite", soReavaliacao ? 100_000 : 500);
             AdicionarParametrosVisibilidade(cmd, usuario);
             var politica = await PoliticaAsync(c, tx, usuario.TenantId, t).ConfigureAwait(false);
-            var lista = await LerResumosAsync(cmd, politica, t).ConfigureAwait(false);
+            var lista = await LerResumosAsync(cmd, politica, t, usuario).ConfigureAwait(false);
             return soReavaliacao ? lista.Where(i => i.PrecisaReavaliacao).ToList() : lista;
         }, ct);
     }
@@ -144,7 +156,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             {
                 cmd.Parameters.AddWithValue("id", itemId);
                 AdicionarParametrosVisibilidade(cmd, usuario);
-                resumo = (await LerResumosAsync(cmd, await PoliticaAsync(c, tx, usuario.TenantId, t).ConfigureAwait(false), t).ConfigureAwait(false)).SingleOrDefault();
+                resumo = (await LerResumosAsync(cmd, await PoliticaAsync(c, tx, usuario.TenantId, t).ConfigureAwait(false), t, usuario).ConfigureAwait(false)).SingleOrDefault();
             }
 
             if (resumo is null)
@@ -154,13 +166,19 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
 
             var versoes = new List<VersaoConhecimento>();
             await using (var cmd = RepositorioNucleo.Cmd(c, tx, """
-                select versao, conteudo, classificacoes, escopo_tipo, escopo_ref, valido_ate, origem, aprovada_por, aprovada_em, criada_em, escopo_numero
-                  from versoes_conhecimento
-                 where item_id = @id and (not @atendente or aprovada_por is not null or proposta_por = @u)
-                 order by versao
+                select v.versao, v.conteudo, v.classificacoes, v.escopo_tipo, v.escopo_ref, v.valido_ate, v.origem, v.aprovada_por, v.aprovada_em, v.criada_em, v.escopo_numero,
+                       v.proposta_por, nome_usuario_supervisao(v.proposta_por), nome_usuario_supervisao(v.aprovada_por),
+                       case when @atendente then null else nome_usuario_supervisao(r.rejeitada_por) end,
+                       case when @atendente then null else r.rejeitada_em end,
+                       case when @atendente then null else r.motivo end
+                  from versoes_conhecimento v
+                  left join rejeicoes_versao r on r.item_id = v.item_id and r.versao = v.versao
+                 where v.item_id = @id and (not @atendente or v.aprovada_por is not null or v.proposta_por = @u)
+                 order by v.versao
                 """))
             {
                 // Atendente vê as versões aprovadas e as que ele mesmo propôs, não as edições pendentes de outros.
+                // Nomes só das versões já filtradas; rejeições só para supervisor e administrador (QA-02, revisão preventiva).
                 cmd.Parameters.AddWithValue("id", itemId);
                 cmd.Parameters.AddWithValue("atendente", usuario.Papel == PapelSupervisao.Atendente);
                 cmd.Parameters.AddWithValue("u", usuario.Id);
@@ -170,7 +188,9 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                     versoes.Add(new VersaoConhecimento(r.GetInt32(0), r.GetString(1), r.GetFieldValue<string[]>(2), r.GetString(3),
                         r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetString(6),
                         r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetFieldValue<DateTimeOffset>(9),
-                        r.IsDBNull(10) ? null : r.GetString(10)));
+                        r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetGuid(11), r.IsDBNull(12) ? null : r.GetString(12),
+                        r.IsDBNull(13) ? null : r.GetString(13), r.IsDBNull(14) ? null : r.GetString(14),
+                        r.IsDBNull(15) ? null : r.GetFieldValue<DateTimeOffset>(15), r.IsDBNull(16) ? null : r.GetString(16)));
                 }
             }
 
@@ -627,8 +647,15 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                     return "cliente do escopo não encontrado";
                 }
 
-                return escopoNumero is not null && await NumeroDaEmpresaAsync(c, tx, tenantId, escopoNumero, ct).ConfigureAwait(false)
-                    ? null : "número do escopo não encontrado nesta empresa (decisão 39)";
+                if (escopoNumero is null || !await NumeroDaEmpresaAsync(c, tx, tenantId, escopoNumero, ct).ConfigureAwait(false))
+                {
+                    return "número do escopo não encontrado nesta empresa (decisão 39)";
+                }
+
+                // O conhecimento do cliente é do número em que ele conversa (decisão 39): nada de levá-lo a outro número
+                // da empresa, nem a um número em que ele nunca falou (QA-02, revisão preventiva, seguranca 1).
+                return await ClienteConversaNoNumeroAsync(c, tx, cli, escopoNumero, ct).ConfigureAwait(false)
+                    ? null : "o cliente do escopo não tem conversa nesse número (decisão 39)";
             case nameof(TipoEscopo.Atendimento):
                 return escopoRef is { } conv && await ExisteAsync(c, tx, "conversas", conv, ct).ConfigureAwait(false) ? null : "atendimento do escopo não encontrado";
             default:
@@ -661,6 +688,40 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         await using var cmd = RepositorioNucleo.Cmd(c, tx, "select 1 from conversas where id = @c and cliente_id = @cl and numero_empresa = @n");
         cmd.Parameters.AddWithValue("c", conversa);
         cmd.Parameters.AddWithValue("cl", escopoRef.Value);
+        cmd.Parameters.Add(new NpgsqlParameter("n", NpgsqlDbType.Text) { Value = (object?)escopoNumero ?? DBNull.Value });
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
+    }
+
+    private static async Task<bool> ClienteConversaNoNumeroAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid cliente, string numero, CancellationToken ct)
+    {
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, "select 1 from conversas where cliente_id = @cl and numero_empresa = @n limit 1");
+        cmd.Parameters.AddWithValue("cl", cliente);
+        cmd.Parameters.AddWithValue("n", numero);
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
+    }
+
+    /// <summary>
+    /// Atendente só aponta conhecimento para cliente ou atendimento de conversa atribuída a ele (decisão 27; QA-02,
+    /// revisão preventiva, seguranca 3). Mesma resposta para o que não existe e para o que é de outro: nada se revela.
+    /// </summary>
+    private static async Task<bool> EscopoAtribuidoAoAtendenteAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, UsuarioSupervisao usuario, string escopoTipo, Guid? escopoRef, string? escopoNumero, CancellationToken ct)
+    {
+        if (usuario.PodeGerirAtendimento || escopoTipo is not (nameof(TipoEscopo.Cliente) or nameof(TipoEscopo.Atendimento)))
+        {
+            return true;
+        }
+
+        if (escopoRef is null)
+        {
+            return false;
+        }
+
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, escopoTipo == nameof(TipoEscopo.Atendimento)
+            ? "select 1 from conversas where id = @r and atribuida_a = @u"
+            : "select 1 from conversas where cliente_id = @r and numero_empresa = @n and atribuida_a = @u limit 1");
+        cmd.Parameters.AddWithValue("r", escopoRef.Value);
+        cmd.Parameters.AddWithValue("u", usuario.Id);
         cmd.Parameters.Add(new NpgsqlParameter("n", NpgsqlDbType.Text) { Value = (object?)escopoNumero ?? DBNull.Value });
         return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
     }
@@ -770,9 +831,15 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         select i.id, i.assunto, i.status, i.versao_vigente, u.versao, i.criado_em,
                exists (select 1 from rejeicoes_versao r where r.item_id = i.id and r.versao = u.versao),
                vg.classificacoes, vg.valido_ate, vg.aprovada_em,
-               (vg.escopo_tipo = 'Cliente' and vg.escopo_numero is null) as cliente_sem_numero
+               (vg.escopo_tipo = 'Cliente' and vg.escopo_numero is null) as cliente_sem_numero,
+               case when vg.item_id is null then v1.escopo_tipo else vg.escopo_tipo end,
+               case when vg.item_id is null then v1.escopo_ref else vg.escopo_ref end,
+               case when vg.item_id is null then v1.escopo_numero else vg.escopo_numero end,
+               (vg.valido_ate is not null and vg.valido_ate <= now()) as expirado,
+               v1.origem, v1.proposta_por, v1.escopo_tipo, v1.escopo_ref
           from itens_conhecimento i
           cross join lateral (select max(v.versao) as versao from versoes_conhecimento v where v.item_id = i.id) u
+          join versoes_conhecimento v1 on v1.item_id = i.id and v1.versao = 1
           left join versoes_conhecimento vg on vg.item_id = i.id and vg.versao = i.versao_vigente and vg.aprovada_por is not null
         """;
 
@@ -783,7 +850,34 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         return (await LerResumosAsync(cmd, politica, ct).ConfigureAwait(false)).Where(i => i.PrecisaReavaliacao).Select(i => i.Id).ToList();
     }
 
-    private static async Task<List<ResumoConhecimento>> LerResumosAsync(NpgsqlCommand cmd, PoliticaTenant politica, CancellationToken ct)
+    /// <summary>
+    /// Conversa de origem da v1: a sugestão ligada a conversa grava <c>...:conversa:&lt;guid&gt;</c>; a orientação
+    /// interna nasce no escopo da própria conversa (<c>Atendimento</c>).
+    /// </summary>
+    internal static Guid? ConversaDaOrigem(string origem, string escopoTipoV1, Guid? escopoRefV1)
+    {
+        if (origem.StartsWith("orientacao_interna:", StringComparison.Ordinal) && escopoTipoV1 == nameof(TipoEscopo.Atendimento))
+        {
+            return escopoRefV1;
+        }
+
+        const string marca = ":conversa:";
+        var i = origem.IndexOf(marca, StringComparison.Ordinal);
+        if (i < 0)
+        {
+            return null;
+        }
+
+        var resto = origem[(i + marca.Length)..];
+        var fim = resto.IndexOf(':', StringComparison.Ordinal);
+        return Guid.TryParse(fim < 0 ? resto : resto[..fim], out var g) ? g : null;
+    }
+
+    /// <param name="usuario">
+    /// Quem lê. Para o atendente, a conversa de origem só aparece na sugestão que ele mesmo fez: a v1 de um item
+    /// aprovado não é visível a ele (revisão preventiva do QA-02, seguranca 10). Nulo: uso interno.
+    /// </param>
+    private static async Task<List<ResumoConhecimento>> LerResumosAsync(NpgsqlCommand cmd, PoliticaTenant politica, CancellationToken ct, UsuarioSupervisao? usuario = null)
     {
         var lista = new List<ResumoConhecimento>();
         await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -797,8 +891,12 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                 && (r.GetFieldValue<bool?>(10) == true || ElegibilidadeConhecimento.ExcedeValidadeDaPolitica(
                     new HashSet<Classificacao>(r.GetFieldValue<string[]>(7).Select(Enum.Parse<Classificacao>)),
                     r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), politica));
+            var propostaPor = r.IsDBNull(16) ? (Guid?)null : r.GetGuid(16);
+            var origemVisivel = usuario is null || usuario.PodeGerirAtendimento || propostaPor == usuario.Id;
             lista.Add(new ResumoConhecimento(r.GetGuid(0), r.GetString(1), status, vigente, ultima,
-                status == "Aprovado" && ultima > vigente && !r.GetBoolean(6), r.GetFieldValue<DateTimeOffset>(5), reavaliar));
+                status == "Aprovado" && ultima > vigente && !r.GetBoolean(6), r.GetFieldValue<DateTimeOffset>(5), reavaliar,
+                r.GetString(11), r.IsDBNull(12) ? null : r.GetGuid(12), r.IsDBNull(13) ? null : r.GetString(13), r.GetBoolean(14),
+                origemVisivel ? ConversaDaOrigem(r.GetString(15), r.GetString(17), r.IsDBNull(18) ? null : r.GetGuid(18)) : null));
         }
 
         return lista;

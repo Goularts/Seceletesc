@@ -312,12 +312,12 @@ public sealed class ProcessadorMensagemRecebida(
             if (resultado.Aprovado)
             {
                 await RepositorioNucleo.InserirOutboxAsync(c, tx, tenantId, conversa.Id, decisaoId, rascunho!.Texto, agora + politica.ValidadeMensagemAutomatica, t).ConfigureAwait(false);
-                await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "resposta_aprovada", new { decisao = decisaoId }, t).ConfigureAwait(false);
+                await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "resposta_aprovada", new { decisao = decisaoId, mensagem = mensagemId }, t).ConfigureAwait(false);
                 return ResultadoProcessamento.RespostaEnfileirada;
             }
 
             await RepositorioNucleo.InserirEventoAsync(c, tx, tenantId, conversa.Id, "resposta_bloqueada",
-                new { decisao = decisaoId, motivo = resultado.Motivo?.ToString() }, t).ConfigureAwait(false);
+                new { decisao = decisaoId, motivo = resultado.Motivo?.ToString(), mensagem = mensagemId }, t).ConfigureAwait(false);
 
             // Bloqueio por estado mudado: um humano interveio durante a geração. Se assumiu, a conversa já é dele;
             // se liberou, a liberação explícita prevalece (invariante 5) e a mensagem, anterior à liberação, não é

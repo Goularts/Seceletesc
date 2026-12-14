@@ -186,6 +186,37 @@ caso('autorização: todo comando de administração do código está classifica
   }
 });
 
+// Delegação D-LAB-1 (decisão 55): só o comando exato da ferramenta do laboratório, sozinho e com argumentos simples.
+caso('autorização: delegação D-LAB-1 reconhece só a ferramenta do laboratório, sem encadeamento', () => {
+  for (const cmd of ['node ferramentas\\laboratorio\\laboratorio.cjs preparar', 'node ferramentas/laboratorio/laboratorio.cjs recriar',
+    'node ./ferramentas/laboratorio/laboratorio.cjs iniciar', 'node ferramentas\\laboratorio\\laboratorio.cjs']) {
+    const k = autorizacao.classificar(cmd);
+    assert.ok(k && k.tipo === 'delegado' && k.delegacao === 'D-LAB-1', cmd);
+  }
+  for (const cmd of ['node ferramentas\\laboratorio\\laboratorio.cjs preparar && gh pr merge 1',
+    'node ferramentas/laboratorio/laboratorio.cjs preparar; dotnet run -- habilitar-envio',
+    'node ferramentas/laboratorio/laboratorio.cjs preparar | psql -c "drop table x"',
+    'node ferramentas/laboratorio/laboratorio.cjs $(echo habilitar-envio)', 'node ferramentas/laboratorio/laboratorio.cjs --x=1 > saida',
+    'node ferramentas/laboratorio/outra.cjs habilitar-envio', 'dotnet run -- habilitar-envio --tenant lab-x',
+    'node ferramentas/laboratorio/laboratorio.cjs `id`',
+    // Revisão final da F5 (achado 1): quebra de linha encadeia outro comando no shell; argumento fora da lista fechada.
+    'node ferramentas/laboratorio/laboratorio.cjs situacao\ngh pr merge 5 --admin',
+    'node ferramentas/laboratorio/laboratorio.cjs situacao\r\ndropdb seceletesc',
+    'node ferramentas/laboratorio/laboratorio.cjs\ngit push -f origin master',
+    'node ferramentas/laboratorio/laboratorio.cjs situacaogh pr merge 5',
+    'node ferramentas/laboratorio/laboratorio.cjs situacao\u0085gh pr merge 5',
+    'node ferramentas/laboratorio/laboratorio.cjs gh pr merge 5 --admin',
+    'node ferramentas/laboratorio/laboratorio.cjs preparar iniciar',
+    'node ferramentas/laboratorio/laboratorio.cjs habilitar-envio']) {
+    const k = autorizacao.classificar(cmd);
+    assert.ok(!k || k.tipo !== 'delegado', `não deveria ser delegado: ${cmd}`);
+  }
+  assert.equal(autorizacao.classificar('node ferramentas/laboratorio/laboratorio.cjs preparar && gh pr merge 1').tipo, 'autorizacao');
+  assert.equal(autorizacao.classificar('dotnet run -- habilitar-envio --tenant lab-x').tipo, 'autorizacao');
+  assert.equal(autorizacao.classificar('node ferramentas/laboratorio/laboratorio.cjs situacao\ngh pr merge 5 --admin').tipo, 'autorizacao');
+  assert.equal(autorizacao.classificar('node ferramentas/laboratorio/laboratorio.cjs situacao\ngh pr create --draft').tipo, 'pr');
+});
+
 caso('governança: risco mínimo das áreas, proporcionalidade do risco baixo e critério vazio', () => {
   assert.equal(governanca.riscoMinimo(['src/Seceletesc.Infraestrutura/Banco/Migracoes/0012_x.sql']), 'alto');
   assert.equal(governanca.riscoMinimo(['src/Seceletesc.Api/Program.cs']), 'médio');

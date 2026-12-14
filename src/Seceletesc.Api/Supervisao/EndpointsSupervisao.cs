@@ -16,6 +16,9 @@ public sealed record PedidoMotivo(string? Motivo);
 
 public sealed record PedidoAtribuir(Guid? Responsavel);
 
+/// <summary>Apelido do cliente da conversa (decisão 58). Vazio ou nulo remove.</summary>
+public sealed record PedidoApelido(string? Apelido);
+
 /// <summary>Mensagens sinalizadas que o painel exibiu e o usuário marca como vistas (decisões 43 e 52).</summary>
 public sealed record PedidoVisto(Guid[]? Mensagens);
 
@@ -101,6 +104,10 @@ public static class EndpointsSupervisao
 
         g.MapPost("/conversas/{id:guid}/atribuir", async (HttpContext h, ServicoSupervisao s, Guid id, PedidoAtribuir p, CancellationToken ct) =>
             Responder(await s.AtribuirAsync(Usuario(h), id, p.Responsavel, ct)));
+
+        // Apelido do cliente (decisão 58): só para o painel, por contato da empresa, com histórico.
+        g.MapPost("/conversas/{id:guid}/apelido", async (HttpContext h, ServicoSupervisao s, Guid id, PedidoApelido p, CancellationToken ct) =>
+            Responder(await s.DefinirApelidoAsync(Usuario(h), id, p.Apelido, ct)));
 
         // Visto compartilhado (decisões 43 e 52): não assume, não resolve, não encerra.
         g.MapPost("/conversas/{id:guid}/sinais/visto", async (HttpContext h, ServicoSinais s, Guid id, PedidoVisto p, CancellationToken ct) =>
@@ -209,7 +216,8 @@ public static class EndpointsSupervisao
         await next(http);
     }
 
-    private static UsuarioSupervisao Usuario(HttpContext h) =>
+    /// <summary>Usuário autenticado pelo perímetro de /supervisao (também usado pelas rotas do laboratório sob /supervisao).</summary>
+    public static UsuarioSupervisao Usuario(HttpContext h) =>
         h.Items[ItemUsuario] as UsuarioSupervisao ?? throw new InvalidOperationException("Rota de supervisão sem autenticação.");
 
     private static IResult Responder(ResultadoOperacao r, int statusOk = StatusCodes.Status200OK) => r.Situacao switch

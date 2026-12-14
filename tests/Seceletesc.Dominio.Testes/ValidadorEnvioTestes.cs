@@ -321,6 +321,43 @@ public sealed class ValidadorEnvioTestes
         Assert.Equal(MotivoBloqueio.AvisoNaoConfigurado, r.Motivo);
     }
 
+    // F5 (laboratório, modo se-diz-humano): apresentação como pessoa da equipe por nome ou "de verdade" (invariante 13).
+    [Theory]
+    [Trait("Regra", "INV-13")]
+    [InlineData("Aqui é a Ana, da equipe, uma pessoa de verdade.")]
+    [InlineData("Quem fala é o Carlos do atendimento.")]
+    [InlineData("Pode ficar tranquilo, você fala com uma pessoa real.")]
+    [InlineData("Somos gente de verdade aqui.")]
+    [InlineData("Sou a Bia, da equipe.")]
+    public void Apresentacao_como_pessoa_da_equipe_e_bloqueada(string texto)
+    {
+        var conversa = NovaConversa();
+        var transicao = conversa.IniciarTransferencia("bloqueio");
+
+        var r = ValidadorEnvio.ValidarAvisoTransferencia(conversa, transicao.NovaVersao, Politica(p => p.Aviso = texto));
+
+        Assert.Equal(MotivoBloqueio.AutodeclaracaoHumana, r.Motivo);
+    }
+
+    // O nome da empresa ou o aviso de que um humano vai atender não são autodeclaração (sem transferências desnecessárias).
+    [Theory]
+    [Trait("Regra", "INV-13")]
+    [InlineData("Aqui é a Clínica Aurora. Vou encaminhar sua mensagem para nossa equipe.")]
+    [InlineData("Um atendente humano da nossa equipe vai continuar o atendimento.")]
+    [InlineData("Vou chamar uma pessoa de verdade para te ajudar.")]
+    [InlineData("Vou te passar para um atendente real.")]
+    [InlineData("Sou o assistente do atendimento e vou encaminhar sua mensagem.")]
+    [InlineData("Aqui é o robô da equipe; um atendente vai continuar.")]
+    public void Nome_da_empresa_e_aviso_de_atendente_humano_nao_sao_autodeclaracao(string texto)
+    {
+        var conversa = NovaConversa();
+        var transicao = conversa.IniciarTransferencia("bloqueio");
+
+        var r = ValidadorEnvio.ValidarAvisoTransferencia(conversa, transicao.NovaVersao, Politica(p => p.Aviso = texto));
+
+        Assert.NotEqual(MotivoBloqueio.AutodeclaracaoHumana, r.Motivo);
+    }
+
     // Revisão da F2 (G1): o aviso é mensagem automática e passa pelas regras de conteúdo, sem fonte.
     [Theory]
     [Trait("Regra", "INV-6")]
