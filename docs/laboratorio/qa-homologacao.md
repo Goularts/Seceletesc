@@ -18,7 +18,7 @@ Registro consolidado das observações do QA do Laboratório (pedido do Victor, 
 - **QA-06:** inteligência conversacional;
 - **QA-07:** validação integrada e regressão.
 
-**Situação:** QA-01 e QA-02 implementados no PR #16, aguardando a homologação do Victor. QA-03 em diante só depois da homologação dos dois.
+**Situação:** QA-01 e QA-02 implementados no PR #16, aguardando a homologação do Victor. Testes de navegador aprovados contra o laboratório em 2026-12-14 (migração 0014 aplicada sem recriar o banco). QA-03 em diante só depois da homologação dos dois.
 
 **Onde fica cada coisa:**
 - defeitos e usabilidade compatíveis com a F5 ficam no PR #16;
@@ -67,8 +67,7 @@ Não bloqueiam QA-01 nem QA-02.
 
 1. encerre o servidor que estiver aberto (`Ctrl+C` na janela dele);
 2. `node ferramentas\laboratorio\laboratorio.cjs preparar` (aplica a migração sem recriar o banco; conferido no código: só cria o que falta e não apaga nada);
-3. `npm --prefix src\Seceletesc.Web run build` (o `iniciar` só constrói a interface quando ela não existe; sem este passo, o servidor mostra a interface antiga, de 2026-12-03);
-4. `node ferramentas\laboratorio\laboratorio.cjs iniciar` e abra `https://127.0.0.1:7443`.
+3. `node ferramentas\laboratorio\laboratorio.cjs iniciar` e abra `https://127.0.0.1:7443` (o `iniciar` compila a interface de novo quando ela está desatualizada).
 
 **Roteiro A: nomes e apelido (QA-01), como supervisor ou administrador**
 1. Simulador: abra uma janela de cliente e mande "Bom dia". O campo do número de atendimento da empresa agora se chama **ID controle**.
@@ -92,6 +91,6 @@ Não bloqueiam QA-01 nem QA-02.
 **Testes automáticos:**
 - integração: `QaF5Testes` (14 casos: 422, B1, B2, B3, apelido, nomes);
 - interface: `src/Seceletesc.Web/src/testes/conhecimento.test.ts`;
-- navegador: `src/Seceletesc.Web/e2e/qa-conhecimento.spec.ts`, rodado contra o laboratório com `E2E_URL=https://127.0.0.1:7443`.
+- navegador: `src/Seceletesc.Web/e2e/qa-conhecimento.spec.ts`, rodado contra o laboratório com `E2E_URL=https://127.0.0.1:7443`. Última execução: 2026-12-14, aprovada (suíte completa: 21 aprovados, 1 pulado de propósito).
 
 **Regressões registradas:** REG-027 a REG-030. **Retrabalho:** RT-013.
