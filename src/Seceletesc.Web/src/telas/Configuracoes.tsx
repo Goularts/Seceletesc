@@ -55,7 +55,7 @@ export function Configuracoes() {
                 <dt>chamadas</dt><dd><Mono>{m.chamadas}</Mono> ({m.sucessos} com resposta do motor)</dd>
                 <dt>falhas técnicas</dt><dd>{Object.keys(m.falhasPorTipo).length === 0 ? 'nenhuma' : Object.entries(m.falhasPorTipo).map(([t, n]) => <span key={t}><TextoExterno texto={t} /> <Mono>{n}</Mono>{' '}</span>)}</dd>
                 <dt>latência</dt><dd>{m.latenciaMediaMs === null ? <span className="indisponivel">sem chamadas</span> : <Mono>média {m.latenciaMediaMs.toFixed(0)} ms, p90 {(m.latenciaP90Ms ?? 0).toFixed(0)} ms</Mono>}</dd>
-                <dt>tokens médios</dt><dd>{m.tokensEntradaMedios === null ? <span className="indisponivel">indisponível (motor simulado)</span> : <Mono>entrada {m.tokensEntradaMedios.toFixed(0)}, saída {(m.tokensSaidaMedios ?? 0).toFixed(0)}</Mono>}</dd>
+                <dt>tokens médios</dt><dd>{m.tokensEntradaMedios === null ? <span className="indisponivel">indisponível (motor simulado ou sem chamadas)</span> : <Mono>entrada {m.tokensEntradaMedios.toFixed(0)}, saída {(m.tokensSaidaMedios ?? 0).toFixed(0)}</Mono>}</dd>
                 <dt>custo</dt><dd>sem custo: modelo local, sem serviço pago</dd>
                 {m.provedor && <><dt>provedor</dt><dd><TextoExterno texto={m.provedor} />{m.modelo && <> <Mono><TextoExterno texto={m.modelo} /></Mono></>}</dd></>}
               </dl>
