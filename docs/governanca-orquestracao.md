@@ -20,6 +20,7 @@ G9. Todo retrabalho (achado de revisão final que a preventiva deveria ter pegad
 G10. Conclusão exige evidência verificável. Antes do PR: testes do portão aprovados sobre o código atual, registro de revisão com a disposição de cada achado e critérios de aceitação marcados. Antes de pedir o merge: CI verde. "Feito" sem evidência não é feito.
 G11. Ao Victor só vão as decisões que dependem de autoridade humana (seção 4), consolidadas, com contexto, opções e recomendação.
 G12. As etapas são proporcionais ao risco (seção 3): mudança pequena não carrega a burocracia de um marco.
+G13. Todo pedido de evolução do produto é confrontado com o backlog de melhorias (`docs/desenvolvimento/backlog-melhorias.md`) antes de virar implementação: duplicado é vinculado, complemento é acrescentado com a origem, conflito é registrado. O backlog é atualizado ao planejar, ao implementar, ao concluir e ao homologar, e nenhum registro é apagado (concluído, incorporado, superado ou adiado continua no arquivo). O backlog versionado é a referência; a memória do Ruflo é só cópia para busca. Melhoria relacionada não é obrigatória no mesmo marco: cada uma avança quando as dependências que ela efetivamente precisa estão atendidas.
 
 ## 2. Fontes e onde cada coisa fica
 
@@ -34,7 +35,7 @@ G12. As etapas são proporcionais ao risco (seção 3): mudança pequena não ca
 | Áreas, regras e revisores por arquivo | `docs/desenvolvimento/mapa-impacto.json` |
 | Melhorias pedidas (situação, homologação, prioridade, duplicidades) | `docs/desenvolvimento/backlog-melhorias.md` (procedimento na seção 1 do próprio arquivo) |
 
-A memória do Ruflo guarda cópias para busca por significado (namespaces `decisoes`, `invariantes`, `regressoes`, `governanca`, `pendencias`, `retrabalho`) e o ciclo de cada marco (namespace `marcos` e tarefas do Ruflo).
+A memória do Ruflo guarda cópias para busca por significado (namespaces `decisoes`, `invariantes`, `regressoes`, `governanca`, `pendencias`, `retrabalho`, `melhorias`) e o ciclo de cada marco (namespace `marcos` e tarefas do Ruflo).
 
 ## 3. Processo por marco
 
@@ -44,7 +45,7 @@ A memória do Ruflo guarda cópias para busca por significado (namespaces `decis
 
 | Etapa | O que produz | Quando é conferida |
 |---|---|---|
-| 1. Consulta ao contexto e às decisões | seção 1 do plano | antes de editar `src/` (hook) |
+| 1. Consulta ao contexto, às decisões e ao backlog de melhorias | seção 1 do plano, com a linha `Melhorias:` | antes de editar `src/` (hook) |
 | 2. Dependências | seção 2 | antes de editar `src/` |
 | 3. Impactos e casos extremos | seção 3 | antes de editar `src/` |
 | 4. Revisão preventiva de regras e segurança | seção 4 (quem revisou o plano e o que mudou) | antes de editar `src/` |
@@ -111,6 +112,7 @@ Fora do escopo de uma delegação, tudo acima continua valendo. Delegação não
 | `seguranca` | isolamento, dados, envio indevido, injeção | revisão preventiva (risco alto) e final |
 | `testes` | testes de regra e adversariais | junto com a implementação, quando há benefício |
 | `desenvolvedor` | implementação e correções | quando a divisão de trabalho compensa |
+| `supervisor-melhorias` | backlog de melhorias: registro, duplicidades, conflitos, dependências, prioridade, pendências esquecidas, evidências e homologação. Só leitura: entrega propostas, sem autoridade sobre decisões de produto, requisitos, operações sensíveis ou merge | pedido de evolução longo, planejamento e conclusão de marco, revisão periódica do backlog |
 
 O agente principal coordena: abre a tarefa do marco no Ruflo, distribui o que compensa distribuir, consolida achados e responde pela evidência. Revisões de subagentes do mesmo modelo não substituem o CI (qualidade.md, seção 5).
 
@@ -120,12 +122,13 @@ O agente principal coordena: abre a tarefa do marco no Ruflo, distribui o que co
 |---|---|
 | `CLAUDE.md` importa este documento | o Claude Code carrega estas regras em toda sessão |
 | `AGENTS.md` | o Codex e outras ferramentas recebem as regras e os comandos do portão |
-| Hook `UserPromptSubmit` (`contexto.cjs`) | a cada pedido: decisões, pendências, regras de governança e retrabalho relacionados (Ruflo + Git) e a situação do plano da branch |
+| Hook `UserPromptSubmit` (`contexto.cjs`) | a cada pedido: decisões, pendências, regras de governança, retrabalho e melhorias do backlog relacionados (Ruflo + Git) e a situação do plano da branch, com as melhorias que ele cita |
 | Hook `PreToolUse` em edições (`impacto.cjs`) | **bloqueia** editar `src/` pelas ferramentas de edição sem plano pronto para implementar (inclui o risco mínimo da área), na master ou fora de branch `feat/`/`fix/` |
 | Hook `PreToolUse` em comandos (`autorizacao.cjs`) | **pede confirmação humana** nos comandos que fazem as operações da seção 4 (merge, push forçado ou na master, alteração no GitHub pela `gh api` ou REST, comandos de administração de contas, credenciais, envio, chaves e acessos, chave global de envio, API da Meta, destruição no banco); **bloqueia** abrir PR sem plano concluído e testes aprovados sobre o código atual |
 | `permissions.ask` em `.claude/settings.json` | confirmação para `gh pr merge`, para editar `docs/business-rules/**` e para alterar o próprio portão (`.claude/**`, `ferramentas/portao/**`, `.github/**`, `mapa-impacto.json`) e a ferramenta delegada pela D-LAB-1 (`ferramentas/laboratorio/**`), para a delegação não cobrir o que o arquivo passar a fazer depois |
 | Hook `Stop` (`verificar.cjs`) | bloqueia encerrar com código sem testes aprovados |
 | CI (`governanca.cjs --ci`) | o PR de um marco não passa sem plano concluído, criado ou atualizado no próprio PR, independentemente da ferramenta usada; o validador executado é o da branch de destino |
+| Rastreabilidade das melhorias (`governanca.cjs`, nas duas fases, no hook e no CI) | a seção 1 do plano tem a linha `Melhorias:` (ids ou "nenhuma"); todo `MEL` citado no plano existe no backlog; os itens da linha não estão aguardando decisão, bloqueados, adiados, superados ou incorporados; antes do PR, já saíram de "Registrada" e "Planejada". Relacionados e dependências não são conferidos como obrigação |
 | Ruflo (memória `marcos` + tarefas) | ciclo de cada marco registrado em segundo plano (sem atrasar o hook): planejado e concluído |
 
 Verificação de que tudo isso está ativo: `node ferramentas\portao\prova.cjs`.

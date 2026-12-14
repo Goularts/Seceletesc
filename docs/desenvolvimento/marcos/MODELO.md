@@ -8,7 +8,14 @@ Risco: alto | médio | baixo
 
 ## 1. Contexto consultado
 
-<!-- Decisões, regras, pendências, regressões e revisões anteriores que valem para este marco (cite os números). -->
+Melhorias: MEL-nnn, MEL-nnn | nenhuma
+
+<!-- Linha "Melhorias:" (conferida pelo portão): os itens do backlog (docs/desenvolvimento/backlog-melhorias.md) que
+     este marco entrega. Só os entregues; relacionados ou dependências vão no texto, fora da linha, e não são
+     obrigatórios. Todo MEL citado no plano precisa existir no backlog. Item "Aguardando decisão", "Bloqueada",
+     "Adiada", "Superada" ou "Incorporada" não entra na linha; antes do PR, os itens da linha saem de "Registrada" e
+     "Planejada".
+     Decisões, regras, pendências, regressões e revisões anteriores que valem para este marco (cite os números). -->
 
 ## 2. Dependências
 

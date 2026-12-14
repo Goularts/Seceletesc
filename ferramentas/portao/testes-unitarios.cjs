@@ -71,6 +71,7 @@ Risco: alto
 
 ## 1. Contexto consultado
 Decisões 34 a 41.
+Melhorias: nenhuma
 ## 2. Dependências
 M1c.
 ## 3. Impactos e casos extremos
@@ -223,7 +224,7 @@ caso('governança: risco mínimo das áreas, proporcionalidade do risco baixo e 
   const medio = PLANO_OK.replace('Risco: alto', 'Risco: médio');
   assert.ok(governanca.validarPlano(medio, { fase: 'implementacao', minimo: 'alto' }).some((p) => p.includes('abaixo do mínimo')));
   assert.deepEqual(governanca.validarPlano(medio, { fase: 'implementacao', minimo: 'médio' }), []);
-  const baixo = '# x\nRisco: baixo\n## 1. Contexto consultado\ndecisão 6\n## 3. Impactos e casos extremos\nnenhum\n## 6. Plano e critérios de aceitação\n- [ ] renomear sem mudar comportamento\n';
+  const baixo = '# x\nRisco: baixo\n## 1. Contexto consultado\ndecisão 6\nMelhorias: nenhuma\n## 3. Impactos e casos extremos\nnenhum\n## 6. Plano e critérios de aceitação\n- [ ] renomear sem mudar comportamento\n';
   assert.deepEqual(governanca.validarPlano(baixo, { fase: 'implementacao' }), []);
   assert.ok(governanca.validarPlano(PLANO_OK.replace('- [x] equidade entre empresas', '- [x] '), { fase: 'implementacao' }).some((p) => p.includes('vazio')));
 });
@@ -248,6 +249,68 @@ caso('governança: pendências, regras e retrabalho são lidos do Git (fonte do 
   const r = contexto.buscarNoGit('qual a política de retenção, auditoria e LGPD dos dados', 10);
   assert.ok(r.some((i) => i.ns === 'pendencias'), JSON.stringify(r.map((i) => i.id)));
   assert.ok(fs.existsSync(path.join(c.RAIZ, 'docs', 'governanca-orquestracao.md')));
+});
+
+// MEL-066: rastreabilidade do plano com o backlog de melhorias. Índice fictício (não depende do conteúdo do backlog).
+const IDX = [
+  ['MEL-001', 'Planejada'], ['MEL-002', 'Aguardando decisão'], ['MEL-003', 'Superada (decisão 66)'], ['MEL-004', 'Bloqueada'],
+  ['MEL-005', 'Em implementação (parcial)'], ['MEL-006', 'Registrada'], ['MEL-007', 'Aguardando homologação'], ['MEL-008', 'Incorporada em MEL-001'],
+  ['MEL-009', 'Adiada'], ['MEL-010', 'Pronta'],
+].map(([id, s]) => ({ id, titulo: 't', tema: 'GOV', situacaoTexto: s, prioridade: 'P2', origem: 'o',
+  situacao: c.SITUACOES_MELHORIA.find((x) => s.toLowerCase().startsWith(x.toLowerCase())) || null }));
+const comMel = (linha) => PLANO_OK.replace('Melhorias: nenhuma', linha);
+const mel = (texto, fase = 'implementacao', indice = IDX) => governanca.conferirMelhorias(texto, { fase, indice });
+
+caso('melhorias: "nenhuma" e ids válidos passam; relacionados citados fora da linha não viram obrigação', () => {
+  assert.deepEqual(mel(PLANO_OK), []);
+  assert.deepEqual(mel(comMel('Melhorias: MEL-001, MEL-005 (parcial)')), []);
+  assert.deepEqual(mel(comMel('- **Melhorias:** MEL-001')), []);
+  // MEL-002 aguarda decisão, mas é só citado como relacionado (seção 2): não bloqueia.
+  assert.deepEqual(mel(comMel('Melhorias: MEL-001').replace('M1c.', 'M1c. Relacionada, fora deste marco: MEL-002.')), []);
+  assert.deepEqual(governanca.melhoriasDoPlano(comMel('Melhorias: MEL-001, MEL-005, MEL-001')), ['MEL-001', 'MEL-005']);
+  assert.deepEqual(governanca.melhoriasDoPlano(PLANO_OK), []);
+});
+
+caso('melhorias: linha ausente, vazia ou fora da seção 1 é problema', () => {
+  assert.ok(mel(PLANO_OK.replace('Melhorias: nenhuma\n', '')).some((p) => p.includes('sem a linha "Melhorias:')));
+  assert.ok(mel(comMel('Melhorias: a definir')).some((p) => p.includes('sem ids')));
+  const naSecao2 = PLANO_OK.replace('Melhorias: nenhuma\n', '').replace('M1c.', 'M1c.\nMelhorias: MEL-001');
+  assert.ok(mel(naSecao2).some((p) => p.includes('sem a linha "Melhorias:')));
+});
+
+caso('melhorias: referência inválida em qualquer parte do plano é problema', () => {
+  assert.ok(mel(comMel('Melhorias: MEL-999')).some((p) => p.includes('MEL-999 não existe')));
+  assert.ok(mel(PLANO_OK.replace('Fila, concorrência, pausa.', 'Ver MEL-123.')).some((p) => p.includes('MEL-123 não existe')));
+  assert.ok(mel(comMel('Melhorias: MEL-1')).some((p) => p.includes('MEL-1 não existe')));
+});
+
+caso('melhorias: situação incompatível com implementar bloqueia; desconhecida também', () => {
+  for (const [id, trecho] of [['MEL-002', 'decisão do Victor'], ['MEL-003', 'substituída'], ['MEL-004', 'fator externo'], ['MEL-008', 'absorvida'], ['MEL-009', 'adiada'], ['MEL-010', 'não é uma das situações']]) {
+    assert.ok(mel(comMel(`Melhorias: ${id}`)).some((p) => p.includes(id) && p.includes(trecho)), id);
+  }
+});
+
+caso('melhorias: na conclusão, item ainda Registrada ou Planejada é problema; implementada passa', () => {
+  assert.ok(mel(comMel('Melhorias: MEL-001'), 'conclusao').some((p) => p.includes('MEL-001 ainda está "Planejada"')));
+  assert.ok(mel(comMel('Melhorias: MEL-006'), 'conclusao').some((p) => p.includes('"Registrada"')));
+  assert.deepEqual(mel(comMel('Melhorias: MEL-005, MEL-007'), 'conclusao'), []);
+  // Na implementação, Planejada e Registrada passam (não há etapa obrigatória antes de começar).
+  assert.deepEqual(mel(comMel('Melhorias: MEL-001, MEL-006')), []);
+});
+
+caso('melhorias: sem backlog é problema (não libera por ausência); validarPlano aplica a conferência', () => {
+  assert.ok(mel(PLANO_OK, 'implementacao', []).some((p) => p.includes('backlog de melhorias')));
+  assert.ok(governanca.validarPlano(comMel('Melhorias: MEL-999'), { fase: 'implementacao', indiceMelhorias: IDX }).some((p) => p.includes('MEL-999')));
+  assert.deepEqual(governanca.validarPlano(comMel('Melhorias: MEL-001'), { fase: 'implementacao', indiceMelhorias: IDX }), []);
+});
+
+caso('melhorias: o backlog real é legível, com ids únicos e situações da seção 2', () => {
+  const idx = c.melhorias();
+  assert.ok(idx.length >= 68, String(idx.length));
+  assert.equal(new Set(idx.map((m) => m.id)).size, idx.length);
+  for (const m of idx) assert.ok(m.situacao, `${m.id}: situação "${m.situacaoTexto}" fora da seção 2`);
+  const r = contexto.buscarNoGit('vamos implementar o kanban dos atendimentos com colunas', 10);
+  assert.ok(r.some((i) => i.ns === 'melhorias'), JSON.stringify(r.map((i) => i.id)));
 });
 
 let falhas = 0;

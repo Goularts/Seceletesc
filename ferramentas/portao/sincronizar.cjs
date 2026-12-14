@@ -27,6 +27,8 @@ function main() {
     governanca: c.regrasGovernanca().map((g) => ({ key: g.id, value: g.texto })),
     pendencias: c.pendencias().map((p) => ({ key: p.id, value: p.texto })),
     retrabalho: c.retrabalhos().map((r) => ({ key: r.id, value: r.texto })),
+    // Backlog de melhorias (MEL-066): cópia para busca; a referência oficial é o arquivo versionado.
+    melhorias: c.melhorias().map((m) => ({ key: m.id, value: `${m.titulo} (${m.tema}; ${m.situacaoTexto}; ${m.prioridade}; origem: ${m.origem})` })),
   };
 
   fs.mkdirSync(c.DADOS, { recursive: true });

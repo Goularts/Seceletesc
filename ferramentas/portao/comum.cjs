@@ -22,7 +22,12 @@ const DOCS = {
   mapa: path.join(RAIZ, 'docs', 'desenvolvimento', 'mapa-impacto.json'),
   governanca: path.join(RAIZ, 'docs', 'governanca-orquestracao.md'),
   retrabalho: path.join(RAIZ, 'docs', 'desenvolvimento', 'retrabalho.md'),
+  melhorias: path.join(RAIZ, 'docs', 'desenvolvimento', 'backlog-melhorias.md'),
 };
+
+/** Situações do backlog de melhorias (backlog-melhorias.md, seção 2). A ordem não importa: o prefixo decide. */
+const SITUACOES_MELHORIA = ['Registrada', 'Aguardando decisão', 'Planejada', 'Em implementação', 'Aguardando homologação',
+  'Homologada', 'Concluída', 'Bloqueada', 'Adiada', 'Incorporada', 'Superada'];
 
 function ler(arquivo) {
   return fs.readFileSync(arquivo, 'utf8').replace(/\r\n/g, '\n');
@@ -78,13 +83,29 @@ function retrabalhos() {
   } catch { return []; }
 }
 
+/**
+ * Índice do backlog de melhorias (seção 5: "| MEL-nnn | Título | Tema | Situação | Prior. | Origem |").
+ * `situacao` é a situação base (sem a observação entre parênteses); null se não for uma das 11 da seção 2.
+ * Lista vazia se o arquivo não existir (branch anterior ao backlog).
+ */
+function melhorias() {
+  let texto;
+  try { texto = ler(DOCS.melhorias); } catch { return []; }
+  return texto.split('\n').filter((l) => /^\| MEL-\d{3} \|/.test(l))
+    .map((l) => l.split('|').map((x) => x.trim()))
+    .map((x) => ({
+      id: x[1], titulo: x[2], tema: x[3], situacaoTexto: x[4], prioridade: x[5], origem: x[6],
+      situacao: SITUACOES_MELHORIA.find((s) => x[4].toLowerCase().startsWith(s.toLowerCase())) || null,
+    }));
+}
+
 function mapaImpacto() {
   return JSON.parse(ler(DOCS.mapa));
 }
 
 function hashDocs() {
   const h = crypto.createHash('sha256');
-  for (const k of ['decisoes', 'invariantes', 'regressoes', 'governanca', 'retrabalho']) {
+  for (const k of ['decisoes', 'invariantes', 'regressoes', 'governanca', 'retrabalho', 'melhorias']) {
     try { h.update(ler(DOCS[k])); } catch { /* documento ainda não existe */ }
   }
   return h.digest('hex');
@@ -164,4 +185,5 @@ function lerEntrada() {
 module.exports = {
   RAIZ, DADOS, LOG, DOCS, VERSAO_RUFLO, BIN_LOCAL, seguro, semDadosPessoais, resumoDeTexto,
   decisoes, invariantes, regressoes, pendencias, regrasGovernanca, retrabalhos, mapaImpacto, hashDocs, ruflo, jsonDaSaida, buscar, registrar, lerEntrada, ler,
+  melhorias, SITUACOES_MELHORIA,
 };

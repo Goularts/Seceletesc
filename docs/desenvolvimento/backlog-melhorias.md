@@ -77,12 +77,14 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 - P-ABR: 2026-12-10, "Complementação do QA: seleção de abrangência";
 - P-MVP: 2026-12-10, "Priorização do MVP funcional e integração de inteligência real";
 - P-POL: 2026-12-12, "página de políticas";
-- P-MEL: 2026-12-13, este pedido.
+- P-MEL: 2026-12-13, "Reorganização do QA e gestão permanente de melhorias";
+- P-MEL2: 2026-12-14, "Aprovação da gestão de melhorias e reorganização das próximas etapas".
 
-**Branches ainda sem merge** (pilha):
-- `feat/f5-laboratorio`: PR #16, rascunho, sem autorização de merge;
-- ← `feat/mvp-secretaria-ia`: sem PR;
-- ← `feat/politicas-painel`: sem PR.
+**Branches ainda sem merge** (pilha; diagnóstico completo em MEL-061):
+- `feat/f5-laboratorio`: PR #16, fora do rascunho, CI verde só até `780e9bb`; 4 commits locais não enviados; sem autorização de merge;
+- ← `feat/mvp-secretaria-ia`: sem PR, só local;
+- ← `feat/politicas-painel`: sem PR, só local;
+- ← `docs/backlog-melhorias`: este backlog e o portão integrado; sem PR, só local.
 
 | Id | Título | Tema | Situação | Prior. | Origem |
 |---|---|---|---|---|---|
@@ -92,7 +94,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-004 | Manifesto de hash de todos os arquivos do Ollama | IA | Adiada | P3 | revisão mvp-ia (seguranca 8) |
 | MEL-005 | Conhecimento não usado: diagnóstico e aviso "a IA não vai usar" | IA | Aguardando homologação | P1 | P-MVP §5 |
 | MEL-006 | Tipos de resposta: social, informativa, esclarecimento, encaminhamento | COM | Aguardando homologação | P1 | P-MVP §4, decisões 65, 66, 68, 69 |
-| MEL-007 | Orientações de comunicação (tom e estilo) configuráveis | COM | Aguardando decisão | P3 | P-MVP §1, P-MEL §9 |
+| MEL-007 | Comunicação: identidade de comunicação configurável pela empresa | COM | Planejada (conceito: decisão 70; desenho na onda 1) | P3 | P-MVP §1, P-MEL §9, P-MEL2 §4 |
 | MEL-008 | Afirmação sem número na resposta informativa (limite de detecção) | COM | Registrada | P3 | revisão mvp-ia (guardiao 8) |
 | MEL-009 | Página de Políticas para o administrador | POL | Aguardando homologação | P1 | P-POL |
 | MEL-010 | Leitura da política restrita por papel | POL | Aguardando decisão | P3 | revisão politicas-painel (S11) |
@@ -109,7 +111,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-021 | "A quem se aplica este conhecimento?", seletores com busca e resumo | CON | Planejada | P2 | P-ABR §1 a §4 |
 | MEL-022 | Precedência e substituição declarada (`FonteSuperada`) | CON | Planejada | P2 | P-QAc §4, P-ABR §5, decisões 63 e 64 |
 | MEL-023 | Escopo por ID controle | CON | Planejada | P3 | decisão 59 |
-| MEL-024 | Planejamento global de UX/UI | UX | Registrada | P2 | P-MEL §9 |
+| MEL-024 | Planejamento global de UX/UI | UX | Planejada (onda 1, documento) | P2 | P-MEL §9, P-MEL2 §8 |
 | MEL-025 | Interface do laboratório: navegação, tema, faixa sandbox, componentes | UX | Aguardando homologação | P1 | P-F5 §7 |
 | MEL-026 | Atendimentos em Kanban | ATD | Registrada | P2 | P-MVP §8 (Etapa C) |
 | MEL-027 | Ordenação pela primeira mensagem pendente; busca e filtros no servidor | ATD | Registrada | P2 | P-MVP §9 (Etapa C) |
@@ -150,9 +152,9 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-062 | Primeira conversa real (A10) e CI da pilha (A12) | TST | Em implementação | P1 | P-MVP §11 e §12 |
 | MEL-063 | Homologação dos módulos QA-03 a QA-07 | TST | Registrada | P3 | P-QA §1 |
 | MEL-064 | Piloto com a primeira empresa (F7) | TST | Bloqueada | P4 | plano técnico §5 |
-| MEL-065 | Backlog e Supervisor de Melhorias | GOV | Em implementação | P1 | P-MEL |
-| MEL-066 | Backlog verificado pelo portão e pelo Ruflo | GOV | Aguardando decisão | P2 | P-MEL §10 |
-| MEL-067 | Registros desatualizados (Ruflo, estado do projeto, piloto) | GOV | Registrada | P2 | auditoria P-MEL |
+| MEL-065 | Backlog e Supervisor de Melhorias | GOV | Aguardando homologação | P1 | P-MEL, P-MEL2 §1 e §3 |
+| MEL-066 | Backlog verificado pelo portão e pelo Ruflo | GOV | Aguardando homologação | P2 | P-MEL §10, P-MEL2 §2 |
+| MEL-067 | Registros desatualizados; portão com branches empilhadas | GOV | Aguardando decisão | P1 | auditoria P-MEL, P-MEL2 §7 |
 | MEL-068 | Pedidos originais guardados só nas conversas | GOV | Aguardando decisão | P2 | auditoria P-MEL |
 
 ## 6. Duplicidades, sobreposições e conflitos
@@ -175,8 +177,17 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 |---|---|---|
 | CF-1 | P-QA (12-08) pediu para **não** definir número arbitrário de tentativas de esclarecimento; a decisão 65 (12-10) fixou **no máximo 2** | resolvido pela decisão posterior do Victor. O ajuste por assunto continua em MEL-017 |
 | CF-2 | P-MVP §4 pediu para avaliar "comunicação contextualizada no encaminhamento"; a decisão 66 permite só o aviso aprovado | resolvido pela decisão 66. O caminho previsto são os avisos aprovados por assunto (MEL-014) |
-| CF-3 | P-MVP §1 lista "orientações de comunicação" entre as entradas da IA; hoje a instrução é fixa no backend e não há decisão sobre a empresa configurar o tom | **aberto**: MEL-007, para a consulta consolidada |
-| CF-4 | P-QA §4: "não substituir exigências de dupla aprovação por simples autorização administrativa". Não há regra de dupla aprovação nos documentos. A página de Políticas (MEL-009) publica com uma aprovação do administrador, como a API já fazia desde a F2 | **aberto**: confirmar a que "dupla aprovação" se refere e se a configuração por assunto (MEL-013) precisa de revisão por outra pessoa |
+| CF-3 | P-MVP §1 lista "orientações de comunicação" entre as entradas da IA; hoje a instrução é fixa no backend e não há decisão sobre a empresa configurar o tom | **resolvido pela decisão 70** (2026-12-14): a empresa configura a comunicação numa área própria, independente do provedor e do modelo, sem alterar políticas, autonomia, conhecimento, restrições, dados, encaminhamento nem permissões; o aviso de encaminhamento continua só o aprovado. Não autoriza ainda a implementação: entra no desenho da onda 1 (MEL-007, MEL-024) |
+| CF-4 | P-QA §4: "não substituir exigências de dupla aprovação por simples autorização administrativa". Não há regra de dupla aprovação nos documentos. A página de Políticas (MEL-009) publica com uma aprovação do administrador, como a API já fazia desde a F2 | **resolvido pela decisão 71** (2026-12-14): não é exigência de duas pessoas; nenhum controle existente é removido. Investigação abaixo |
+
+**Investigação do CF-4 (2026-12-14).** Procurado em `docs/`, `src/` e nas decisões 1 a 69: "dupla", "duas pessoas", "dois aprovadores", "segundo aprovador", "outra pessoa", autoria × aprovação no código.
+- **Nenhuma decisão, regra ou trecho de código exige aprovação por duas pessoas distintas.** O `ServicoConhecimento.AprovarAsync` confere o papel (supervisor ou administrador; NEG, EXC, RES e CLI só administrador), não quem sugeriu.
+- O que existe e pode ter originado a expressão:
+  - **etapas separadas, não pessoas:** conexão, autorização operacional e ativação do envio (decisão 34d);
+  - **duas camadas:** a aprovação humana do conhecimento e da política, e a validação determinística do backend no envio (invariante 6);
+  - **confirmação explícita** das operações sensíveis (governança, seção 4);
+  - **"outra pessoa"** aparece só no apelido do cliente: o atendente não sobrescreve o que outra pessoa definiu (decisão 58). É proteção de autoria, não dupla aprovação.
+- Impacto: nenhum. Os controles continuam como estão, e uma empresa com um único administrador opera normalmente.
 | CF-5 | P-QA: QA-03 só depois da homologação do QA-01 e do QA-02. P-MVP: os módulos administrativos não bloqueiam o MVP | sem contradição: a Etapa A avançou e o QA-03 continua aguardando. A homologação do QA-01 e do QA-02 está parada e segura MEL-020 a 023, 035 e 036 (seção 8) |
 | CF-6 | Etapa C: o Kanban deve "confirmar a correspondência exata" das 3 colunas com os estados do backend | a conferir no planejamento do MEL-026. Coluna sem estado real não é criada |
 
@@ -244,10 +255,24 @@ Campos comuns: a **evidência** é o código ou o commit; os **testes** são os 
 - Homologação: pendente (A10). A qualidade conversacional exige uso repetido com o modelo real (P-MVP §12).
 - Limitações: ver MEL-008. Tipo e intenção são dados novos derivados da conversa, sujeitos à MEL-047.
 
-**MEL-007: orientações de comunicação configuráveis**
+**MEL-007: Comunicação (identidade de comunicação da secretária)**
 - Solicitação: "orientações de comunicação" entre as entradas da IA (P-MVP §1); "comunicação: como a secretária deve conversar" como área própria da configuração (P-MEL §9).
+- Decisão 70 (P-MEL2 §4), que resolve o CF-3. A empresa poderá configurar:
+  - tom formal, natural ou informal;
+  - objetividade ou nível de detalhe;
+  - emojis;
+  - forma de tratamento;
+  - estilo de saudação;
+  - orientações linguísticas complementares;
+  - prévia ou simulação.
+
+  Os parâmetros não dependem do provedor nem do modelo. A configuração não altera políticas, autonomia, conhecimento, restrições comerciais, proteção de dados, encaminhamento nem permissões. O aviso de encaminhamento continua só o aprovado (decisão 66).
 - Hoje: a instrução é fixa e versionada no backend (`MontadorPrompt`); a empresa não ajusta tom nem estilo.
-- Conflito: CF-3. Texto livre da empresa indo ao modelo é comportamento novo, com risco de injeção pela própria configuração.
+- A tratar no desenho (onda 1), antes de qualquer regra:
+  - preferir parâmetros estruturados (listas fechadas) ao texto livre;
+  - as "orientações complementares" em texto livre vão ao modelo e trazem risco de injeção pela própria configuração;
+  - o validador do backend continua decidindo o envio, qualquer que seja o tom.
+- Não autorizado ainda: implementação da interface e mudança em `docs/business-rules/`.
 - Dependências: MEL-024 (UX) e MEL-013.
 
 **MEL-008: afirmação sem número na resposta informativa**
@@ -551,6 +576,42 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
   - marcar os critérios 312, 316 e 317;
   - enviar os commits locais `38342f5`, `6e4cd19`, `54fa7c0` e `596a63a`, que **não estão no GitHub** (`origin/feat/f5-laboratorio` está em `780e9bb`).
 - Merge: não autorizado.
+- **Diagnóstico da pilha em 2026-12-14** (P-MEL2 §6). `master` = `origin/master` = `979d487`; a F5 contém a `master` inteira, sem divergência.
+
+  | Branch | Base | Commits próprios | No GitHub | Migrações próprias | Conteúdo exclusivo |
+  |---|---|---|---|---|---|
+  | `feat/f5-laboratorio` | `master` | 15 (11 enviados + 4 locais) | PR #16 em `780e9bb`, fora do rascunho, CI verde (3 checks) **só até ali** | 0013 (enviada) e 0014 (no commit local `6e4cd19`) | laboratório, interface React, QA-01 e QA-02; 120 arquivos |
+  | `feat/mvp-secretaria-ia` | F5 local (`596a63a`) | 2 (`df82caa`, `ff0991e`) | não | 0015 | motor Ollama, tipos de resposta, decisões 65 a 69; 56 arquivos |
+  | `feat/politicas-painel` | mvp-ia | 1 (`77766c1`) | não | nenhuma | página de Políticas; 16 arquivos |
+  | `docs/backlog-melhorias` | políticas | 1 commit (`65df4c8`) e a entrega de 2026-12-14 | não | nenhuma | backlog, supervisor, portão integrado; sem `src/` |
+
+- **Testes na ponta da pilha** (código das três branches), em 2026-12-14:
+  - .NET: 1.070 de 1.070 (domínio 292, arquitetura 11, integração 767);
+  - interface: 80 de 80;
+  - portão: 28 de 28;
+  - prova do portão: 15 de 16 (MEL-067).
+
+  O CI nunca rodou sobre os 4 commits locais da F5 nem sobre as outras três branches.
+- **Estratégia recomendada** (nenhum passo reescreve histórico; cada merge depende de autorização do Victor):
+  1. Enviar os 4 commits da F5 por push comum (avanço rápido) para o CI rodar no #16.
+  2. Enviar as outras três branches e abrir PRs **em rascunho**, cada um apontando para a branch de baixo:
+     - mvp-ia → F5;
+     - políticas → mvp-ia;
+     - backlog → políticas.
+
+     O CI de cada PR confere só a diferença da própria camada.
+  3. Homologação da onda 0 no laboratório:
+     - `preparar` aplica a 0014 e a 0015 sem recriar o banco;
+     - QA-01 e QA-02;
+     - A10;
+     - P8.
+
+     O e2e, as capturas e os critérios 312, 316 e 317 fecham o #16.
+  4. Merge em ordem, um por vez, **com commit de merge** (como os PRs #2 a #15): #16, depois mvp-ia, políticas e backlog.
+     - Squash ou rebase criariam cópias dos commits, que as branches de cima ainda contêm, e gerariam conflito.
+     - Depois de cada merge, a PR seguinte passa a apontar para a `master` e recebe a `master` por merge, sem rebase.
+     - A proteção exige a branch atualizada, e o CI roda de novo.
+  5. Nenhum marco novo com código (onda 2 em diante) antes do merge do #16, para não aumentar a pilha. A onda 1 é só documento.
 
 **MEL-062: primeira conversa real (A10) e CI da pilha (A12)**
 - A10: o Victor conversa pelo laboratório com o `qwen3:8b`, com captura.
@@ -574,13 +635,35 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
 ### Governança e desenvolvimento
 
 **MEL-065: backlog e Supervisor de Melhorias**
-- Solicitação: P-MEL §1 a §8 e §13.
-- Entrega desta etapa: este arquivo e a responsabilidade descrita na seção 9.
-- Falta: autorização para o agente `.claude/agents/supervisor-melhorias.md` (seção 9).
+- Solicitação: P-MEL §1 a §8 e §13; autorizado no P-MEL2 §1 e §3.
+- Entregue:
+  - este arquivo;
+  - o subagente `.claude/agents/supervisor-melhorias.md` (2026-12-14): só leitura, propostas ao agente principal, sem autoridade sobre decisões, requisitos, operações sensíveis ou merge;
+  - a regra G13 da governança: consultar e atualizar o backlog; não apagar registros; o Ruflo não é a única fonte;
+  - a linha no `AGENTS.md` e o agente na tabela da seção 5 da governança.
+- Homologação: avaliação do Victor sobre esta entrega.
 
 **MEL-066: backlog verificado pelo portão e pelo Ruflo**
-- Solicitação: tornar o procedimento verificável sem burocracia (P-MEL §10).
-- Proposta na seção 9. Exige editar `ferramentas/portao/**` e `MODELO.md`, sob confirmação.
+- Solicitação: tornar o procedimento verificável sem burocracia (P-MEL §10); autorizado no P-MEL2 §2.
+- Entregue em 2026-12-14:
+  - `comum.cjs`: lê o índice do backlog e o inclui na sincronização;
+  - `governanca.cjs`, `conferirMelhorias` (hook e CI, nas duas fases):
+    - linha `Melhorias:` na seção 1 do plano;
+    - referência inválida em qualquer parte do plano;
+    - item da linha aguardando decisão, bloqueado, adiado, superado ou incorporado;
+    - na conclusão, item ainda "Registrada" ou "Planejada";
+    - sem backlog, o plano não passa (a ausência não libera);
+  - `contexto.cjs`: mostra as melhorias relacionadas a cada pedido, como não obrigatórias, e as do plano da branch, com a situação;
+  - `sincronizar.cjs`: namespace `melhorias` no Ruflo;
+  - `prova.cjs`: contagem do novo namespace e a linha no plano fictício;
+  - `MODELO.md`: a linha `Melhorias:`.
+  - Os planos da F5, da mvp-ia e de Políticas ganharam a linha, para continuarem válidos quando o validador novo chegar à `master`.
+- Sem obrigação implícita, sem bloqueio circular: relacionados e dependências não são conferidos, e "Registrada" ou "Planejada" não impedem começar.
+- Nada do que já existia foi afrouxado.
+- Testes: 7 casos novos, positivos e negativos, em `testes-unitarios.cjs`. Total de 28 de 28.
+- Ressalvas:
+  - o CI usa o validador da branch de destino, então a conferência só vale no CI depois que esta branch chegar à `master`;
+  - antes disso, vale no hook local desta branch.
 
 **MEL-067: registros desatualizados**
 - Encontrado na auditoria:
@@ -589,10 +672,26 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
   - `docs/setup/estado-do-projeto.md` é um retrato de 2026-11-25 (diz "sem interface" e "sem IA");
   - o registro do piloto do Ruflo (`ruflo-piloto-qa.md`) para na F4.
 - Proposta: atualizar sem apagar o histórico. As tarefas do Ruflo seguem o Git (governança, seção 7: a CLI não conclui tarefas).
-- **`prova.cjs`, verificação 14:** falha em branch empilhada sobre marcos sem merge. Conferido em 2026-12-13, com e sem as mudanças desta auditoria.
-  - A prova usa um plano fictício com `Risco: médio`, mas o hook calcula o risco mínimo sobre todos os arquivos alterados em relação à `master`, que incluem os da F5 e da mvp-ia (risco alto).
-  - Passa na `master`; não é defeito do bloqueio.
-  - Correção possível: a prova declarar `Risco: alto` com os revisores exigidos. Exige editar `ferramentas/portao/**`, sob confirmação.
+- **`prova.cjs`, verificação 14:** falha em branch empilhada sobre marcos sem merge. Investigado em 2026-12-14 (P-MEL2 §7).
+  - **Causa demonstrada.** O validador foi chamado com os mesmos dados da verificação, sem gravar nada. Nesta branch, o diff contra a `master` tem 171 arquivos, 104 em `src/`, 31 deles de risco alto (validador, elegibilidade, política, migração 0013...). O risco mínimo vira "alto", e o plano fictício declara "médio". Problema devolvido: `risco declarado "médio" abaixo do mínimo "alto"`. Só com o arquivo da prova (`Program.cs`), o mínimo é "médio" e o plano passa.
+  - **Evidência na `master`, sem presunção.** Num checkout temporário e limpo da `origin/master` (`979d487`, dentro de `.local/`, removido depois):
+    - a prova da própria `master` deu 15 de 16, com a verificação 14 **OK** ("liberou true, memória true, tarefa true");
+    - com o portão novo desta entrega sobreposto, também deu 15 de 16, com a 14 **OK**;
+    - a falha restante, a 3, é efeito da pasta temporária: a tabela do `ruflo memory peek` corta o caminho longo e o texto "memory.db" some. A memória existia, com 145 registros. Na pasta principal, a 3 passa.
+  - **Incompatibilidade efetiva com branches empilhadas** (não é só a prova). Localmente, o portão sempre compara com a `master`; por isso, numa branch empilhada:
+    1. o risco e os revisores obrigatórios das branches de baixo são exigidos do marco de cima (excesso de exigência);
+    2. na conclusão, o registro de revisão da branch de baixo conta como "deste marco", porque o arquivo aparece no diff. É um afrouxamento possível;
+    3. uma branch só de documentos (esta) é tratada como marco, porque o diff contém o `src/` das outras. O hook de contexto acusa "plano ausente", e abrir o PR dela seria bloqueado localmente.
+
+    No CI, o PR que aponta para a branch de baixo já compara com ela (`GITHUB_BASE_REF`), e o PR para a `master` compara com a `master`: o CI está correto.
+  - **Proposta** (depende de autorização: edita `ferramentas/portao/**`):
+    - base declarada por branch, em configuração local do Git: `git config branch.<branch>.portao-base <branch de baixo>`;
+    - o `governanca.cjs` a usa no lugar da `master` só se: ela for ancestral do `HEAD`; e ela ainda não estiver na `master`;
+    - sem a configuração, ou com qualquer condição falhando, vale a `master`, como hoje (falha fechada);
+    - o CI não muda: continua usando a base do PR;
+    - a verificação 14 continua exigindo o que exige; a prova ganha um caso de branch empilhada;
+    - testes positivos e negativos, inclusive "base falsa que não é ancestral" e "base já integrada".
+  - **Sem a mudança:** a pilha se resolve com o merge em ordem (MEL-061); a falha some quando a F5 e a mvp-ia chegarem à `master`.
 
 **MEL-068: pedidos originais guardados só nas conversas**
 - Os pedidos formais do Victor (P-F5 a P-MEL) não estão no Git: foram recuperados do histórico local das conversas nesta auditoria. Se o histórico se perder, só restam os resumos deste backlog e dos planos.
@@ -608,19 +707,21 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
 5. a configuração da secretária, que depende de UX e de novas decisões;
 6. o que é externo.
 
+**Ondas adotadas pelo Victor em 2026-12-14 (P-MEL2 §8).** Substituem a sequência de 2026-12-13, mantida no histórico (seção 11). As dependências reais entre os itens das ondas 3 e 4 são avaliadas antes de fixar os marcos definitivos.
+
 | Onda | O quê | MEL | Forma | Depende de |
 |---|---|---|---|---|
-| 0. Fechar o que está pronto | e2e, capturas e envio do PR #16; A10 com o modelo real; P8 da página de Políticas; homologação do QA-01 e do QA-02 pelos roteiros A, B e C; PRs em rascunho da pilha para o CI | 061, 062, 009, 018, 019, 037, 038, 005, 006, 001, 002, 051 | sem código novo, só evidências e homologação | o Victor, no laboratório |
-| 1. Operação dos atendimentos (Etapas B e C) | mensagens operacionais e estados de envio; Kanban; ordenação e filtros no servidor; desempenho do motor; aviso de migração pendente | 040, 041, 026, 027, 044, 052 | **um marco** (ex.: `feat/operacao-atendimentos`); o aviso de migração vai à parte, por ser ferramenta sob confirmação | onda 0 (para não empilhar mais branches sem merge); CF-6 |
-| 2a. Desenho global de UX | navegação; separação Políticas, Conhecimento, Assuntos e Comunicação; configuração por assunto; central de notificações | 024, 013, 042, 007 | documento para discussão e homologação, **em paralelo** à onda 1 | consulta consolidada (CF-3, CF-4, MEL-016) |
-| 2b. Cadastros e escopos (decididos) | Minha empresa; Números; escopos na tela, "A quem se aplica" e precedência | 035, 036, 020, 021, 022 | três marcos já desenhados (`qa-01a-empresa`, `qa-01b-numeros`, `qa-02a-escopos`) | homologação do QA-01 e do QA-02; a navegação nova da 2a |
-| 3. Assuntos e tratamentos (QA-03) | catálogo de assuntos; configuração por assunto; avisos; classificação visível; prioridade; esclarecimento; escopo por ID controle | 012 a 017, 023 | um marco grande ou dois (catálogo + configuração), conforme o desenho 2a | 2a homologado; 2b; decisões |
-| 4. Qualidade e observação | avaliação humana; central de notificações implementada; homologação do QA-04 ao QA-07; riscos da M2 e concorrência medidos | 045, 042, 063, 053, 054 | conforme o QA | ondas anteriores |
-| Futuro | provedores externos e por empresa; M3 a M5; templates; coexistência; produção; piloto; segurança de produção | 003, 055 a 060, 064, 046 a 050 | só com autorização | Victor, Meta, contratação |
+| 0. Estabilização e homologação | regularização da pilha (push, PRs em rascunho por camada, merge em ordem); migração 0015 no laboratório; atualização confiável do laboratório; evidências (e2e, capturas, critérios 312, 316, 317); homologação do QA-01 e do QA-02, da IA real (A10) e da página de Políticas (P8); defeitos efetivos encontrados | 061, 062, 067, 018, 019, 037, 038, 025, 028 a 031, 043, 001, 002, 005, 006, 009, 051, 065, 066 | sem escopo funcional novo; defeito encontrado vira correção pontual com registro | o Victor (homologação, push e merges autorizados) |
+| 1. Planejamento global de UX/UI | navegação; organização dos módulos; layout; componentes reutilizáveis; hierarquia; fluxos operacionais; Kanban; notificações; configuração da IA; cadastros; conhecimento; **Políticas** (o que pode), **Conhecimento** (o que sabe), **Assuntos e tratamentos** (como age), **Comunicação** (como conversa) | 024, 007, 013, 026, 042, 016, 015 | **documento** para avaliação, em paralelo à onda 0; nada implementado antes da avaliação | decisões 59, 62 a 66 e 70 |
+| 2. Experiência operacional (Etapas B e C) | Kanban; ordenação pela primeira mensagem pendente; busca e filtros; mensagens operacionais específicas; estados de envio; notificações; desempenho da IA; atualização confiável da interface | 026, 027, 040, 041, 042, 044, 052 | um marco, seguindo o desenho aprovado da onda 1 | onda 1 avaliada; merge do #16 (para não aumentar a pilha); CF-6 |
+| 3. Cadastros | Minha empresa; Números de atendimento; identificação e personalização dos registros; o que os escopos de conhecimento exigem dos cadastros | 035, 036, 038, 039 | marcos já desenhados (`qa-01a-empresa`, `qa-01b-numeros`), ajustados à navegação da onda 1 | homologação do QA-01; onda 1 |
+| 4. Configuração da inteligência | QA-02A (abrangência, precedência, substituição explícita); QA-03 (assuntos, classificação, tratamentos, autonomia, encaminhamento, esclarecimento); Comunicação | 020 a 023, 012 a 017, 007, 008 | marcos definidos depois de avaliar as dependências reais | ondas 1 e 3; homologação do QA-02 |
+| 5. Homologação integrada | o produto como um todo, com o motor real e as configurações feitas pela interface; QA-04 a QA-07 | 063, 045, 053, 054 | roteiros do QA | ondas anteriores |
+| Futuro | provedores externos e por empresa; M3 a M5; templates; coexistência; produção; piloto; segurança de produção | 003, 004, 055 a 060, 064, 046 a 050 | só com autorização | Victor, Meta, contratação |
 
 **Bloqueios principais:**
-- a homologação do QA-01 e do QA-02 (onda 0) segura a 2b e o QA-03;
-- três branches sem merge empilhadas (#16, mvp-ia, políticas) aumentam o risco de conflito a cada marco novo. Recomendação: concluir a onda 0 e pedir a decisão de merge do #16 antes da onda 1.
+- a homologação do QA-01 e do QA-02 (onda 0) segura as ondas 3 e 4;
+- a pilha de branches sem merge (#16, mvp-ia, políticas e backlog) aumenta o risco de conflito a cada marco novo. Regularização em MEL-061: nenhum marco com código antes do merge do #16.
 
 ## 9. Supervisor de Melhorias (responsabilidade)
 
@@ -644,14 +745,9 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
    - ferramentas: só leitura (Read, Grep, Glob);
    - entrega a proposta de registro ao agente principal, que edita o arquivo;
    - sem autoridade para mudar decisões, descartar pedidos, aprovar nada ou fazer merge.
-   - **Depende de autorização:** criar arquivo em `.claude/**` pede confirmação. Texto proposto no apêndice A.
-4. **Verificação (MEL-066, depende de autorização para editar o portão):**
-   - `MODELO.md`, seção 1: linha `Melhorias: MEL-nnn, ...` ou `nenhuma`;
-   - o `governanca.cjs` confere que os ids citados existem no backlog;
-   - na conclusão, confere que os `MEL` citados não estão mais como "Planejada";
-   - o `contexto.cjs` passa a mostrar os `MEL` relacionados ao pedido, como já faz com decisões e retrabalho;
-   - o `sincronizar.cjs` copia o backlog para o namespace `melhorias` do Ruflo.
-   - Custo: duas verificações de forma, sem etapa nova.
+   - **Criado em 2026-12-14** (autorizado no P-MEL2 §1): `.claude/agents/supervisor-melhorias.md`.
+4. **Verificação (MEL-066, implementada em 2026-12-14, autorizada no P-MEL2 §2):** detalhe no registro MEL-066 e na seção 6 da governança. Custo: conferências de forma sobre o plano, sem etapa nova.
+5. **Regra permanente:** G13 em `docs/governanca-orquestracao.md`.
 
 ## 10. Não verificado nesta auditoria
 
@@ -659,11 +755,11 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
 |---|---|
 | Homologação informal | não há registro de homologação depois da F5; o que o Victor viu no uso do laboratório sem registrar não pode ser conferido |
 | e2e `qa-conhecimento.spec.ts` e capturas | não foram executados contra o laboratório (exigem o servidor iniciado pelo Victor) |
-| Migração 0015 no banco do laboratório | a aplicação depende do `preparar` rodado pelo Victor; não consultei o banco |
+| Migração 0015 no banco do laboratório | a aplicação depende do `preparar` rodado pelo Victor. Em 2026-12-14, o contêiner estava de pé, mas a consulta só de leitura exigiria as credenciais do laboratório, guardadas como segredo, e não foi feita. O `situacao` não mostra migrações; o `preparar` aplica as pendentes sem recriar o banco |
 | Cobertura dos 19 cenários do disparador e das 10 categorias de notificação | exige teste funcional item por item (QA-05 e QA-07) |
 | Cálculo dos indicadores frente às definições | idem |
 | CI dos commits ainda não enviados do PR #16 e da pilha | o CI só roda depois do push e do PR |
-| Origem de "dupla aprovação" (CF-4) | não encontrada nos documentos |
+| Origem de "dupla aprovação" (CF-4) | não encontrada nos documentos. Resolvido pela decisão 71; investigação na seção 6 |
 | Conversas anteriores a 2026-11-24 (dois históricos antigos) | anteriores ao laboratório; as decisões delas já estão no `project-context.md` |
 | Conteúdo das entradas da memória do Ruflo | conferidas a lista dos marcos e as tarefas, não o texto de cada entrada; o Git prevalece |
 
@@ -677,29 +773,17 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - código da interface e da supervisão (amostras citadas);
   - memória e tarefas do Ruflo;
   - pedidos do Victor recuperados do histórico local das conversas (P-F5 a P-MEL).
+- 2026-12-14 (P-MEL2):
+  - backlog adotado como referência oficial;
+  - subagente `supervisor-melhorias` criado (MEL-065);
+  - portão integrado (MEL-066);
+  - regra G13;
+  - CF-3 e CF-4 resolvidos (decisões 70 e 71);
+  - diagnóstico da pilha e estratégia de regularização (MEL-061);
+  - investigação do `prova.cjs` (MEL-067);
+  - ondas 0 a 5 adotadas no lugar da sequência de 2026-12-13, que era: 0 fechar o pronto, 1 Etapas B e C, 2a desenho de UX, 2b cadastros e escopos, 3 QA-03, 4 qualidade.
+  - MEL-068 (guardar os pedidos originais no repositório) continua aguardando decisão.
 
-## Apêndice A: texto proposto para `.claude/agents/supervisor-melhorias.md` (não criado; aguarda autorização)
+## Apêndice A: subagente Supervisor de Melhorias
 
-```markdown
----
-name: supervisor-melhorias
-description: Organiza e acompanha as melhorias do Seceletesc no backlog (docs/desenvolvimento/backlog-melhorias.md): registra pedidos, encontra duplicidades, sobreposições, conflitos e pendências esquecidas, sugere agrupamento e prioridade e confere evidências e homologação. Somente leitura; entrega propostas ao agente principal. Use ao receber um pedido de evolução, ao planejar e ao concluir um marco.
-tools: Read, Grep, Glob
----
-
-Você é o Supervisor de Melhorias do Seceletesc.
-
-Leia antes: `docs/desenvolvimento/backlog-melhorias.md` (procedimento nas seções 1 e 2), `docs/project-context.md`, `docs/governanca-orquestracao.md` e os planos em `docs/desenvolvimento/marcos/`.
-
-Ao receber um pedido:
-- separe-o em itens; para cada um, procure no backlog (índice e registros), nas decisões, nas pendências e no `docs/laboratorio/qa-homologacao.md`;
-- classifique: duplicado (aponte o MEL), sobreposição parcial (o que é comum e o que é novo), complemento, conflito (com qual decisão ou pedido, e as alternativas) ou novo (tema principal, relacionados, prioridade sugerida com justificativa);
-- aponte dependências e o que bloqueia.
-
-Ao planejar ou concluir um marco:
-- liste os MEL cobertos e confira as evidências (commit, testes, critérios do plano);
-- aponte o que ficou parcial, os MEL relacionados esquecidos e a situação correta de cada um;
-- lembre que CI verde não é homologação.
-
-Limites: você não altera decisões de produto, não descarta pedidos, não aprova mudanças sensíveis, não implementa e não faz merge. Não edite arquivos: entregue o texto proposto ao agente principal, com o caminho e a seção.
-```
+O texto proposto em 2026-12-13 foi autorizado no P-MEL2 §1 e criado em 2026-12-14 em `.claude/agents/supervisor-melhorias.md`. O arquivo é a versão que vale; ele acrescenta ao texto proposto as responsabilidades listadas no P-MEL2 §1: preservar requisitos complementares e origens, mapear dependências, revisão periódica e pendências esquecidas ou parciais.

@@ -7,6 +7,8 @@ Base: `feat/f5-laboratorio` (PR #16, ainda sem merge). O PR deste marco aponta p
 
 ## 1. Contexto consultado
 
+Melhorias: MEL-001, MEL-002, MEL-005, MEL-006, MEL-044, MEL-051, MEL-062 (vinculadas depois, no backlog criado em 2026-12-13)
+
 Pedido do Victor de 2026-12-10, "Priorização do MVP funcional e integração de inteligência real".
 
 **Decisões que valem para este marco:**

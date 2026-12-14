@@ -111,6 +111,33 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
     - O raciocínio interno do modelo não é pedido nem guardado.
 68. Dados no esclarecimento (2026-12-10): além de perguntar sobre o pedido, a IA pode pedir nome ou número de processo ou protocolo. Nunca pede documento de identificação, dado financeiro, e-mail, endereço, CEP, telefone, senha ou informação de saúde. Assunto que exige humano é encaminhado, não esclarecido.
 69. Conclusão pela data (2026-12-10): a IA pode relacionar o conhecimento aprovado com a data e o dia da semana informados pelo backend ("amanhã, sábado, das 8h às 12h"). Feriados e exceções são cadastrados pela empresa como conhecimento temporário aprovado. O validador aceita só os números de data que o backend informou e os que constam na fonte.
+70. Comunicação da secretária (2026-12-14, CF-3 do backlog de melhorias): a empresa poderá configurar a identidade de comunicação da secretária virtual numa área do painel chamada inicialmente "Comunicação", a ser desenhada no planejamento global de UX (MEL-007, MEL-024). Itens a avaliar no desenho:
+    - tom formal, natural ou informal;
+    - objetividade ou nível de detalhe;
+    - uso de emojis;
+    - forma de tratamento dos clientes;
+    - estilo de saudação;
+    - orientações linguísticas complementares;
+    - prévia ou simulação.
+
+    Os parâmetros não dependem do provedor nem do modelo de IA. A configuração de comunicação não altera:
+    - políticas;
+    - limites de autonomia;
+    - conhecimento aprovado;
+    - restrições comerciais;
+    - proteção de dados;
+    - regras de encaminhamento;
+    - permissões.
+
+    O aviso de encaminhamento continua sendo só o texto aprovado (decisão 66). Esta decisão não autoriza ainda a implementação nem altera as regras em `docs/business-rules/`.
+71. "Dupla aprovação" (2026-12-14, CF-4): não significa aprovação por duas pessoas distintas, e nenhuma exigência geral de dois aprovadores é criada. O produto continua viável para empresa com um único administrador. Os mecanismos existentes continuam todos, sem remoção:
+    - permissões por papel, com o administrador exclusivo para NEG, EXC, RES, CLI e política;
+    - confirmação explícita de ações sensíveis;
+    - validação do backend;
+    - aprovação humana de conhecimento e política;
+    - auditoria.
+
+    Nenhuma decisão anterior exige duas pessoas distintas, conforme a investigação registrada no backlog, CF-4.
 
 ## Etapa atual
 

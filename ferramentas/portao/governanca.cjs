@@ -115,6 +115,59 @@ function risco(texto) {
   return m ? m[1].toLowerCase().replace('medio', 'médio') : null;
 }
 
+const LINHA_MELHORIAS = /^[\s>*-]*\**Melhorias\**\s*:\**\s*(.*)$/im;
+// Situação no backlog incompatível com implementar o item (backlog-melhorias.md, seção 2) e o que fazer.
+const BLOQUEIAM_IMPLEMENTAR = {
+  'Aguardando decisão': 'depende de decisão do Victor: consolide a consulta (G4) e atualize o backlog antes de implementar',
+  Bloqueada: 'depende de fator externo: resolva o bloqueio e atualize o backlog antes de implementar',
+  Adiada: 'foi adiada: só volta com nova decisão registrada no backlog',
+  Superada: 'foi substituída por decisão posterior: cite o registro que vale',
+  Incorporada: 'foi absorvida por outro registro: cite o registro de destino',
+};
+const AINDA_NAO_IMPLEMENTADA = new Set(['Registrada', 'Planejada']);
+
+/** Ids citados na linha "Melhorias:" da seção 1 (vazio se a linha faltar ou disser "nenhuma"). */
+function melhoriasDoPlano(texto) {
+  const m = LINHA_MELHORIAS.exec(secoes(texto).contexto || '');
+  return m ? [...new Set(m[1].match(/MEL-\d{3}/g) || [])] : [];
+}
+
+/**
+ * Rastreabilidade com o backlog de melhorias (MEL-066). Pura: recebe o texto do plano e o índice do backlog.
+ * - a seção 1 tem a linha "Melhorias: MEL-nnn, ..." ou "Melhorias: nenhuma";
+ * - todo MEL citado no plano existe no backlog (referência inválida é problema);
+ * - os MEL da linha não estão numa situação incompatível com implementar (decisão pendente, bloqueio, adiamento,
+ *   superação, incorporação);
+ * - na conclusão, os MEL da linha já saíram de "Registrada" e "Planejada" (o backlog acompanhou o marco).
+ * Melhorias relacionadas ou dependências não viram obrigação: só o que o plano cita é conferido.
+ */
+function conferirMelhorias(texto, { fase, indice }) {
+  const problemas = [];
+  if (indice.length === 0) return ['backlog de melhorias (docs/desenvolvimento/backlog-melhorias.md) ausente ou sem índice: atualize a branch com a master'];
+  const porId = new Map(indice.map((m) => [m.id, m]));
+  const linha = LINHA_MELHORIAS.exec(secoes(texto).contexto || '');
+  if (!linha) {
+    problemas.push('seção "1. Contexto consultado" sem a linha "Melhorias: MEL-nnn, ..." (ou "Melhorias: nenhuma") que liga o marco ao backlog de melhorias');
+  } else if (!/MEL-\d{3}/.test(linha[1]) && !/^\W*nenhum[a]?\b/i.test(linha[1].trim())) {
+    problemas.push('linha "Melhorias:" sem ids MEL-nnn nem "nenhuma"');
+  }
+  for (const id of new Set(String(texto).match(/MEL-\d+/g) || [])) {
+    if (!porId.has(id)) problemas.push(`referência inválida: ${id} não existe no backlog de melhorias`);
+  }
+  for (const id of melhoriasDoPlano(texto)) {
+    const mel = porId.get(id);
+    if (!mel) continue;
+    if (!mel.situacao) {
+      problemas.push(`${id}: situação "${mel.situacaoTexto}" não é uma das situações da seção 2 do backlog`);
+    } else if (BLOQUEIAM_IMPLEMENTAR[mel.situacao]) {
+      problemas.push(`${id} está "${mel.situacao}" no backlog: ${BLOQUEIAM_IMPLEMENTAR[mel.situacao]}`);
+    } else if (fase === 'conclusao' && AINDA_NAO_IMPLEMENTADA.has(mel.situacao)) {
+      problemas.push(`${id} ainda está "${mel.situacao}" no backlog: atualize a situação (Em implementação, Aguardando homologação...) antes do PR`);
+    }
+  }
+  return problemas;
+}
+
 /**
  * Confere o plano. Puro (testável): recebe o texto e o contexto e devolve a lista de problemas.
  * fase 'implementacao': antes de editar src/. fase 'conclusao': antes de abrir o PR.
@@ -122,6 +175,7 @@ function risco(texto) {
 function validarPlano(texto, {
   fase, revisores = [], minimo = null, alteradosNaBranch = null,
   existe = (p) => fs.existsSync(path.join(c.RAIZ, p)), ler = (p) => c.ler(path.join(c.RAIZ, p)),
+  indiceMelhorias = c.melhorias(),
 } = {}) {
   const problemas = [];
   if (texto === null || texto === undefined) return ['plano do marco ausente'];
@@ -157,6 +211,8 @@ function validarPlano(texto, {
   const itens = [...String(s.criterios || '').matchAll(/^\s*[-*] \[( |x|X)\](.*)$/gm)];
   if (itens.length === 0) problemas.push('critérios de aceitação sem itens verificáveis ("- [ ] ...")');
   if (itens.some((m) => m[2].trim().length === 0)) problemas.push('critério de aceitação vazio ("- [ ]" sem texto)');
+
+  problemas.push(...conferirMelhorias(texto, { fase, indice: indiceMelhorias }));
 
   if (fase === 'conclusao') {
     const abertos = itens.filter((m) => m[1] === ' ').length;
@@ -194,7 +250,7 @@ function situacao({ fase, base, arquivos } = {}) {
     fase, revisores: fase === 'conclusao' ? revisoresObrigatorios(lista) : [], minimo: riscoMinimo(lista), alteradosNaBranch: lista,
   });
   if (!/^(?:feat|fix)\//.test(branch)) problemas.unshift(`branch de marco começa com feat/ ou fix/ (atual: ${branch})`);
-  return { branch, exige: true, plano: rel, problemas, risco: texto ? risco(texto) : null };
+  return { branch, exige: true, plano: rel, problemas, risco: texto ? risco(texto) : null, melhorias: texto ? melhoriasDoPlano(texto) : [] };
 }
 
 /**
@@ -280,5 +336,5 @@ function main() {
 if (require.main === module) process.exitCode = main();
 module.exports = {
   SECOES, arquivoDoPlano, exigePlano, revisoresObrigatorios, riscoMinimo, validarPlano, situacao, formatar, registrarNoRuflo,
-  registrarEmSegundoPlano, secoes, risco, branchAtual, alterados,
+  registrarEmSegundoPlano, secoes, risco, branchAtual, alterados, conferirMelhorias, melhoriasDoPlano,
 };

@@ -26,6 +26,7 @@ const s = spawnSync(process.execPath, [path.join(__dirname, 'sincronizar.cjs'), 
 const esperado = {
   decisoes: c.decisoes().length, invariantes: c.invariantes().length, regressoes: c.regressoes().length,
   governanca: c.regrasGovernanca().length, pendencias: c.pendencias().length, retrabalho: c.retrabalhos().length,
+  melhorias: c.melhorias().length,
 };
 verificar('Sincronização Git -> Ruflo (contagens iguais ao Git)', s.status === 0 && s.stdout.includes(JSON.stringify(esperado)), JSON.stringify(esperado));
 
@@ -121,7 +122,7 @@ const g = require('./governanca.cjs');
 const ramo = 'feat/prova-governanca';
 const planoProva = g.arquivoDoPlano(ramo);
 const estadoMarcos = path.join(c.DADOS, 'marcos.json');
-const modeloOk = ['# Marco: prova', 'Risco: médio', '## 1. Contexto consultado', 'prova', '## 2. Dependências', 'nenhuma', '## 3. Impactos e casos extremos', 'nenhum',
+const modeloOk = ['# Marco: prova', 'Risco: médio', '## 1. Contexto consultado', 'prova', 'Melhorias: nenhuma', '## 2. Dependências', 'nenhuma', '## 3. Impactos e casos extremos', 'nenhum',
   '## 4. Revisão preventiva', 'arquiteto', '## 5. Decisões humanas', 'Nenhuma.', '## 6. Plano e critérios de aceitação', '- [ ] prova', '## 7. Agentes', 'principal'].join('\n');
 function limparProva() {
   let estado = {};

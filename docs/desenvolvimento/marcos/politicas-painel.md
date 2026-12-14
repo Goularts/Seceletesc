@@ -8,6 +8,10 @@ Risco: alto
 
 ## 1. Contexto consultado
 
+Melhorias: MEL-009 (vinculada depois, no backlog criado em 2026-12-13)
+
+Relacionada, fora deste marco: MEL-010 (leitura da política por papel, aguarda decisão).
+
 - Pedido do Victor (2026-12-12): página para o administrador alterar a política. Surgiu no QA: o aviso do Conhecimento diz "(Políticas)", mas o painel não tinha essa tela, e a política só mudava pela API.
 - Decisão 14: o painel controla os assuntos que o agente responde sozinho e os que exigem humano.
 - Decisões 21 e 24 e `governanca-conhecimento.md`, seção 3a: só o administrador gerencia a política. Supervisor e atendente não alteram (menor privilégio).
