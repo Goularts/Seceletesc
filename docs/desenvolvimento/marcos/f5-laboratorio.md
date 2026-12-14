@@ -311,12 +311,12 @@ Nenhuma decisão humana pendente.
 - [x] B3: `clienteId` e apelido nulos no JSON da API onde o telefone sai oculto — `Fila_com_telefone_oculto_nao_expoe_id_nem_apelido_do_cliente` (REG-030)
 - [x] QA-02: conhecimento por assunto e configuração, com histórico, nomes, situação em uso ou fora de uso, edição pendente à parte, arquivados e revogação explicada — `Conhecimento.tsx`; `conhecimento.test.ts` (situação); `Versoes_trazem_nomes_de_quem_propos_e_aprovou_so_da_propria_empresa`; `Atendente_nao_recebe_rejeicao_nem_origem_de_sugestao_de_outra_pessoa`
 - [x] QA-02: abrangência por extenso e seletores sem GUID; sem `Proposta`; origem pré-selecionada; ampliação destacada e exclusiva do administrador — `conhecimento.test.ts` (abrangência, Proposta, ampliação); aprovação pré-seleciona a v1 e exige confirmação para ampliar; backend recusa supervisor (`Supervisor_nao_amplia_escopo_de_orientacao_e_aprova_no_escopo_da_origem`)
-- [ ] QA-02.5 (422): orientação → aprovação "este cliente neste ID controle" pelo administrador, aprovada pela interface (e2e) e na integração; supervisor recusado ao ampliar
+- [x] QA-02.5 (422): orientação → aprovação "este cliente neste ID controle" pelo administrador, aprovada pela interface (e2e) e na integração; supervisor recusado ao ampliar — `Orientacao_aprovada_no_escopo_do_cliente_da_conversa_de_origem`, `Supervisor_nao_amplia_escopo_de_orientacao_e_aprova_no_escopo_da_origem`; e2e `qa-conhecimento.spec.ts` aprovado contra o laboratório em 2026-12-14 (sem alerta 422)
 - [x] B1: escopo de cliente exige conversa do cliente naquele número (sugestão, edição e aprovação), com teste — `Aprovacao_recusa_escopo_de_cliente_fora_do_numero_da_conversa_de_outra_empresa_e_proposta` (REG-028)
 - [x] B2: atendente só aponta escopo de cliente ou conversa atribuída a ele, com teste adversarial (outro atendente, outra empresa, GUID inexistente) — `Atendente_nao_aponta_conhecimento_para_cliente_ou_conversa_de_outro` (REG-029)
 - [x] Função de nomes: nulo para outra empresa e sem `usuario_autenticado`; sem `execute` para o app e o worker — `Versoes_trazem_nomes_...` e `Apelido_e_nomes_nunca_chegam_ao_app_nem_ao_worker`
-- [ ] Migração aditiva aplicada no laboratório sem recriar (`preparar`), com os dados preservados
-- [ ] Testes do portão, da interface e e2e aprovados; capturas de evidência; registro do QA atualizado com o roteiro manual
+- [x] Migração aditiva aplicada no laboratório sem recriar (`preparar`), com os dados preservados — `preparar` em 2026-12-14: "migrações e funções de conferência aplicadas", banco registrado reaproveitado; conhecimento de 03/12 e 08/12 ainda listado na tela
+- [x] Testes do portão, da interface e e2e aprovados; capturas de evidência; registro do QA atualizado com o roteiro manual — portão (Domínio 292, Arquitetura 11, Integração 766); vitest; e2e 21 aprovados e 1 pulado de propósito (adversarial exige o motor simulado; aprovado à parte com ele); capturas em `.local/laboratorio/evidencias`; `docs/laboratorio/qa-homologacao.md`
 
 ## 7. Agentes
 
@@ -391,6 +391,7 @@ Nenhuma decisão humana pendente.
 - **Integração:** `QaF5Testes` e `SessoesClienteTestes`, 54/54. O portão completo roda depois das correções.
 - **Interface:** lint e tipos sem avisos; 58 testes unitários, incluindo `conhecimento.test.ts`.
 - **Ponta a ponta:** `e2e/qa-conhecimento.spec.ts`, com a regressão do 422 pela interface, a recusa ao supervisor e o apelido. Roda contra o laboratório depois que ele for reiniciado com a 0014.
+- **Execução no laboratório (2026-12-14):** depois do `preparar` (0014 aplicada sem recriar), a suíte e2e completa rodou contra `https://127.0.0.1:7443`: com o motor simulado, o teste adversarial passou; com o Ollama local (`qwen3:8b`), 21 aprovados e 1 pulado (o adversarial, que exige o motor simulado). Os dois ajustes de teste que apareceram (seletor de título ambíguo e sufixo numérico do assunto confundido com dado protegido) foram corrigidos só nos testes.
 
 **Participação dos agentes:**
 - **Revisão preventiva:** `arquiteto`, `seguranca` e `guardiao-regras` (seção 4).
