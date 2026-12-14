@@ -3,6 +3,8 @@
 Branch: `feat/politicas-painel` (este arquivo: `docs/desenvolvimento/marcos/politicas-painel.md`)
 Risco: alto
 
+Base: `feat/mvp-secretaria-ia` (declarada em 2026-12-14 para o portão de branches empilhadas, MEL-067). O PR aponta para essa branch e muda para a `master` depois dos merges anteriores.
+
 <!-- A página em si é de risco médio (interface), mas a branch parte de feat/mvp-secretaria-ia, cujas áreas são de risco alto, e a política controla o que a IA responde. -->
 
 

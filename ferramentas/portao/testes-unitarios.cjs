@@ -313,6 +313,88 @@ caso('melhorias: o backlog real é legível, com ids únicos e situações da se
   assert.ok(r.some((i) => i.ns === 'melhorias'), JSON.stringify(r.map((i) => i.id)));
 });
 
+// MEL-067: branches empilhadas. validarBase é pura; os fatos simulam o que baseDaBranch coleta no Git.
+const LEGITIMA = {
+  candidata: 'feat/base', branch: 'feat/topo', existe: true, ancestral: true, integrada: false, igualAoHead: false,
+  srcNaBase: true, problemasPlanoBase: [], planoAtual: '# x\nBase: `feat/base` (PR #1)\n', alvo: null,
+};
+const vb = (extra) => governanca.validarBase({ ...LEGITIMA, ...extra });
+
+caso('base: branch convencional e ausência da configuração comparam com a master', () => {
+  const r = governanca.validarBase({ candidata: null, branch: 'feat/x' });
+  assert.equal(r.base, null);
+  assert.match(r.motivo, /sem base configurada/);
+});
+
+caso('base: branch empilhada legítima usa a base declarada (plano e destino do PR conferem)', () => {
+  assert.equal(vb().base, 'feat/base');
+  assert.equal(vb({ alvo: 'feat/base' }).base, 'feat/base');
+  assert.equal(vb({ alvo: 'origin/feat/base' }).base, 'feat/base');
+  assert.equal(governanca.baseDoPlano('# M\n\nBase: `feat/f5-laboratorio` (PR #16, sem merge).'), 'feat/f5-laboratorio');
+});
+
+caso('base: branch só de documentos (sem plano) com base legítima não vira marco', () => {
+  const r = vb({ planoAtual: null });
+  assert.equal(r.base, 'feat/base');
+  // Contra a base: só documentos. Contra a master: o src/ da base apareceria e exigiria plano.
+  assert.equal(governanca.exigePlano(['docs/desenvolvimento/backlog-melhorias.md', 'ferramentas/portao/comum.cjs']), false);
+  assert.equal(governanca.exigePlano(['docs/a.md', 'src/Seceletesc.Api/Program.cs']), true);
+});
+
+caso('base: inválida (nome, inexistente, a própria branch, a master) volta para a master', () => {
+  for (const extra of [{ candidata: 'qualquer' }, { candidata: 'feat/x;rm -rf' }, { existe: false }, { candidata: 'feat/topo' }, { candidata: 'master' }]) {
+    assert.equal(vb(extra).base, null, JSON.stringify(extra));
+  }
+});
+
+caso('base: não ancestral do HEAD volta para a master', () => {
+  const r = vb({ ancestral: false });
+  assert.equal(r.base, null);
+  assert.match(r.motivo, /não é ancestral/);
+});
+
+caso('base: manipulada para esconder alterações volta para a master', () => {
+  // Igual ao HEAD: o diff ficaria vazio.
+  assert.equal(vb({ igualAoHead: true }).base, null);
+  // Base com src/ sem plano válido (ex.: branch criada só para conter as mudanças): o código escaparia do portão.
+  const semPlano = vb({ problemasPlanoBase: ['plano do marco ausente'] });
+  assert.equal(semPlano.base, null);
+  assert.match(semPlano.motivo, /não está coberto/);
+  // Base só de documentos não precisa de plano.
+  assert.equal(vb({ srcNaBase: false, problemasPlanoBase: ['plano do marco ausente'] }).base, 'feat/base');
+  // O plano do marco declara outra base, ou nenhuma: a configuração local sozinha não vale.
+  assert.equal(vb({ planoAtual: '# x\nBase: `feat/outra`\n' }).base, null);
+  assert.equal(vb({ planoAtual: '# x\nRisco: alto\n' }).base, null);
+});
+
+caso('base: revisão da branch anterior não vale como revisão deste marco', () => {
+  const plano = PLANO_OK;
+  const ler = (p) => (p.endsWith('base.md') ? 'Revisão do marco base: seguranca, guardiao-regras' : 'Revisão do marco topo: seguranca, guardiao-regras');
+  const comBase = (registro) => plano.replace('docs/desenvolvimento/revisoes/teste.md', registro);
+  const opc = { fase: 'conclusao', revisores: ['seguranca'], marco: 'topo', existe: () => true, ler, alteradosNaBranch: ['docs/desenvolvimento/revisoes/base.md', 'docs/desenvolvimento/revisoes/topo.md'] };
+  assert.ok(governanca.validarPlano(comBase('docs/desenvolvimento/revisoes/base.md'), opc).some((p) => p.includes('citando "topo"')));
+  assert.deepEqual(governanca.validarPlano(comBase('docs/desenvolvimento/revisoes/topo.md'), opc), []);
+});
+
+caso('base: alteração do destino do PR é conferida', () => {
+  // Para a master: compara com a master (conservador).
+  assert.equal(vb({ alvo: 'master' }).base, null);
+  assert.match(vb({ alvo: 'master' }).motivo, /aponta para a master/);
+  // Para uma terceira branch: recusada.
+  assert.equal(vb({ alvo: 'feat/outra' }).base, null);
+  assert.equal(autorizacao.destinoDoPr('gh pr create --draft --base feat/f5-laboratorio --title x'), 'feat/f5-laboratorio');
+  assert.equal(autorizacao.destinoDoPr('gh pr create -B feat/a -d'), 'feat/a');
+  assert.equal(autorizacao.destinoDoPr('gh pr create --base=feat/b'), 'feat/b');
+  assert.equal(autorizacao.destinoDoPr('gh pr create --draft --title x'), 'master');
+  assert.equal(autorizacao.destinoDoPr('gh pr ready 5'), null);
+});
+
+caso('base: dependência já incorporada à master compara com a master', () => {
+  const r = vb({ integrada: true });
+  assert.equal(r.base, null);
+  assert.match(r.motivo, /já integrada/);
+});
+
 let falhas = 0;
 for (const { nome, fn } of casos) {
   try {

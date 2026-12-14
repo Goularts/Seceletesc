@@ -78,7 +78,8 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 - P-MVP: 2026-12-10, "Priorização do MVP funcional e integração de inteligência real";
 - P-POL: 2026-12-12, "página de políticas";
 - P-MEL: 2026-12-13, "Reorganização do QA e gestão permanente de melhorias";
-- P-MEL2: 2026-12-14, "Aprovação da gestão de melhorias e reorganização das próximas etapas".
+- P-MEL2: 2026-12-14, "Aprovação da gestão de melhorias e reorganização das próximas etapas";
+- P-MEL2b: 2026-12-14, "Regularização das branches e avanço para homologação".
 
 **Branches ainda sem merge** (pilha; diagnóstico completo em MEL-061):
 - `feat/f5-laboratorio`: PR #16, fora do rascunho, CI verde só até `780e9bb`; 4 commits locais não enviados; sem autorização de merge;
@@ -97,7 +98,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-007 | Comunicação: identidade de comunicação configurável pela empresa | COM | Planejada (conceito: decisão 70; desenho na onda 1) | P3 | P-MVP §1, P-MEL §9, P-MEL2 §4 |
 | MEL-008 | Afirmação sem número na resposta informativa (limite de detecção) | COM | Registrada | P3 | revisão mvp-ia (guardiao 8) |
 | MEL-009 | Página de Políticas para o administrador | POL | Aguardando homologação | P1 | P-POL |
-| MEL-010 | Leitura da política restrita por papel | POL | Aguardando decisão | P3 | revisão politicas-painel (S11) |
+| MEL-010 | Leitura da política por todos os papéis da empresa | POL | Concluída (API já conforme, decisão 73; tela de leitura na onda 1) | P3 | revisão politicas-painel (S11), P-MEL2b §4 |
 | MEL-011 | Calibragem dos termos de compromisso no piloto | POL | Registrada | P4 | decisões 20 e 25 |
 | MEL-012 | Catálogo de assuntos com identificador único | ASS | Planejada (conceito) | P3 | P-ABR §5, decisão 64 |
 | MEL-013 | Configuração por assunto sem prompt técnico | ASS | Registrada | P2 | P-QA §4, P-MEL §9, pergunta de 2026-12-08 |
@@ -154,8 +155,8 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-064 | Piloto com a primeira empresa (F7) | TST | Bloqueada | P4 | plano técnico §5 |
 | MEL-065 | Backlog e Supervisor de Melhorias | GOV | Aguardando homologação | P1 | P-MEL, P-MEL2 §1 e §3 |
 | MEL-066 | Backlog verificado pelo portão e pelo Ruflo | GOV | Aguardando homologação | P2 | P-MEL §10, P-MEL2 §2 |
-| MEL-067 | Registros desatualizados; portão com branches empilhadas | GOV | Aguardando decisão | P1 | auditoria P-MEL, P-MEL2 §7 |
-| MEL-068 | Pedidos originais guardados só nas conversas | GOV | Aguardando decisão | P2 | auditoria P-MEL |
+| MEL-067 | Registros desatualizados; portão com branches empilhadas | GOV | Aguardando homologação | P1 | auditoria P-MEL, P-MEL2 §7 |
+| MEL-068 | Preservação sanitizada das solicitações | GOV | Homologada (decisão 72; concluída ao integrar na master) | P2 | auditoria P-MEL, P-MEL2b §3 |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -294,7 +295,13 @@ Campos comuns: a **evidência** é o código ou o commit; os **testes** são os 
 
 **MEL-010: leitura da política restrita por papel**
 - Origem: revisão politicas-painel, S11. Hoje qualquer papel da empresa lê a política pela API; a tela mostra só ao administrador.
-- Decisão necessária: visibilidade (decisão 24). Supervisor e atendente podem ler a política?
+- Decisão 73 (P-MEL2b §4): todos os papéis autorizados da empresa consultam a política vigente. Editar e publicar continuam só do administrador.
+- Compatibilidade conferida em 2026-12-14; nenhum trabalho adicional:
+  - `GET /supervisao/politica` devolve só a versão publicada mais recente (`versao` e `conteudo`) da própria empresa, isolada pelo RLS;
+  - não devolve rascunho, histórico, autor nem auditoria;
+  - o conteúdo não tem dado protegido nem credencial;
+  - o `PUT` é só do administrador, coberto por `Atendente_assume_e_responde_mas_nao_libera_nem_publica_politica`.
+- A tela mostra a página só ao administrador. A versão somente leitura para supervisor e atendente entra no desenho da onda 1 (MEL-024), não como trabalho agora.
 
 **MEL-011: calibragem dos termos de compromisso**
 - Origem: decisões 20 e 25: calibrar no piloto pelos bloqueios por motivo; os termos padrão não podem ser removidos.
@@ -692,10 +699,47 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
     - a verificação 14 continua exigindo o que exige; a prova ganha um caso de branch empilhada;
     - testes positivos e negativos, inclusive "base falsa que não é ancestral" e "base já integrada".
   - **Sem a mudança:** a pilha se resolve com o merge em ordem (MEL-061); a falha some quando a F5 e a mvp-ia chegarem à `master`.
+  - **Correção feita em 2026-12-14** (autorizada no P-MEL2b §2):
+    - `governanca.cjs`, `validarBase`: pura, conservadora. Com qualquer condição falhando, compara com a master. A ancestralidade não basta sozinha; a base também precisa:
+      - não estar integrada;
+      - ser diferente do HEAD;
+      - ter o código coberto pelo plano dela;
+      - coincidir com a linha `Base:` do plano do marco;
+      - coincidir com o destino do `gh pr create`;
+    - a configuração local é `git config branch.<branch>.portao-base <base>`;
+    - na conclusão, só conta o registro de revisão que cita o próprio marco;
+    - no CI, o plano com `Base:` não pode ir para uma terceira branch;
+    - `autorizacao.cjs`: passa o `--base` do PR;
+    - `contexto.cjs`: mostra a base usada;
+    - `prova.cjs`: o plano fictício declara "alto" com seguranca e guardiao-regras, o máximo, em vez de depender da branch onde roda.
+  - **Testes:** 9 casos novos (37 de 37), cobrindo:
+    - branch convencional;
+    - branch empilhada legítima;
+    - branch só de documentos;
+    - base inválida;
+    - base não ancestral;
+    - base manipulada: igual ao HEAD, código sem plano, plano com outra base ou sem base;
+    - revisão anterior reutilizada;
+    - destino do PR alterado;
+    - dependência incorporada à master;
+    - sem configuração.
+  - **Prova:** 16 de 16 nesta branch empilhada.
+  - **Evidência real:** com as bases configuradas, `docs/backlog-melhorias` compara com `feat/politicas-painel` e não é mais tratada como marco. Com destino `master` ou outra branch, volta para a comparação com a master.
+  - **Limites:**
+    - a base da base não é conferida recursivamente: cada camada é conferida no próprio PR;
+    - as branches F5, mvp-ia e Políticas ainda rodam o portão antigo, que é o da árvore delas;
+    - a regra passa a valer no CI só depois que esta branch chegar à `master`.
 
 **MEL-068: pedidos originais guardados só nas conversas**
 - Os pedidos formais do Victor (P-F5 a P-MEL) não estão no Git: foram recuperados do histórico local das conversas nesta auditoria. Se o histórico se perder, só restam os resumos deste backlog e dos planos.
-- Decisão necessária: guardar os pedidos no repositório (público), por exemplo em `docs/desenvolvimento/pedidos/AAAA-MM-DD-titulo.md`, ou manter só os resumos.
+- Decisão 72 (P-MEL2b §3):
+  - nada de transcrições, mensagens originais privadas, históricos pessoais nem arquivo paralelo de conversas, no repositório ou no Ruflo;
+  - o backlog guarda, sanitizados, o resumo fiel, os requisitos, as decisões, os critérios, a data e a origem, o histórico, as dependências e as evidências;
+  - a deduplicação não elimina requisitos relevantes.
+- Conferido em 2026-12-14:
+  - os resumos P-F5 a P-MEL2b deste backlog trazem títulos e trechos curtos dos pedidos, sem dados pessoais nem empresariais;
+  - a memória do Ruflo tem 291 entradas: cópias do Git, 38 resultados de testes (cerca de 380 bytes cada), 8 registros de marcos com resumo técnico e 1 da prova. Nenhuma conversa nem dado pessoal;
+  - a cópia local dos pedidos usada na auditoria ficou numa pasta temporária fora do repositório.
 
 ## 8. Agrupamento e sequência sugerida
 

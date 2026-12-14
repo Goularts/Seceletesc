@@ -122,8 +122,11 @@ const g = require('./governanca.cjs');
 const ramo = 'feat/prova-governanca';
 const planoProva = g.arquivoDoPlano(ramo);
 const estadoMarcos = path.join(c.DADOS, 'marcos.json');
-const modeloOk = ['# Marco: prova', 'Risco: médio', '## 1. Contexto consultado', 'prova', 'Melhorias: nenhuma', '## 2. Dependências', 'nenhuma', '## 3. Impactos e casos extremos', 'nenhum',
-  '## 4. Revisão preventiva', 'arquiteto', '## 5. Decisões humanas', 'Nenhuma.', '## 6. Plano e critérios de aceitação', '- [ ] prova', '## 7. Agentes', 'principal'].join('\n');
+// Risco alto, com os revisores que ele exige (MEL-067): a branch fictícia não tem base configurada, então a comparação
+// é com a master e, numa branch empilhada, inclui o código de risco alto das branches de baixo. O plano cumpre o
+// máximo exigido em vez de depender de onde a prova roda.
+const modeloOk = ['# Marco: prova', 'Risco: alto', '## 1. Contexto consultado', 'prova', 'Melhorias: nenhuma', '## 2. Dependências', 'nenhuma', '## 3. Impactos e casos extremos', 'nenhum',
+  '## 4. Revisão preventiva', 'arquiteto, seguranca e guardiao-regras', '## 5. Decisões humanas', 'Nenhuma.', '## 6. Plano e critérios de aceitação', '- [ ] prova', '## 7. Agentes', 'principal'].join('\n');
 function limparProva() {
   let estado = {};
   try { estado = JSON.parse(fs.readFileSync(estadoMarcos, 'utf8')); } catch { /* sem estado */ }

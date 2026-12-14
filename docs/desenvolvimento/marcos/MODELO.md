@@ -3,6 +3,9 @@
 Branch: `feat/<nome>` (este arquivo: `docs/desenvolvimento/marcos/<nome>.md`)
 Risco: alto | médio | baixo
 
+<!-- Só em branch empilhada sobre outra ainda sem merge (MEL-067). Escreva a linha "Base:" com a branch de dependência
+     e configure: git config branch.<esta branch>.portao-base <branch de dependência>. O PR aponta para ela. -->
+
 <!-- Regras: docs/governanca-orquestracao.md. As seções 1 a 7 são exigidas antes de editar src/; 8 e 9, antes do PR.
      Seja breve e verdadeiro. Comentários como este não contam como conteúdo. -->
 

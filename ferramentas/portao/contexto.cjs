@@ -84,7 +84,8 @@ function lembreteGovernanca() {
     const indice = new Map(c.melhorias().map((m) => [m.id, m]));
     const doPlano = (sit.melhorias || []).map((id) => `${id} (${indice.has(id) ? indice.get(id).situacaoTexto : 'inexistente'})`);
     const mel = doPlano.length > 0 ? ` Melhorias do plano: ${doPlano.join(', ')}.` : '';
-    return `[Governança de orquestração] Branch ${sit.branch}: ${plano}.${mel} Pedido novo de evolução: confronte com docs/desenvolvimento/backlog-melhorias.md antes de implementar. Antes de perguntar ao Victor, consulte decisões e pendências (G1), resolva o que é técnico (G3) e agrupe as decisões (G4). Merge, Meta, envio, produção, credenciais reais, acessos e invariantes só com autorização explícita (seção 4).`;
+    const base = sit.motivoBase ? ` Comparação: ${sit.motivoBase}.` : '';
+    return `[Governança de orquestração] Branch ${sit.branch}: ${plano}.${base}${mel} Pedido novo de evolução: confronte com docs/desenvolvimento/backlog-melhorias.md antes de implementar. Antes de perguntar ao Victor, consulte decisões e pendências (G1), resolva o que é técnico (G3) e agrupe as decisões (G4). Merge, Meta, envio, produção, credenciais reais, acessos e invariantes só com autorização explícita (seção 4).`;
   } catch { return null; }
 }
 

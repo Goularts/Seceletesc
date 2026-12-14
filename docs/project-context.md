@@ -138,6 +138,24 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
     - auditoria.
 
     Nenhuma decisão anterior exige duas pessoas distintas, conforme a investigação registrada no backlog, CF-4.
+72. Preservação das solicitações (2026-12-14, MEL-068): o repositório é público. Ficam fora dele, e também da memória do Ruflo:
+    - transcrições de conversas;
+    - mensagens originais privadas;
+    - históricos pessoais;
+    - arquivo paralelo de conversas.
+
+    O backlog guarda, de forma sanitizada:
+    - o resumo fiel de cada solicitação;
+    - os requisitos;
+    - as decisões relacionadas;
+    - os critérios de aceitação;
+    - a data e a referência da origem;
+    - o histórico;
+    - as dependências;
+    - as evidências.
+
+    A deduplicação não elimina requisitos relevantes.
+73. Leitura das políticas (2026-12-14, MEL-010): todos os papéis autorizados da própria empresa podem consultar a política vigente, para conhecer os limites da secretária e do atendimento humano. Editar e publicar continuam só do administrador. A leitura não amplia o acesso a dados protegidos, conhecimento de clientes, credenciais, configurações internas da plataforma, outras empresas ou dados restritos. A política vigente continua separada das versões em elaboração e da auditoria.
 
 ## Etapa atual
 

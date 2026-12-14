@@ -81,6 +81,14 @@ function classificar(comando) {
 }
 
 /** Decisão para abrir PR (pura, testável): plano completo e testes sobre o código atual. */
+/** Destino declarado no `gh pr create` (--base X, --base=X, -B X). Sem ele, o gh usa a branch padrão (master). */
+function destinoDoPr(comando) {
+  const n = normalizar(comando);
+  if (!/\bgh\s+pr\s+(?:create|new)\b/i.test(n)) return null;
+  const m = /(?:\s--base[=\s]+|\s-B\s+)["']?([A-Za-z0-9._/-]+)/.exec(n);
+  return m ? m[1] : 'master';
+}
+
 function decidirPr({ sitGovernanca, mudancasCodigo, testesOk }) {
   const faltas = [...sitGovernanca.problemas];
   if (mudancasCodigo && !testesOk) faltas.push('testes de regressão não aprovados sobre o código atual (rode node ferramentas/portao/testar.cjs)');
@@ -113,7 +121,8 @@ function main() {
     // PR em rascunho (A9): só a fase de implementação, para o CI entrar cedo; "pronto para revisão" exige a conclusão.
     const rascunho = /\s--draft\b|\s-d\b/.test(normalizar(comando)) && !/\bgh\s+pr\s+ready\b/i.test(normalizar(comando));
     const fasePr = rascunho ? 'implementacao' : 'conclusao';
-    const sit = g.situacao({ fase: fasePr });
+    // MEL-067: o destino do PR (--base) entra na validação da base da branch empilhada.
+    const sit = g.situacao({ fase: fasePr, alvo: destinoDoPr(comando) });
     const ultimo = e.ultimoTeste();
     const faltas = decidirPr({ sitGovernanca: sit, mudancasCodigo: sit.exige && !rascunho, testesOk: Boolean(ultimo && ultimo.sucesso && ultimo.impressao === e.impressao()) });
     if (faltas.length === 0 && !k.sensivel) {
@@ -140,4 +149,4 @@ function main() {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { classificar, decidirPr, normalizar, SENSIVEIS, COMANDOS_SENSIVEIS, COMANDOS_LIVRES, DELEGADOS };
+module.exports = { classificar, decidirPr, normalizar, destinoDoPr, SENSIVEIS, COMANDOS_SENSIVEIS, COMANDOS_LIVRES, DELEGADOS };
