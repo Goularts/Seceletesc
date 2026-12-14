@@ -207,3 +207,14 @@ Escolhas técnicas sem consulta: modelo padrão, pelos resultados (A9); fuso pel
   - limite do motor fixo (guardiao 8);
   - abertura do esclarecimento sem "Claro." e "Certo." (guardiao 1).
 - **Adiado:** manifesto de hash de todos os arquivos do Ollama (seguranca 8), na próxima mudança da ferramenta.
+- **e2e e textos do motor (RT-016, 2026-12-14):** o e2e contra o laboratório, rodado só na regularização, achou 4 falhas.
+  - Nenhuma era de regra; o QA-02.5 aprovou sem 422.
+  - Os testes da F5 esperavam "em uso", mas a MEL-005 passou a mostrar "aprovado · a IA não usa".
+  - Os testes também esperavam "custo indisponível", e esta branch mudou o texto para "sem custo: modelo local".
+  - Um teste exige o motor simulado.
+  - Seis textos fixos diziam "motor simulado" mesmo com o Ollama: console, limitações da sessão, três indicadores e a tela de Configurações.
+  - Correção:
+    - textos conforme o motor configurado;
+    - e2e atualizados, preservando a garantia (aprovação sem 422, 403 ao supervisor);
+    - o teste do motor adversarial é pulado só com a IA real, com o motivo;
+    - esse teste foi rodado com o motor simulado, como evidência.

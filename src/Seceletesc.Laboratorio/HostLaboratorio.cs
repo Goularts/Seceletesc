@@ -75,7 +75,7 @@ public static class HostLaboratorio
         }
 
         app.Services.GetRequiredService<EntradaSimulada>().Base = new Uri(enderecos.FirstOrDefault(e => e.StartsWith("https://", StringComparison.Ordinal)) ?? enderecos[0]);
-        Console.WriteLine("Laboratório no ar (motor simulado, transporte sem rede): " + string.Join(", ", enderecos));
+        Console.WriteLine($"Laboratório no ar (motor {EndpointsLaboratorio.DescricaoMotor(app.Configuration)}, transporte sem rede): " + string.Join(", ", enderecos));
         await app.WaitForShutdownAsync().ConfigureAwait(false);
         return 0;
     }

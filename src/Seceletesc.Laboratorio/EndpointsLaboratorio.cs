@@ -23,12 +23,24 @@ public static class EndpointsLaboratorio
 {
     public const string CabecalhoSessao = "X-Sessao-Cliente";
 
-    public static readonly string[] Limitacoes =
-    [
-        "Operador da plataforma: sem login na interface (decisão 38); operações de operador só pela ferramenta local.",
-        "Motor de IA simulado: mede a estrutura do atendimento, não a qualidade conversacional.",
-        "Tokens e custo do motor: indisponíveis (motor simulado).",
-    ];
+    /// <summary>Limitações da sessão conforme o motor configurado (o texto do motor simulado não vale para o Ollama).</summary>
+    public static string[] Limitacoes(IConfiguration cfg) => MotorReal(cfg)
+        ?
+        [
+            "Operador da plataforma: sem login na interface (decisão 38); operações de operador só pela ferramenta local.",
+            "Motor de IA real local (Ollama, só nesta máquina): a qualidade da conversa é avaliada por pessoas; o validador do backend continua decidindo o envio.",
+            "Custo do motor: nenhum (modelo local, sem serviço pago). Tokens: em Medições do motor, só desta empresa.",
+        ]
+        :
+        [
+            "Operador da plataforma: sem login na interface (decisão 38); operações de operador só pela ferramenta local.",
+            "Motor de IA simulado: mede a estrutura do atendimento, não a qualidade conversacional.",
+            "Tokens e custo do motor: indisponíveis (motor simulado).",
+        ];
+
+    public static bool MotorReal(IConfiguration cfg) => Api.ComposicaoApi.ProvedorMotor(cfg) == MotorIA.MotorOllama.Provedor;
+
+    public static string DescricaoMotor(IConfiguration cfg) => MotorReal(cfg) ? "IA real local (Ollama, só nesta máquina)" : "simulado (determinístico)";
 
     public static readonly string[] TiposFalha =["codigo-meta", "conexao-recusada", "excecao", "falha-entrega"];
 
@@ -38,14 +50,14 @@ public static class EndpointsLaboratorio
         app.MapGet("/laboratorio/ambiente", (IConfiguration cfg) => Results.Ok(new
         {
             laboratorio = true,
-            motor = Api.ComposicaoApi.ProvedorMotor(cfg) == MotorIA.MotorOllama.Provedor ? "IA real local (Ollama, só nesta máquina)" : "simulado (determinístico)",
+            motor = DescricaoMotor(cfg),
             transporte = "simulado, sem rede",
             aviso = "Ambiente fictício: use só dados inventados. Nada sai para a Meta.",
         }));
 
         var g = app.MapGroup("/supervisao/laboratorio");
 
-        g.MapGet("/sessao", (HttpContext h) =>
+        g.MapGet("/sessao", (HttpContext h, IConfiguration cfg) =>
         {
             var u = EndpointsSupervisao.Usuario(h);
             return Results.Ok(new
@@ -53,7 +65,7 @@ public static class EndpointsLaboratorio
                 usuario = u.Id,
                 empresa = u.TenantId,
                 papel = u.Papel.ToString(),
-                limitacoes = Limitacoes,
+                limitacoes = Limitacoes(cfg),
             });
         });
 

@@ -217,7 +217,7 @@ public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, Executo
             new("automaticas", "Respostas automáticas enviadas", envios.GetValueOrDefault("automatica"), "mensagens", "Itens do outbox sem autor humano (resposta do motor aprovada pelo validador) com status enviada.", true),
             new("humanas", "Respostas humanas enviadas", envios.GetValueOrDefault("humana"), "mensagens", "Itens do outbox com autor humano (resposta pela API de supervisão) com status enviada.", true),
             new("aprovacao", "Aprovação do validador", aprovadas + bloqueadas == 0 ? null : 100.0 * aprovadas / (aprovadas + bloqueadas), "%",
-                "resposta_aprovada ÷ (resposta_aprovada + resposta_bloqueada). Mede a estrutura com motor simulado, não a qualidade conversacional.", aprovadas + bloqueadas > 0,
+                "resposta_aprovada ÷ (resposta_aprovada + resposta_bloqueada). Mede a estrutura do atendimento, não a qualidade conversacional.", aprovadas + bloqueadas > 0,
                 aprovadas + bloqueadas == 0 ? "sem respostas do motor no intervalo" : null),
             new("transferencias", "Transferências para a supervisão", N("transferencia_iniciada"), "conversas", "Eventos transferencia_iniciada no intervalo.", true),
             new("incertos", "Envios incertos", N("envio_incerto"), "envios", "Envios com resultado incerto (nunca repetidos; vão a um humano).", true),
@@ -227,9 +227,9 @@ public sealed partial class ServicoAnalise(ServicoSupervisao supervisao, Executo
             // empresa (só o ContextoModelo); qualquer média dele revelaria a atividade das outras. Fica indisponível.
             new("latenciaMotor", "Latência do motor", null, "ms",
                 "Tempo de resposta do motor de IA da empresa.", false,
-                "indisponível: o motor simulado é compartilhado entre as empresas do laboratório; a medição por empresa vem com o provedor real"),
-            new("tokens", "Tokens do motor", null, "tokens", "Consumo de tokens do provedor de IA.", false, "indisponível: motor simulado, sem provedor aprovado"),
-            new("custo", "Custo do motor", null, "R$", "Custo do provedor de IA.", false, "indisponível: motor simulado, sem provedor aprovado"),
+                "indisponível neste painel: o motor do laboratório é compartilhado entre as empresas; a medição só desta empresa fica em Configurações, Medições do motor"),
+            new("tokens", "Tokens do motor", null, "tokens", "Consumo de tokens do provedor de IA.", false, "indisponível neste painel: com a IA real local, veja Configurações, Medições do motor; o motor simulado não usa tokens"),
+            new("custo", "Custo do motor", null, "R$", "Custo do provedor de IA.", false, "indisponível: o laboratório não usa serviço pago (motor simulado ou modelo local)"),
             new("satisfacao", "Satisfação do cliente", null, "%", "Avaliação do atendimento pelo cliente.", false, "indisponível: não é medida no MVP"),
         };
 
