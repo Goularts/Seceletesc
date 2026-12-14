@@ -65,7 +65,8 @@ test.describe('configurações', () => {
     await page.getByRole('link', { name: 'Configurações' }).click();
     await expect(page.locator('.limitacoes')).toContainText('ferramenta local');
     await expect(page.locator('.limitacoes')).toContainText(real ? 'Motor de IA real local' : 'Motor de IA simulado');
-    const med = page.locator('.painel', { hasText: 'Medições do motor' });
+    // Pelo título: as limitações também citam "Medições do motor".
+    const med = page.locator('.painel', { has: page.getByRole('heading', { name: 'Medições do motor' }) });
     await expect(med).toContainText('sem custo: modelo local, sem serviço pago');
     await expect(med).toContainText('só desta empresa');
   });
