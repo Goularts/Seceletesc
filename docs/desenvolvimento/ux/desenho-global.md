@@ -1,6 +1,6 @@
 # Desenho global de UX/UI (onda 1, MEL-024)
 
-Proposta para o Victor avaliar **antes** de qualquer implementação (P-MEL §9, P-MEL2 §8, P-MEL2b §7). Nada aqui é código, e nada muda regra de negócio. Onde o desenho depende de uma decisão ainda não tomada, ela está marcada e reunida na seção 8.
+Proposta avaliada pelo Victor em 2026-12-14 (P-AVAL §7, decisão 79): **aprovada conceitualmente** como base do planejamento, sem autorizar implementação definitiva. Antes das ondas 2 a 4, evolui para protótipos (seção 10). Origem: P-MEL §9, P-MEL2 §8, P-MEL2b §7. Nada aqui é código, e nada muda regra de negócio. Onde o desenho depende de uma decisão ainda não tomada, ela está marcada e reunida na seção 8.
 
 **Princípio:** cada área responde a uma pergunta só.
 
@@ -52,13 +52,13 @@ ACOMPANHAMENTO
 EMPRESA
   Minha empresa       perfil (QA-01A)                  administrador
   Números             ID controle, etapas (QA-01B)     administrador (operador: etapas sensíveis)
-  Usuários            papéis e chaves                  (decisão pendente, seção 8)
+  Usuários            papéis e chaves                  administrador; depois da autenticação de produção (decisão 75, MEL-069)
 LABORATÓRIO (só no ambiente Laboratorio)
   Simulador · Disparador · Configurações do laboratório
 ```
 
-- **Laboratório separado:** o grupo só aparece quando o backend informa o ambiente `Laboratorio`. Na produção ele não existe.
-- **"Supervisão" deixa de ser tela própria.** A fila da empresa vira a coluna "Aguardando atendimento humano" do Kanban, e a gestão (atribuir, assumir) vira ação no card.
+- **Laboratório separado (decisão 78, MEL-070):** as rotas e endpoints só existem no host do laboratório; a interface mostra o grupo só quando o backend informa o ambiente `Laboratorio`. No ambiente comercial ele não existe.
+- **Supervisão:** a proposta é que a fila da empresa vire a coluna "Aguardando atendimento humano" do Kanban e a gestão (atribuir, assumir) vire ação no card. **A tela atual só sai depois do mapeamento da seção 9.1** e da demonstração da equivalência (decisão 79).
 - **Atendente:** vê Atendimentos, Notificações, Conhecimento (o que o papel permite) e a leitura de Políticas.
 
 ## 4. Áreas
@@ -174,13 +174,15 @@ Itens a avaliar no desenho:
 **Limites:**
 - Nada aqui altera política, conhecimento, permissões, encaminhamento ou proteção de dados.
 - O validador continua o mesmo para qualquer tom.
-- **Nome da secretária:** depende do CF-7 (seção 8). Até lá, a tela não oferece nome próprio.
+- **Nome da secretária (decisão 74):** nome próprio configurável, com identificação transparente como assistente virtual na apresentação e quando perguntado, sem repetir em toda mensagem. O validador aceita só o nome configurado. Até a implementação, o validador continua bloqueando apresentação com nome.
+- **Prévia × teste real:** a prévia ilustrativa (texto montado sem o modelo) é rotulada como tal e separada do teste executado pelo modelo real, que mostra o motor usado e a decisão do validador.
 
 ### 4.7 Acompanhamento (MEL-043, 044, 045)
 
 - **Visão geral:** os indicadores atuais, cada um com a sua definição. O que não é medido aparece como "indisponível", com o motivo.
 - **Desempenho da IA:** provedor, modelo, latência, tokens, falhas e tipos de resposta, por empresa e sem conteúdo. CPU e GPU só se forem medidos.
-- **Avaliação humana (MEL-045):** marcar "resposta inadequada" na conversa, com motivo. Exige dado novo, então fica sujeita a autorização (seção 8).
+- **Avaliação humana (MEL-045, decisão 77):** positivo ou negativo na mensagem, com motivo categorizado e observação opcional; referencia a resposta, o modelo e o provedor, sem copiar o conteúdo. Depende de MEL-047.
+- **Comparabilidade:** as mesmas métricas, com as mesmas definições, para qualquer provedor e modelo, para comparar qualidade, desempenho e custo depois. Métrica inexistente aparece como "indisponível", nunca como zero.
 
 ### 4.8 Empresa (MEL-035, 036)
 
@@ -228,16 +230,16 @@ Desenho já feito em `qa-01a-01b-02a-desenho.md`. Aqui só a posição no menu:
 
 O menu novo entra na onda 2, com os itens que ainda não existem ocultos, para não mostrar área vazia.
 
-## 8. Decisões para a consulta consolidada
+## 8. Decisões da consulta consolidada (respondidas em 2026-12-14, P-AVAL)
 
-| # | Questão | Recomendação |
+| # | Questão | Decisão |
 |---|---|---|
-| U1 | CF-7: nome próprio da secretária × invariante 13 | (a) sem nome próprio agora; (b) nome com declaração de assistente virtual, validada pelo backend, como evolução |
-| U2 | Tela de **Usuários e papéis** (não há MEL; hoje as chaves são criadas por linha de comando) | registrar como MEL nova, ligada à pendência de autenticação de produção; sem implementar antes dela |
-| U3 | `governanca-conhecimento.md` §3a: acrescentar "consultar a política vigente" para atendente e supervisor (decisão 73) | aprovar a linha (edita `docs/business-rules/`) |
-| U4 | MEL-016, prioridade por assunto: quem autoriza; se age só na ordenação da supervisão ou também na fila; mecanismo contra espera indefinida | administrador autoriza; só na ordenação da supervisão; prioridade perde efeito depois de um tempo máximo configurável |
-| U5 | MEL-045, avaliação humana guarda dado novo (marcação ligada à conversa) | aprovar, com retenção pela pendência de LGPD (MEL-047) |
-| U6 | Separar o menu do laboratório do da operação | aprovar (técnico, mas muda o que o usuário vê) |
+| U1 | Nome próprio da secretária | permitido no futuro, com identificação transparente (decisão 74; CF-7 resolvido) |
+| U2 | Usuários e papéis | MEL-069, ligada à autenticação de produção (decisão 75) |
+| U3 | Leitura da política por atendente e supervisor | regra acrescentada em `governanca-conhecimento.md` §3a (decisão 73) |
+| U4 | Prioridade por assunto | administrador; só na supervisão; envelhecimento; instante original preservado (decisão 76) |
+| U5 | Avaliação humana | aprovada, dependente de MEL-047 (decisão 77) |
+| U6 | Laboratório separado | área exclusiva, controlada pelo backend (decisão 78, MEL-070) |
 
 **Pendências funcionais** que limitam partes do desenho e continuam abertas:
 - MEL-032 a 034;
@@ -247,3 +249,52 @@ O menu novo entra na onda 2, com os itens que ainda não existem ocultos, para n
 - MEL-003.
 
 O desenho não as presume.
+
+## 9. Pontos de atenção da avaliação (decisão 79)
+
+### 9.1 Atendimentos e supervisão
+
+A tela de Supervisão só sai depois de cada função dela ter lugar demonstrado no novo fluxo. Lista a conferir no protótipo, item a item, contra a tela atual:
+
+| Função hoje | Onde fica no novo fluxo (proposta) | Conferir |
+|---|---|---|
+| fila da empresa e contadores | coluna "Aguardando atendimento humano" | ordenação e contadores iguais |
+| atribuir, reatribuir, retirar (supervisor) | ações no card e na conversa | permissões por papel |
+| assumir, responder, liberar | conversa aberta | liberar não encerra a pendência de retomada |
+| orientação interna | conversa aberta | vira sugestão REV, como hoje |
+| sinais (número inativo, visto compartilhado) | selos no card e Notificações | sem transferência; "visto" compartilhado |
+| pendência de retomada e encerramento | selo e ação na conversa | só supervisor e administrador encerram |
+| histórico e decisões do backend | linha do tempo | nada some |
+| eventos da conta (administrador) | Acompanhamento > Eventos | só a própria empresa |
+
+O inventário completo é feito a partir do código de `Supervisao.tsx` e `Atendimentos.tsx` no início do protótipo.
+
+### 9.2 Políticas e Assuntos
+
+- **Uma fonte de verdade por regra.** Enquanto não houver catálogo, os assuntos autônomos e os que exigem humano ficam só em Políticas. Quando o catálogo existir (MEL-012), migram para Assuntos e saem de Políticas na mesma mudança, sem período com dois lugares editando a mesma coisa.
+- Cada configuração tem uma frase em linguagem comum do que controla e mostra o limite superior que prevalece (o piso da política, as classificações liberadas e as permissões).
+
+### 9.3 Conhecimento
+
+Cada item mostra:
+- a quem se aplica;
+- se está aprovado e vigente;
+- se está disponível para a IA;
+- por que não está sendo usado;
+- quais itens substitui ou por qual é substituído;
+- o assunto relacionado.
+
+### 9.4 Comunicação e desempenho
+
+Ver 4.6 (prévia × teste real; nada amplia a autonomia) e 4.7 (métricas comparáveis; inexistente não é zero).
+
+## 10. Protótipos (próximo passo)
+
+- **Forma:** páginas estáticas isoladas, em `docs/desenvolvimento/ux/prototipos/`, com dados fictícios fixos. Não usam a API nem o banco, não entram no build da interface e não mudam o laboratório.
+- **Ordem:**
+  1. navegação e Atendimentos (Kanban, card, conversa), com o mapeamento da 9.1;
+  2. Conhecimento (9.3);
+  3. Políticas e Assuntos (9.2);
+  4. Comunicação.
+- **Avaliação:** o Victor navega e responde aprovado ou ajustar, por tela. Nenhum protótipo introduz estado ou regra que o backend não tenha.
+

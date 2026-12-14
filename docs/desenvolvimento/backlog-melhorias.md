@@ -79,7 +79,8 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 - P-POL: 2026-12-12, "página de políticas";
 - P-MEL: 2026-12-13, "Reorganização do QA e gestão permanente de melhorias";
 - P-MEL2: 2026-12-14, "Aprovação da gestão de melhorias e reorganização das próximas etapas";
-- P-MEL2b: 2026-12-14, "Regularização das branches e avanço para homologação".
+- P-MEL2b: 2026-12-14, "Regularização das branches e avanço para homologação";
+- P-AVAL: 2026-12-14, "Avaliação da entrega e decisões consolidadas" (U1 a U6, decisões 74 a 79).
 
 **Branches ainda sem merge** (pilha; diagnóstico completo em MEL-061). Todas enviadas por push comum em 2026-12-14, sem reescrita:
 - `feat/f5-laboratorio`: PR #16 → `master`, fora do rascunho; critérios do plano todos marcados; sem autorização de merge;
@@ -95,7 +96,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-004 | Manifesto de hash de todos os arquivos do Ollama | IA | Adiada (junto com MEL-052, onda 2) | P3 | revisão mvp-ia (seguranca 8) |
 | MEL-005 | Conhecimento não usado: diagnóstico e aviso "a IA não vai usar" | IA | Aguardando homologação | P1 | P-MVP §5 |
 | MEL-006 | Tipos de resposta: social, informativa, esclarecimento, encaminhamento | COM | Aguardando homologação | P1 | P-MVP §4, decisões 65, 66, 68, 69 |
-| MEL-007 | Comunicação: identidade de comunicação configurável pela empresa | COM | Planejada (conceito: decisão 70; desenho na onda 1) | P3 | P-MVP §1, P-MEL §9, P-MEL2 §4 |
+| MEL-007 | Comunicação: identidade de comunicação configurável pela empresa | COM | Planejada (conceito: decisões 70 e 74; protótipo antes da onda 4) | P3 | P-MVP §1, P-MEL §9, P-MEL2 §4, P-AVAL §1 |
 | MEL-008 | Afirmação sem número na resposta informativa (limite de detecção) | COM | Registrada | P3 | revisão mvp-ia (guardiao 8) |
 | MEL-009 | Página de Políticas para o administrador | POL | Aguardando homologação | P1 | P-POL |
 | MEL-010 | Leitura da política por todos os papéis da empresa | POL | Planejada (API já conforme, decisão 73; falta a tela de leitura, desenho na onda 1) | P3 | revisão politicas-painel (S11), P-MEL2b §4 |
@@ -104,7 +105,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-013 | Configuração por assunto sem prompt técnico | ASS | Registrada | P3 | P-QA §4, P-MEL §9, pergunta de 2026-12-08 |
 | MEL-014 | Avisos de encaminhamento por assunto | ASS | Planejada (conceito) | P3 | P-QA §4 |
 | MEL-015 | Assunto visível: sugerido pela IA × confirmado por humano | ASS | Planejada (conceito) | P3 | P-QA §4 |
-| MEL-016 | Prioridade por assunto | ASS | Aguardando decisão | P3 | P-QA §4 |
+| MEL-016 | Prioridade por assunto | ASS | Planejada (decisão 76; estratégia no planejamento) | P3 | P-QA §4, P-AVAL §4 |
 | MEL-017 | Esclarecimento configurável por assunto | ASS | Registrada | P3 | P-QA §4 |
 | MEL-018 | Conhecimento por assunto com histórico, edição, aprovação e revogação (QA-02) | CON | Aguardando homologação | P1 | P-QA §3.1, §3.2 |
 | MEL-019 | Erro 422 e seletores sem GUID (QA-02.4 e QA-02.5) | CON | Aguardando homologação | P1 | P-QA §3.4, §3.5 |
@@ -112,7 +113,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-021 | "A quem se aplica este conhecimento?", seletores com busca e resumo | CON | Planejada | P2 | P-ABR §1 a §4 |
 | MEL-022 | Precedência e substituição declarada (`FonteSuperada`) | CON | Planejada | P2 | P-QAc §4, P-ABR §5, decisões 63 e 64 |
 | MEL-023 | Escopo por ID controle | CON | Planejada | P3 | decisão 59 |
-| MEL-024 | Planejamento global de UX/UI | UX | Aguardando homologação (documento `docs/desenvolvimento/ux/desenho-global.md`) | P2 | P-MEL §9, P-MEL2 §8 |
+| MEL-024 | Planejamento global de UX/UI | UX | Em implementação (desenho aprovado conceitualmente, decisão 79; próximos: protótipos) | P2 | P-MEL §9, P-MEL2 §8 |
 | MEL-025 | Interface do laboratório: navegação, tema, faixa sandbox, componentes | UX | Aguardando homologação | P1 | P-F5 §7 |
 | MEL-026 | Atendimentos em Kanban | ATD | Registrada | P2 | P-MVP §8 (Etapa C) |
 | MEL-027 | Ordenação pela primeira mensagem pendente; busca e filtros no servidor | ATD | Registrada | P2 | P-MVP §9 (Etapa C) |
@@ -133,7 +134,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-042 | Central de notificações operacionais | NOT | Aguardando homologação (parte entregue na F5); restante na onda 2 | P3 | P-F5 §11 |
 | MEL-043 | Painel analítico com indicadores definidos | IND | Aguardando homologação | P2 | P-F5 §11 |
 | MEL-044 | Desempenho do motor na interface | IND | Aguardando homologação (parte entregue na mvp-ia); restante na onda 2 | P2 | P-MVP §6 e §11 (Etapa B) |
-| MEL-045 | Avaliação humana da qualidade das respostas | IND | Registrada | P3 | P-F5 §11, P-MVP §12 |
+| MEL-045 | Avaliação humana da qualidade das respostas | IND | Planejada (decisão 77; depende de MEL-047) | P3 | P-F5 §11, P-MVP §12, P-AVAL §5 |
 | MEL-046 | Autenticação de produção e login do operador | SEG | Aguardando decisão | P4 | decisões 30 e 38 |
 | MEL-047 | Retenção, auditoria e LGPD | SEG | Aguardando decisão | P3 | pendência de project-context; P-F5 §2 |
 | MEL-048 | Endereço sem CEP como dado protegido | SEG | Aguardando decisão | P3 | pendência de project-context (F4.5) |
@@ -155,8 +156,10 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-064 | Piloto com a primeira empresa (F7) | TST | Bloqueada | P4 | plano técnico §5 |
 | MEL-065 | Backlog e Supervisor de Melhorias | GOV | Aguardando homologação | P1 | P-MEL, P-MEL2 §1 e §3 |
 | MEL-066 | Backlog verificado pelo portão e pelo Ruflo | GOV | Aguardando homologação | P2 | P-MEL §10, P-MEL2 §2 |
-| MEL-067 | Registros desatualizados; portão com branches empilhadas | GOV | Aguardando homologação (portão); registros desatualizados ainda pendentes | P1 | auditoria P-MEL, P-MEL2 §7 |
+| MEL-067 | Registros desatualizados; portão com branches empilhadas | GOV | Aguardando homologação (portão e registros atualizados em 2026-12-14) | P1 | auditoria P-MEL, P-MEL2 §7 |
 | MEL-068 | Preservação sanitizada das solicitações | GOV | Homologada (aceite pela decisão 72; sem interface; concluída ao integrar na master) | P2 | auditoria P-MEL, P-MEL2b §3 |
+| MEL-069 | Gestão de usuários e papéis | SEG | Planejada (decisão 75; depende de MEL-046) | P4 | P-AVAL §2 |
+| MEL-070 | Área exclusiva do laboratório, controlada pelo backend | UX | Planejada (decisão 78; onda 2, com o menu novo) | P2 | P-AVAL §6 |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -191,7 +194,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 - Impacto: nenhum. Os controles continuam como estão, e uma empresa com um único administrador opera normalmente.
 | CF-5 | P-QA: QA-03 só depois da homologação do QA-01 e do QA-02. P-MVP: os módulos administrativos não bloqueiam o MVP | sem contradição: a Etapa A avançou e o QA-03 continua aguardando. A homologação do QA-01 e do QA-02 foi preparada na onda 0 (testes de navegador aprovados em 2026-12-14; roteiro em `docs/laboratorio/roteiro-onda0.md`) e segura MEL-020 a 023, 035 e 036 (seção 8) |
 | CF-6 | Etapa C: o Kanban deve "confirmar a correspondência exata" das 3 colunas com os estados do backend | a conferir no planejamento do MEL-026. Coluna sem estado real não é criada. Estados que o desenho precisa acomodar sem virar transferência: sinal de número inativo (decisões 41, 45 e 54), pendência de retomada pelo celular (23) e conversa fora da janela de 24h (6d e 32) |
-| CF-7 | Decisão 70 ("identidade de comunicação": tom, tratamento, emojis, saudação) × invariante 13 (não se apresentar como humano) e `ApresentacaoComNome` do validador; tom informal e emojis × vocabulário proibido e mensagens agrupadas (decisão 32) | **aguarda o Victor.** Alternativas: (a) a identidade não inclui nome próprio de pessoa, só o nome da empresa ou "assistente virtual"; (b) nome permitido só com a declaração de assistente virtual na apresentação, validada pelo backend; (c) adiar o nome e tratar só tom e formato. Recomendação: (a) agora, (b) como evolução. Tom e emojis nunca afrouxam o validador |
+| CF-7 | Decisão 70 ("identidade de comunicação") × invariante 13 (não se apresentar como humano) e `ApresentacaoComNome` do validador; tom informal e emojis × vocabulário proibido e mensagens agrupadas (decisão 32) | **resolvido pela decisão 74 (U1, P-AVAL §1):** nome próprio permitido no futuro, com identificação transparente como assistente virtual nos momentos apropriados, validada pelo backend (só o nome configurado). Até a implementação, o validador continua bloqueando apresentação com nome. Tom e emojis nunca afrouxam o validador |
 
 ## 7. Registros
 
@@ -275,6 +278,9 @@ Campos comuns: a **evidência** é o código ou o commit; os **testes** são os 
   - preferir parâmetros estruturados (listas fechadas) ao texto livre;
   - as "orientações complementares" em texto livre vão ao modelo e trazem risco de injeção pela própria configuração;
   - o validador do backend continua decidindo o envio, qualquer que seja o tom.
+- Decisão 74 (U1): nome próprio configurável, com identificação transparente ("Sou a Clara, assistente virtual da Clínica Aurora"), nos momentos apropriados, sem repetir em toda mensagem; o validador aceita só o nome configurado e exige a declaração onde couber.
+- Decisão 79: a prévia ilustrativa se distingue de um teste executado pelo modelo real; nenhuma configuração amplia a autonomia.
+- Lacuna anterior, achada pelo `guardiao-regras` em 2026-12-14 ao revisar a decisão 74: `ApresentacaoComNome` só vale nos tipos social e esclarecimento. Uma resposta **informativa** que comece com "Sou a Clara." parece passar hoje. A regex geral `AutodeclaracaoHumana` cobre "meu nome é", "me chamo" e "sou a X da equipe". Não contradiz a invariante 13 (não diz ser humana), mas a proteção é menor do que o texto sugeria. Proposta: um teste adversarial de nome próprio no tipo informativo e a mesma regra nos tipos com fonte. É mudança no validador: entra como correção pontual depois do merge do #17, ou antes, se o Victor preferir.
 - Não autorizado ainda: implementação da interface e mudança em `docs/business-rules/`.
 - Dependências: MEL-024 (UX) e MEL-013.
 
@@ -304,7 +310,7 @@ Campos comuns: a **evidência** é o código ou o commit; os **testes** são os 
   - o conteúdo não tem dado protegido nem credencial;
   - o `PUT` é só do administrador, coberto por `Atendente_assume_e_responde_mas_nao_libera_nem_publica_politica`.
 - A tela mostra a página só ao administrador. A versão somente leitura para supervisor e atendente entra no desenho da onda 1 (MEL-024), não como trabalho agora; por isso a situação é "Planejada", não "Concluída".
-- Regra: `governanca-conhecimento.md`, seção 3a, ainda não lista "consultar a política vigente" para atendente e supervisor. Editar `docs/business-rules/` pede confirmação do Victor: vai para a consulta consolidada.
+- Regra: `governanca-conhecimento.md`, seção 3a, passou a listar "consultar a política vigente da própria empresa" para atendente (e, por herança, supervisor), com o limite na visibilidade: sem rascunhos, versões anteriores, auditoria, autores, dados protegidos nem configurações internas. Autorizado pelo Victor (U3, P-AVAL §3), editado em 2026-12-14.
 
 **MEL-011: calibragem dos termos de compromisso**
 - Origem: decisões 20 e 25: calibrar no piloto pelos bloqueios por motivo; os termos padrão não podem ser removidos.
@@ -345,7 +351,8 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 
 **MEL-016: prioridade por assunto**
 - Solicitação: prioridade configurável, sem prejudicar o isolamento, a justiça entre empresas nem a ordem por conversa; classificação não validada não dá prioridade; nenhuma espera indefinida (P-QA §4, aprovado conceitualmente).
-- Decisões necessárias: quem autoriza, onde a prioridade age (só na ordenação da supervisão ou também na fila) e o mecanismo contra espera indefinida.
+- Decisão 76 (U4): o administrador configura; age só na organização da supervisão humana; a classificação sugerida pela IA não dá prioridade sem validação; envelhecimento da espera; o instante da primeira mensagem pendente é preservado.
+- O planejamento apresenta: a fórmula de prioridade com envelhecimento, os limites, os critérios de desempate e o comportamento com classificação não confirmada.
 - Dependências: MEL-015 e MEL-027.
 
 **MEL-017: esclarecimento configurável por assunto**
@@ -389,6 +396,11 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 
 ### UX/UI e navegação
 
+**MEL-070: área exclusiva do laboratório**
+- Solicitação (P-AVAL §6, decisão 78): Simulador, Disparador e configurações do laboratório agrupados numa área própria, disponível só no ambiente de laboratório.
+- Controle pelo backend: as rotas e endpoints dessas ferramentas só existem no host do laboratório (hoje `Seceletesc.Laboratorio`); a interface só mostra o grupo quando o backend informa o ambiente. Conferir no planejamento que nenhuma rota do laboratório é registrada no host comercial.
+- Entra na onda 2, junto com o menu novo (MEL-024).
+
 **MEL-024: planejamento global de UX/UI**
 - Solicitação (P-MEL §9):
   - navegação, layout, padronização, componentes, hierarquia, interações e notificações;
@@ -401,6 +413,7 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Entrega: proposta de navegação e de configuração por assunto para discussão e homologação **antes** de novas regras. Documento, sem código.
 - Dependências: orienta MEL-013, 026, 035, 036 e 042.
 - Entregue em 2026-12-14: `docs/desenvolvimento/ux/desenho-global.md`, com navegação, áreas, componentes, fluxos, ordem e as decisões U1 a U6 para a consulta consolidada.
+- Avaliação do Victor (P-AVAL §7, decisão 79): aprovado conceitualmente como base; próximos passos são protótipos visuais isolados (e navegáveis quando convier), antes das ondas 2 a 4. Condições registradas no próprio documento (seção 9).
 
 **MEL-025: interface do laboratório**
 - Solicitação: desktop-first, tema escuro, navegação lateral, faixa sandbox, componentes reutilizáveis, sem tela decorativa e com o que é indisponível identificado (P-F5 §7).
@@ -537,12 +550,18 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 **MEL-045: avaliação humana da qualidade**
 - Solicitação: "respostas incorretas identificadas", "avaliações humanas e resultados dos cenários" (P-F5 §11); a homologação conversacional não se reduz a testes (P-MVP §12).
 - Hoje: não existe marcação humana de resposta incorreta; o A9 avalia fora do produto.
-- Dependências: MEL-024. Pode exigir dado novo (avaliação ligada à conversa, sujeita a MEL-047).
+- Dependências: MEL-024 e MEL-047 (retenção, permissões, proteção de dados e LGPD).
+- Decisão 77 (U5): positivo ou negativo, motivo categorizado (incorreta, inventada, conhecimento inadequado, interpretação, contexto, comunicação, encaminhamento indevido, violação de política, adequada), observação opcional, resposta avaliada, modelo e provedor, avaliador e data. Referencia a mensagem, sem copiar o conteúdo da conversa. Não altera nada automaticamente e não vira treinamento.
 - Achado aceito da revisão final da F5 (guardião 3): paráfrases de autodeclaração como humano não são detectadas de forma determinística; limite documentado, coberto pela avaliação humana.
 
 ### Segurança e permissões
 
 Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas no `project-context.md` e nas decisões 26, 30 e 38. Ficam aqui só para entrar na priorização, sem repetir o texto. Fora isso, a MEL-047 carrega também os riscos de crescimento dos registros: `execucoes_motor`, apelidos e tipo de resposta.
+
+**MEL-069: gestão de usuários e papéis**
+- Solicitação (P-AVAL §2, decisão 75): cadastro, vínculo à empresa, papéis, ativação e desativação, permissões conforme as regras, auditoria e revogação de acesso.
+- Hoje: chaves de desenvolvimento criadas por linha de comando; papéis conferidos no backend e no banco.
+- Dependência: MEL-046 (autenticação de produção). Sem autenticação paralela nem antecipação.
 
 ### Infraestrutura e desempenho
 
@@ -639,7 +658,8 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
   - PRs #17 (mvp-ia) e #18 (políticas) abertos em rascunho em 2026-12-14; o CI roda em cada camada;
   - os PRs empilhados apontam para a branch de baixo até o #16 ser integrado.
 - Correção do processo (RT-016): todo marco que mexe no laboratório ou na interface roda o e2e contra o laboratório antes do PR.
-- A10 preparado: Ollama local com `qwen3:8b`; roteiro em `docs/laboratorio/roteiro-onda0.md`. Falta a conversa do Victor.
+- A10 preparado: Ollama local com `qwen3:8b` (primeiro modelo de homologação, P-AVAL); roteiro em `docs/laboratorio/roteiro-onda0.md`. Falta a conversa do Victor.
+- Triagem dos apontamentos da homologação (P-AVAL §9): o Supervisor confronta cada apontamento com o backlog (sem duplicar) e separa **defeito que impede a homologação** (corrigido no PR da camada) de **melhoria de experiência** (vira MEL para as ondas seguintes). Observação de UX não vira bloqueio de merge automaticamente.
 
 **MEL-063: homologação dos módulos QA-03 a QA-07**
 - Sequência do P-QA:
@@ -693,7 +713,15 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
   - `docs/setup/estado-do-projeto.md` é um retrato de 2026-11-25 (diz "sem interface" e "sem IA");
   - o registro do piloto do Ruflo (`ruflo-piloto-qa.md`) para na F4.
 - Proposta: atualizar sem apagar o histórico. As tarefas do Ruflo seguem o Git (governança, seção 7: a CLI não conclui tarefas).
-- **Situação em 2026-12-14:** esta parte (registros desatualizados) **não foi feita**; a parte do portão, abaixo, foi. Fica para a conclusão da onda 0.
+- **Registros atualizados em 2026-12-14 (P-AVAL §8):**
+  - `docs/setup/estado-do-projeto.md`: seção nova com o estado de 2026-12-14 e a evidência de cada linha; o retrato antigo foi preservado;
+  - `docs/setup/ruflo-piloto-qa.md`: revisão de 2026-12-14. As linhas de M1 a Políticas não foram reconstituídas de memória; o texto aponta para as revisões, o retrabalho e as regressões no Git;
+  - tarefas do Ruflo pelas ferramentas MCP:
+    - F5-E2 e F5-E3 concluídas, com a evidência do PR #16;
+    - F5, QA-01/02, mvp-ia e Políticas em andamento (90 a 95%) até a homologação e o merge;
+    - QA-01A/01B/02A continua pendente;
+  - governança, seção 7: a conclusão de tarefas funciona pelo MCP (a CLI continua sem concluir);
+  - backlog: PRs #16 a #19 e decisões 72 a 79.
 - **`prova.cjs`, verificação 14:** falha em branch empilhada sobre marcos sem merge. Investigado em 2026-12-14 (P-MEL2 §7).
   - **Causa demonstrada.** O validador foi chamado com os mesmos dados da verificação, sem gravar nada. Nesta branch, o diff contra a `master` tem 171 arquivos, 104 em `src/`, 31 deles de risco alto (validador, elegibilidade, política, migração 0013...). O risco mínimo vira "alto", e o plano fictício declara "médio". Problema devolvido: `risco declarado "médio" abaixo do mínimo "alto"`. Só com o arquivo da prova (`Program.cs`), o mínimo é "médio" e o plano passa.
   - **Evidência na `master`, sem presunção.** Num checkout temporário e limpo da `origin/master` (`979d487`, dentro de `.local/`, removido depois):
@@ -849,6 +877,7 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - e2e contra o laboratório (Ollama), critérios da F5 marcados, RT-016;
   - propostas do Supervisor aplicadas: situações de MEL-010, 013, 042, 044, 004, 061, 062, 067 e 068; CF-7 registrado; CF-6 ampliado; categorias de notificação e cenários do disparador transcritos de forma sanitizada; achados aceitos de revisões ligados aos MEL;
   - roteiro da onda 0 (`docs/laboratorio/roteiro-onda0.md`) e desenho global de UX/UI (`docs/desenvolvimento/ux/desenho-global.md`, MEL-024).
+- 2026-12-14 (P-AVAL): decisões 74 a 79 (U1 a U6); CF-7 resolvido; MEL-069 e MEL-070 criados; MEL-007, 010, 016, 024, 045 e 062 atualizados; regra de leitura da política em `governanca-conhecimento.md` (U3); MEL-067 (registros desatualizados) tratado.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 
