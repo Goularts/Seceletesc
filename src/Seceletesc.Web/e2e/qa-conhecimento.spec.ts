@@ -47,7 +47,7 @@ test.describe('QA-02: conhecimento a partir de uma conversa', () => {
     // Aprovado sem 422. Desde a mvp-ia (MEL-005), o selo diz "aprovado · a IA não usa" quando o assunto não é autônomo
     // na política; "em uso" só quando a IA de fato o usa. As duas situações são aprovação.
     const det = page.locator('.detalhe-conhecimento');
-    await expect(det.getByRole('heading', { level: 2 })).toContainText(/em uso|aprovado/, { timeout: 15_000 });
+    await expect(det.getByRole('heading', { level: 2 }).first()).toContainText(/em uso|aprovado/, { timeout: 15_000 });
     await expect(page.getByRole('alert').filter({ hasText: '422' })).toHaveCount(0);
     await expect(det).toContainText(waId);
     await det.getByText(/versão\(ões\)/).click();
@@ -69,7 +69,7 @@ test.describe('QA-02: conhecimento a partir de uma conversa', () => {
 
     await page.getByRole('button', { name: 'esta conversa' }).click();
     await page.getByRole('button', { name: /^Aprovar v/ }).click();
-    await expect(page.locator('.detalhe-conhecimento').getByRole('heading', { level: 2 })).toContainText(/em uso|aprovado/, { timeout: 15_000 });
+    await expect(page.locator('.detalhe-conhecimento').getByRole('heading', { level: 2 }).first()).toContainText(/em uso|aprovado/, { timeout: 15_000 });
   });
 });
 
