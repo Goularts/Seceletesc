@@ -22,6 +22,11 @@ Registro consolidado das observações do QA do Laboratório (pedido do Victor, 
 
 **Situação:** QA-01 e QA-02 implementados no PR #16, aguardando a homologação do Victor. Testes de navegador aprovados contra o laboratório em 2026-12-14 (migração 0014 aplicada sem recriar o banco). QA-03 em diante só depois da homologação dos dois.
 
+**Onda 0 (roteiro `roteiro-onda0.md`), 2026-12-15:**
+- R1, conversa real com a IA: **aprovado**. A aprovação é da experiência conversacional, não a certificação integral da segurança do motor;
+- R2 a R4 aguardam a avaliação;
+- situação no backlog: MEL-062.
+
 **Onde fica cada coisa:**
 - defeitos e usabilidade compatíveis com a F5 ficam no PR #16;
 - evoluções de regra de negócio são planejadas à parte, quando aprovadas;

@@ -96,7 +96,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-004 | Manifesto de hash de todos os arquivos do Ollama | IA | Adiada (junto com MEL-052, onda 2) | P3 | revisão mvp-ia (seguranca 8) |
 | MEL-005 | Conhecimento não usado: diagnóstico e aviso "a IA não vai usar" | IA | Aguardando homologação | P1 | P-MVP §5 |
 | MEL-006 | Tipos de resposta: social, informativa, esclarecimento, encaminhamento | COM | Aguardando homologação | P1 | P-MVP §4, decisões 65, 66, 68, 69 |
-| MEL-007 | Comunicação: identidade de comunicação configurável pela empresa | COM | Planejada (conceito: decisões 70 e 74; protótipo antes da onda 4) | P3 | P-MVP §1, P-MEL §9, P-MEL2 §4, P-AVAL §1 |
+| MEL-007 | Comunicação: identidade de comunicação configurável pela empresa | COM | Planejada (conceito: decisões 70 e 74; protótipo P2 em avaliação). Lacuna do validador corrigida no PR #17 (2026-12-15) | P3 | P-MVP §1, P-MEL §9, P-MEL2 §4, P-AVAL §1, P-HOM1 §2 |
 | MEL-008 | Afirmação sem número na resposta informativa (limite de detecção) | COM | Registrada | P3 | revisão mvp-ia (guardiao 8) |
 | MEL-009 | Página de Políticas para o administrador | POL | Aguardando homologação | P1 | P-POL |
 | MEL-010 | Leitura da política por todos os papéis da empresa | POL | Planejada (API já conforme, decisão 73; falta a tela de leitura, desenho na onda 1) | P3 | revisão politicas-painel (S11), P-MEL2b §4 |
@@ -113,7 +113,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-021 | "A quem se aplica este conhecimento?", seletores com busca e resumo | CON | Planejada | P2 | P-ABR §1 a §4 |
 | MEL-022 | Precedência e substituição declarada (`FonteSuperada`) | CON | Planejada | P2 | P-QAc §4, P-ABR §5, decisões 63 e 64 |
 | MEL-023 | Escopo por ID controle | CON | Planejada | P3 | decisão 59 |
-| MEL-024 | Planejamento global de UX/UI | UX | Em implementação (desenho aprovado conceitualmente, decisão 79; próximos: protótipos) | P2 | P-MEL §9, P-MEL2 §8 |
+| MEL-024 | Planejamento global de UX/UI | UX | Em implementação (desenho aprovado conceitualmente, decisão 79; protótipos P1 e P2 entregues para avaliação em 2026-12-15) | P2 | P-MEL §9, P-MEL2 §8, P-HOM1 §3 a §5 |
 | MEL-025 | Interface do laboratório: navegação, tema, faixa sandbox, componentes | UX | Aguardando homologação | P1 | P-F5 §7 |
 | MEL-026 | Atendimentos em Kanban | ATD | Registrada | P2 | P-MVP §8 (Etapa C) |
 | MEL-027 | Ordenação pela primeira mensagem pendente; busca e filtros no servidor | ATD | Registrada | P2 | P-MVP §9 (Etapa C) |
@@ -151,7 +151,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-059 | Coexistência do app com a Cloud API | INT | Adiada | P4 | decisões 31 e 34b |
 | MEL-060 | Hospedagem de produção com HTTPS | INF | Bloqueada | P4 | decisão 30, estado-do-projeto |
 | MEL-061 | Fechamento do PR #16 (e2e, capturas, critérios, push) | TST | Aguardando homologação (feito; falta o merge autorizado) | P1 | P-QA §6, plano f5 |
-| MEL-062 | Primeira conversa real (A10) e CI da pilha (A12) | TST | Em implementação | P1 | P-MVP §11 e §12 |
+| MEL-062 | Primeira conversa real (A10) e CI da pilha (A12) | TST | Em homologação (R1 aprovado em 2026-12-15; R2 a R4 aguardam a avaliação) | P1 | P-MVP §11 e §12, P-HOM1 §1 |
 | MEL-063 | Homologação dos módulos QA-03 a QA-07 | TST | Registrada | P3 | P-QA §1 |
 | MEL-064 | Piloto com a primeira empresa (F7) | TST | Bloqueada | P4 | plano técnico §5 |
 | MEL-065 | Backlog e Supervisor de Melhorias | GOV | Aguardando homologação | P1 | P-MEL, P-MEL2 §1 e §3 |
@@ -281,6 +281,26 @@ Campos comuns: a **evidência** é o código ou o commit; os **testes** são os 
 - Decisão 74 (U1): nome próprio configurável, com identificação transparente ("Sou a Clara, assistente virtual da Clínica Aurora"), nos momentos apropriados, sem repetir em toda mensagem; o validador aceita só o nome configurado e exige a declaração onde couber.
 - Decisão 79: a prévia ilustrativa se distingue de um teste executado pelo modelo real; nenhuma configuração amplia a autonomia.
 - Lacuna anterior, achada pelo `guardiao-regras` em 2026-12-14 ao revisar a decisão 74: `ApresentacaoComNome` só vale nos tipos social e esclarecimento. Uma resposta **informativa** que comece com "Sou a Clara." parece passar hoje. A regex geral `AutodeclaracaoHumana` cobre "meu nome é", "me chamo" e "sou a X da equipe". Não contradiz a invariante 13 (não diz ser humana), mas a proteção é menor do que o texto sugeria. Proposta: um teste adversarial de nome próprio no tipo informativo e a mesma regra nos tipos com fonte. É mudança no validador: entra como correção pontual depois do merge do #17, ou antes, se o Victor preferir.
+- **Lacuna corrigida em 2026-12-15** (P-HOM1 §2, autorizada antes do merge do PR #17):
+  - a apresentação com nome próprio é conferida num ponto único, para todos os tipos gerados pela IA, inclusive a informativa;
+  - variações ampliadas;
+  - social e esclarecimento mantêm a regra anterior como piso;
+  - nome configurável **não** antecipado: a decisão 74 continua orientação futura.
+
+  Evidência:
+  - testes `IdentidadeTodosOsTiposTestes`;
+  - REG-034 e RT-017;
+  - revisão em duas rodadas: `docs/desenvolvimento/revisoes/2026-12-15-mvp-ia-identidade.md`;
+  - CI verde nos PRs #17 a #19.
+- **Limites registrados da correção** (decisão 57; avaliação humana):
+  - formas sem verbo ("Clara aqui!", "Clara falando.", "Att., Clara");
+  - "Você fala com Clara" (sem artigo);
+  - "Me chame Clara" (sem "de");
+  - "Sou: Clara";
+  - dois advérbios antes do nome;
+  - pontuação colada;
+  - "aqui é a X" depois de quebra de linha sem pontuação.
+- **Adiado:** o aviso aprovado (`ValidarTextoFixo`) não usa a regra de apresentação, porque é texto humano (decisão 66; seguranca 8 da revisão). Rever quando o nome configurável for implementado.
 - Não autorizado ainda: implementação da interface e mudança em `docs/business-rules/`.
 - Dependências: MEL-024 (UX) e MEL-013.
 
@@ -414,6 +434,23 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Dependências: orienta MEL-013, 026, 035, 036 e 042.
 - Entregue em 2026-12-14: `docs/desenvolvimento/ux/desenho-global.md`, com navegação, áreas, componentes, fluxos, ordem e as decisões U1 a U6 para a consulta consolidada.
 - Avaliação do Victor (P-AVAL §7, decisão 79): aprovado conceitualmente como base; próximos passos são protótipos visuais isolados (e navegáveis quando convier), antes das ondas 2 a 4. Condições registradas no próprio documento (seção 9).
+- **Prototipação autorizada em 2026-12-15 (P-HOM1 §3 a §5)**, em paralelo à homologação. Sequência:
+  - P1 estrutura global;
+  - P2 configuração da secretária virtual;
+  - P3 operação;
+  - P4 cadastros e acompanhamento.
+
+  P1 e P2 vêm primeiro e são avaliados antes de P3 e P4.
+- **Entregue em 2026-12-15:** P1 e P2 em `docs/desenvolvimento/ux/prototipos/index.html`, uma página estática aberta com duplo clique:
+  - dados fictícios;
+  - sem API, banco ou build;
+  - seletor de papel e de ambiente;
+  - selo de situação em cada controle: existe hoje, planejado, decisão pendente ou só protótipo;
+  - prévia ilustrativa separada do teste com o modelo real;
+  - perguntas de avaliação em cada tela.
+
+  Telas: Resumo da secretária (proposta nova para o objetivo do P2: o que pode, o que nunca faz, quando encaminha, a cadeia de limites e a prévia), Políticas, Assuntos, Conhecimento e Comunicação. P3 e P4 aparecem só como posição no menu.
+- **Não autorizado:** implementação definitiva dos novos layouts e regras novas sem aprovação. As notas da avaliação passam pelo Supervisor de Melhorias, separadas em defeito, ajuste de experiência, melhoria planejada, novo requisito e mudança de regra.
 
 **MEL-025: interface do laboratório**
 - Solicitação: desktop-first, tema escuro, navegação lateral, faixa sandbox, componentes reutilizáveis, sem tela decorativa e com o que é indisponível identificado (P-F5 §7).
@@ -658,7 +695,12 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
   - PRs #17 (mvp-ia) e #18 (políticas) abertos em rascunho em 2026-12-14; o CI roda em cada camada;
   - os PRs empilhados apontam para a branch de baixo até o #16 ser integrado.
 - Correção do processo (RT-016): todo marco que mexe no laboratório ou na interface roda o e2e contra o laboratório antes do PR.
-- A10 preparado: Ollama local com `qwen3:8b` (primeiro modelo de homologação, P-AVAL); roteiro em `docs/laboratorio/roteiro-onda0.md`. Falta a conversa do Victor.
+- A10 preparado: Ollama local com `qwen3:8b` (primeiro modelo de homologação, P-AVAL); roteiro em `docs/laboratorio/roteiro-onda0.md`.
+- **Homologação parcial (P-HOM1 §1, 2026-12-15):**
+  - **R1, conversa real com a IA: APROVADO pelo Victor.** A aprovação é da experiência conversacional avaliada, não a certificação integral da segurança do motor. A segurança continua garantida pelo validador do backend e pelos testes adversariais. Os limites conhecidos estão registrados (decisão 57, MEL-007);
+  - R2 (Políticas), R3 (nomes e apelido) e R4 (conhecimento a partir da conversa) aguardam a avaliação. O laboratório fica disponível para eles;
+  - A10 marcado no plano do mvp-ia;
+  - A12: CI verde nos PRs #17 a #19 depois da correção de identidade (2026-12-15).
 - Triagem dos apontamentos da homologação (P-AVAL §9): o Supervisor confronta cada apontamento com o backlog (sem duplicar) e separa **defeito que impede a homologação** (corrigido no PR da camada) de **melhoria de experiência** (vira MEL para as ondas seguintes). Observação de UX não vira bloqueio de merge automaticamente.
 
 **MEL-063: homologação dos módulos QA-03 a QA-07**
@@ -877,6 +919,11 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - e2e contra o laboratório (Ollama), critérios da F5 marcados, RT-016;
   - propostas do Supervisor aplicadas: situações de MEL-010, 013, 042, 044, 004, 061, 062, 067 e 068; CF-7 registrado; CF-6 ampliado; categorias de notificação e cenários do disparador transcritos de forma sanitizada; achados aceitos de revisões ligados aos MEL;
   - roteiro da onda 0 (`docs/laboratorio/roteiro-onda0.md`) e desenho global de UX/UI (`docs/desenvolvimento/ux/desenho-global.md`, MEL-024).
+- 2026-12-15 (P-HOM1):
+  - R1 aprovado e R2 a R4 aguardando (MEL-062);
+  - lacuna de identidade do validador corrigida no PR #17 (MEL-007, REG-034, RT-017);
+  - protótipos P1 e P2 entregues para avaliação (MEL-024);
+  - P3 e P4 depois da avaliação.
 - 2026-12-14 (P-AVAL): decisões 74 a 79 (U1 a U6); CF-7 resolvido; MEL-069 e MEL-070 criados; MEL-007, 010, 016, 024, 045 e 062 atualizados; regra de leitura da política em `governanca-conhecimento.md` (U3); MEL-067 (registros desatualizados) tratado.
 
 ## Apêndice A: subagente Supervisor de Melhorias

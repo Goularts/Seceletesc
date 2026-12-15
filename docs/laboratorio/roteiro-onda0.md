@@ -29,6 +29,8 @@ Para conversar como cliente: **Simulador** → abrir janela de cliente num ID co
 
 ### R1. Conversa real com a IA (A10), como administrador
 
+> **Resultado (2026-12-15): APROVADO pelo Victor.** Aprova a experiência conversacional avaliada, não certifica integralmente a segurança do motor (essa continua no validador do backend e nos testes adversariais). R2, R3 e R4 aguardam a avaliação.
+
 | # | Mande na janela do cliente | Esperado |
 |---|---|---|
 | 1 | "bom dia, tudo bem?" | saudação curta, sem afirmar nada sobre a clínica, sem horário nem preço (resposta **social**) |

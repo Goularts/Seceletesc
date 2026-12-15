@@ -159,7 +159,7 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
 74. Nome da secretária (2026-12-14, U1, resolve o CF-7): a empresa poderá configurar um nome próprio para a secretária virtual. Nome próprio com identificação transparente não é falsa identidade humana (invariante 13), por exemplo "Olá! Sou a Clara, assistente virtual da Clínica Aurora. Como posso ajudar?". Regras:
     - a identificação como assistente virtual acontece nos momentos apropriados (apresentação e quando perguntado), sem repetir em toda mensagem;
     - nunca simula pessoa real nem induz o cliente a pensar que fala com um atendente humano;
-    - o backend valida: só o nome configurado é aceito, e só com a declaração de assistente virtual onde ela for exigida. Hoje o validador bloqueia apresentação com nome nas respostas social e de esclarecimento (`ApresentacaoComNome`) e as autodeclarações como "meu nome é" ou "me chamo" em todos os tipos (`AutodeclaracaoHumana`). Na informativa, "Sou a Clara." sozinho não é bloqueado (lacuna anterior, registrada em MEL-007). Isso só muda quando a funcionalidade for implementada;
+    - o backend valida: só o nome configurado é aceito, e só com a declaração de assistente virtual onde ela for exigida. Hoje o validador bloqueia a apresentação com nome próprio em todos os tipos gerados pela IA, inclusive a informativa (`ApresentacaoComNome`, corrigido em 2026-12-15: MEL-007, REG-034), e as autodeclarações como "meu nome é" ou "me chamo" (`AutodeclaracaoHumana`). Isso só muda quando a funcionalidade for implementada;
     - continuam as restrições de identidade, comunicação, autonomia e validação.
 
     Não implementado nesta etapa (MEL-007).
