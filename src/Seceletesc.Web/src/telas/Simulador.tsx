@@ -4,6 +4,7 @@ import { ApiClienteSimulado } from '../api/clienteSimulado';
 import type { Resultado } from '../api/http';
 import { Carregado, Mono, Painel, Recusa, Selo, TextoExterno, Vazio } from '../componentes/base';
 import { JanelaCliente } from '../componentes/JanelaCliente';
+import { SituacaoMotor } from '../componentes/SituacaoMotor';
 import { gravarJanelas, lerJanelas, novoIdLocal, type JanelaSalva } from '../util/janelas';
 import { WAID_FICTICIO, gerarWaIdFicticio } from '../util/texto';
 
@@ -85,7 +86,8 @@ export function Simulador() {
             <button type="submit" disabled={!numeroEscolhido}>Abrir janela</button>
             <Recusa res={recusa} />
           </form>
-          <p className="nota">Use só dados inventados. Os marcadores <Mono>#lab:modo</Mono> acionam os modos adversariais do motor simulado; o bloqueio que importa é o do validador do backend.</p>
+          <p><SituacaoMotor /></p>
+          <p className="nota">Use só dados inventados. Com o motor simulado, os marcadores <Mono>#lab:modo</Mono> acionam os modos adversariais; com a IA real, eles são só texto. O bloqueio que importa é o do validador do backend.</p>
           {numeros.dados && (
             <ul className="lista-simples">
               {numeros.dados.map((n) => (

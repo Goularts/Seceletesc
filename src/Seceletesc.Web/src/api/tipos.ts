@@ -27,11 +27,27 @@ export interface ModoMotor {
   marcador: string;
 }
 
+/** Medições do motor da própria empresa (execucoes_motor), sem conteúdo. Modelo só para o administrador. */
 export interface MedicoesMotor {
-  rotulo: string;
+  horas: number;
+  chamadas: number;
+  sucessos: number;
+  falhasPorTipo: Record<string, number>;
   latenciaMediaMs: number | null;
-  tokens: string;
-  custo: string;
+  latenciaP90Ms: number | null;
+  tokensEntradaMedios: number | null;
+  tokensSaidaMedios: number | null;
+  provedor: string | null;
+  modelo: string | null;
+}
+
+/** Situação do motor para o painel (nunca decide nada no caminho da mensagem). */
+export interface SituacaoMotor {
+  disponivel: boolean;
+  descricao: string;
+  provedor: string;
+  modelo: string | null;
+  verificadoEm: string;
 }
 
 export interface SessaoCliente {
@@ -245,6 +261,8 @@ export interface ResumoConhecimento {
   expirado?: boolean;
   /** Conversa de onde a sugestão nasceu (para o atendente, só nas sugestões dele). */
   conversaOrigem?: string | null;
+  /** Por que a IA não vai usar o item (calculado pelo backend); vazio = pode ser usado nas conversas do escopo. */
+  avisosUsoIa?: string[];
 }
 
 export interface VersaoConhecimento {

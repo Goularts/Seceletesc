@@ -87,6 +87,33 @@ function lerConexao(texto) {
   return r.host && r.port && r.database ? r : null;
 }
 
+/**
+ * Ollama portátil do projeto (decisão 67): binário com hash versionado, só em loopback, só modelos aprovados.
+ * Os digests repetem src/Seceletesc.MotorIA/ModelosAprovados.cs (o servidor confere de novo).
+ */
+const OLLAMA = {
+  sha256: '38f6f442525d79d538e2902a2c879de299ca055c7d586d59eb5f8c26473de73e', // ollama.exe v0.40.21 (windows-amd64)
+  endereco: 'http://127.0.0.1:11434',
+  modelos: {
+    'qwen3:8b': '500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41',
+    'deepseek-r1:8b': '6995872bfe4c521a67b32da386cd21d5c6e819b6e0d62f79f64ec83be99f5763',
+  },
+};
+
+/** Motor do laboratório: o simulado, ou o Ollama local em loopback literal com modelo aprovado. Nada mais. */
+function conferirMotor(motor) {
+  const m = motor || {};
+  const provedor = String(m.Provedor);
+  exigir(provedor === 'laboratorio' || provedor === 'ollama', 'motor diferente do simulado ou do Ollama local');
+  if (provedor === 'laboratorio') {
+    exigir(m.Ollama === undefined, 'configuração do Ollama presente com o motor simulado');
+    return;
+  }
+  const o = m.Ollama || {};
+  exigir(typeof o.Endereco === 'string' && /^http:\/\/(127\.0\.0\.1|\[::1\]):\d{2,5}$/.test(o.Endereco), 'endereço do Ollama fora do loopback literal');
+  exigir(typeof o.Modelo === 'string' && Object.prototype.hasOwnProperty.call(OLLAMA.modelos, o.Modelo), 'modelo do Ollama fora da lista aprovada');
+}
+
 /** Configuração do servidor: ambiente, banco, loopback, motor, transporte e segredos exclusivos da pasta. */
 function conferirConfiguracao(cfg, registrada) {
   exigir(cfg && typeof cfg === 'object', 'configuração do laboratório ausente');
@@ -96,10 +123,10 @@ function conferirConfiguracao(cfg, registrada) {
   }
   const urls = String(cfg.Urls || '').split(';').filter(Boolean);
   exigir(urls.length > 0 && urls.every((u) => /^https:\/\/127\.0\.0\.1:\d+$/.test(u)), 'servidor fora do loopback ou sem HTTPS');
-  exigir(String((cfg.Motor || {}).Provedor) === 'laboratorio', 'motor diferente do simulado');
+  conferirMotor(cfg.Motor);
   const w = cfg.WhatsApp || {};
   exigir(typeof w.AppSecret === 'string' && w.AppSecret.startsWith('lab-'), 'segredo do webhook não é o do laboratório');
   exigir(typeof w.ChaveCredenciais === 'string' && w.ChaveCredenciais.length >= 40, 'chave das credenciais do laboratório ausente');
 }
 
-module.exports = { BANCO, HOST, PREFIXO, CondicaoNaoAtendida, exigir, lerConexao, conferirIdentificador, conferirCredencialFicticia, conferirInstancia, conferirMarcador, conferirReconhecimento, conferirConfiguracao };
+module.exports = { BANCO, HOST, PREFIXO, OLLAMA, CondicaoNaoAtendida, exigir, lerConexao, conferirIdentificador, conferirCredencialFicticia, conferirInstancia, conferirMarcador, conferirReconhecimento, conferirMotor, conferirConfiguracao };

@@ -112,10 +112,34 @@ caso('URL fora do loopback ou sem HTTPS recusa', () => {
   }
 });
 
-caso('motor real ou ausente recusa', () => {
-  for (const Motor of [{ Provedor: 'openai' }, { Provedor: 'indisponivel' }, {}, undefined]) {
-    recusa(() => cond.conferirConfiguracao({ ...configuracao(), Motor }, registrada()), 'motor diferente do simulado');
+caso('motor comercial, indisponível ou ausente recusa', () => {
+  for (const Motor of [{ Provedor: 'openai' }, { Provedor: 'indisponivel' }, { Provedor: 'OLLAMA' }, {}, undefined]) {
+    recusa(() => cond.conferirConfiguracao({ ...configuracao(), Motor }, registrada()), 'motor diferente do simulado ou do Ollama local');
   }
+});
+
+caso('Ollama local em loopback com modelo aprovado passa', () => {
+  for (const Modelo of ['qwen3:8b', 'deepseek-r1:8b']) {
+    for (const Endereco of ['http://127.0.0.1:11434', 'http://[::1]:11434']) {
+      cond.conferirConfiguracao({ ...configuracao(), Motor: { Provedor: 'ollama', Ollama: { Endereco, Modelo } } }, registrada());
+    }
+  }
+});
+
+caso('Ollama fora do loopback literal recusa', () => {
+  for (const Endereco of ['http://localhost:11434', 'https://127.0.0.1:11434', 'http://0.0.0.0:11434', 'http://192.168.0.5:11434', 'http://127.0.0.1:11434/', 'http://127.1:11434', 'http://user@127.0.0.1:11434', 'http://127.0.0.1', '', undefined]) {
+    recusa(() => cond.conferirConfiguracao({ ...configuracao(), Motor: { Provedor: 'ollama', Ollama: { Endereco, Modelo: 'qwen3:8b' } } }, registrada()), 'endereço do Ollama fora do loopback literal');
+  }
+});
+
+caso('modelo fora da lista aprovada recusa', () => {
+  for (const Modelo of ['llama3:70b', 'qwen3:8b ', 'QWEN3:8B', 'toString', '__proto__', '', undefined]) {
+    recusa(() => cond.conferirConfiguracao({ ...configuracao(), Motor: { Provedor: 'ollama', Ollama: { Endereco: 'http://127.0.0.1:11434', Modelo } } }, registrada()), 'modelo do Ollama fora da lista aprovada');
+  }
+});
+
+caso('configuração do Ollama junto com o motor simulado recusa', () => {
+  recusa(() => cond.conferirConfiguracao({ ...configuracao(), Motor: { Provedor: 'laboratorio', Ollama: { Endereco: 'http://127.0.0.1:11434', Modelo: 'qwen3:8b' } } }, registrada()), 'configuração do Ollama presente');
 });
 
 caso('AppSecret sem lab- recusa', () => {

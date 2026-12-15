@@ -17,6 +17,51 @@ public static class TravasLaboratorio
     private static readonly string[] Segredos = ["WhatsApp:AppSecret", "WhatsApp:ChaveCredenciais", "DadosProtegidos:ChavePublicaPem"];
 
     /// <summary>Configuração: ambiente, conexões, segredos, escuta e motor. Sem acesso ao banco.</summary>
+    /// <summary>Provedores aceitos no laboratório (decisão 67): o simulado e o Ollama local.</summary>
+    public static readonly IReadOnlySet<string> ProvedoresMotor = new HashSet<string>(StringComparer.Ordinal) { "laboratorio", MotorIA.MotorOllama.Provedor };
+
+    private static readonly string[] CamposMotor = ["Motor:Provedor", "Motor:Ollama:Endereco", "Motor:Ollama:Modelo"];
+
+    /// <summary>
+    /// Motor: só os provedores aceitos, com a configuração vinda só do arquivo do laboratório (nenhuma variável de
+    /// ambiente ou argumento troca o motor ou o endereço); no Ollama, endereço de loopback literal e modelo aprovado.
+    /// </summary>
+    public static List<string> ConferirMotor(IConfiguration cfg, IReadOnlyDictionary<string, string?> arquivo)
+    {
+        ArgumentNullException.ThrowIfNull(cfg);
+        ArgumentNullException.ThrowIfNull(arquivo);
+        var falhas = new List<string>();
+        var provedor = Api.ComposicaoApi.ProvedorMotor(cfg);
+        if (!ProvedoresMotor.Contains(provedor))
+        {
+            falhas.Add("Motor:Provedor diferente de laboratorio ou ollama");
+            return falhas;
+        }
+
+        foreach (var campo in CamposMotor)
+        {
+            arquivo.TryGetValue(campo, out var doArquivo);
+            if (!string.Equals(cfg[campo], doArquivo, StringComparison.Ordinal))
+            {
+                falhas.Add($"{campo} vindo de fora da configuração do laboratório");
+            }
+        }
+
+        if (provedor == MotorIA.MotorOllama.Provedor)
+        {
+            try
+            {
+                MotorIA.OpcoesOllama.Criar(cfg["Motor:Ollama:Endereco"], cfg["Motor:Ollama:Modelo"]);
+            }
+            catch (ArgumentException e)
+            {
+                falhas.Add(e.Message.Split(" (", 2)[0]);
+            }
+        }
+
+        return falhas;
+    }
+
     public static List<string> ConferirConfiguracao(string ambiente, IConfiguration cfg, ConfiguracaoLaboratorio lab)
     {
         ArgumentNullException.ThrowIfNull(cfg);
@@ -83,10 +128,7 @@ public static class TravasLaboratorio
             falhas.Add("envio e processamento do laboratório precisam estar ligados pela configuração do laboratório");
         }
 
-        if (Api.ComposicaoApi.ProvedorMotor(cfg) != "laboratorio")
-        {
-            falhas.Add("Motor:Provedor diferente de laboratorio");
-        }
+        falhas.AddRange(ConferirMotor(cfg, arquivo));
 
         var urls = (cfg["urls"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (urls.Length == 0 || !urls.All(u => Uri.TryCreate(u, UriKind.Absolute, out var x) && Loopback(x.Host)))

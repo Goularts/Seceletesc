@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useApp, useRecurso } from '../contexto';
 import { Carregado, Mono, Painel, Selo, TextoExterno, Vazio } from '../componentes/base';
+import { SituacaoMotor } from '../componentes/SituacaoMotor';
 
 export function Configuracoes() {
   const { sessao, perfil, ambiente } = useApp();
@@ -19,7 +20,7 @@ export function Configuracoes() {
           <dt>chave</dt><dd>guardada só nesta aba (sessionStorage); enviada só no cabeçalho Authorization</dd>
           {ambiente && (
             <>
-              <dt>motor</dt><dd><TextoExterno texto={ambiente.motor} /></dd>
+              <dt>motor</dt><dd><TextoExterno texto={ambiente.motor} /> <SituacaoMotor /></dd>
               <dt>transporte</dt><dd><TextoExterno texto={ambiente.transporte} /></dd>
             </>
           )}
@@ -49,11 +50,14 @@ export function Configuracoes() {
         <Carregado res={medicoes.res}>
           {(m) => (
             <>
-              <p className="nota"><TextoExterno texto={m.rotulo} /></p>
+              <p className="nota">Últimas {m.horas} h, só desta empresa e das conversas que você vê. Sem conteúdo das mensagens.</p>
               <dl className="propriedades">
-                <dt>latência média</dt><dd>{m.latenciaMediaMs === null ? <span className="indisponivel">indisponível</span> : <Mono>{m.latenciaMediaMs.toFixed(1)} ms</Mono>}</dd>
-                <dt>tokens</dt><dd className="indisponivel"><TextoExterno texto={m.tokens} /></dd>
-                <dt>custo</dt><dd className="indisponivel"><TextoExterno texto={m.custo} /></dd>
+                <dt>chamadas</dt><dd><Mono>{m.chamadas}</Mono> ({m.sucessos} com resposta do motor)</dd>
+                <dt>falhas técnicas</dt><dd>{Object.keys(m.falhasPorTipo).length === 0 ? 'nenhuma' : Object.entries(m.falhasPorTipo).map(([t, n]) => <span key={t}><TextoExterno texto={t} /> <Mono>{n}</Mono>{' '}</span>)}</dd>
+                <dt>latência</dt><dd>{m.latenciaMediaMs === null ? <span className="indisponivel">sem chamadas</span> : <Mono>média {m.latenciaMediaMs.toFixed(0)} ms, p90 {(m.latenciaP90Ms ?? 0).toFixed(0)} ms</Mono>}</dd>
+                <dt>tokens médios</dt><dd>{m.tokensEntradaMedios === null ? <span className="indisponivel">indisponível (motor simulado ou sem chamadas)</span> : <Mono>entrada {m.tokensEntradaMedios.toFixed(0)}, saída {(m.tokensSaidaMedios ?? 0).toFixed(0)}</Mono>}</dd>
+                <dt>custo</dt><dd>sem custo: modelo local, sem serviço pago</dd>
+                {m.provedor && <><dt>provedor</dt><dd><TextoExterno texto={m.provedor} />{m.modelo && <> <Mono><TextoExterno texto={m.modelo} /></Mono></>}</dd></>}
               </dl>
             </>
           )}
