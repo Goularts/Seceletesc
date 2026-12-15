@@ -190,7 +190,7 @@ Escolhas técnicas sem consulta: modelo padrão, pelos resultados (A9); fuso pel
 - [x] A10. Primeira conversa real pelo laboratório no navegador, com captura — homologada pelo Victor em 2026-12-15 (R1 do roteiro da onda 0: APROVADO). A aprovação é da experiência conversacional, não certificação integral da segurança do motor. Capturas da suíte e2e com o Ollama em `.local/laboratorio/evidencias` (2026-12-14)
 - [x] A13. Identidade consistente em todos os tipos de resposta (P-HOM1 §2): apresentação com nome bloqueada também na informativa; variações linguísticas; tentativas de assumir identidade humana; respostas legítimas preservadas; sem antecipar o nome configurável (testes adversariais de domínio; `IdentidadeTodosOsTiposTestes`, domínio 348/348; revisão em duas rodadas em `docs/desenvolvimento/revisoes/2026-12-15-mvp-ia-identidade.md`; REG-034)
 - [x] A11. Documentação: instalação, modelos, inicialização, disponibilidade, troca de modelo, encerramento e diagnóstico (`docs/laboratorio/MOTOR-IA.md`)
-- [ ] A12. Portão completo verde, revisão final registrada, CI verde
+- [x] A12. Portão completo verde, revisão final registrada, CI verde — portão aprovado sobre o código final (2026-12-15); revisões em `revisoes/2026-12-10-mvp-ia.md` e `revisoes/2026-12-15-mvp-ia-identidade.md`; CI verde (3 checks) nos PRs #17, #18 e #19 depois do commit b930a2b
 
 ## 7. Agentes
 
@@ -214,7 +214,7 @@ Escolhas técnicas sem consulta: modelo padrão, pelos resultados (A9); fuso pel
 - **A13 (2026-12-15):** `IdentidadeTodosOsTiposTestes` (adversariais por tipo, variações, identidade humana, organização, falsos positivos e respostas legítimas). Trocando o validador pela versão anterior, os testes novos falham. Domínio 348/348 e portão completo aprovado sobre o código final. Revisão: `docs/desenvolvimento/revisoes/2026-12-15-mvp-ia-identidade.md`.
 - **Pendentes:**
   - A10: feita e aprovada pelo Victor em 2026-12-15 (R1).
-  - A12: CI, no PR.
+  - A12: CI verde nos PRs #17 a #19 em 2026-12-15.
 
 ## 9. Problemas e retrabalho
 
