@@ -316,3 +316,15 @@ export interface Aviso {
   evento: string;
   em: string;
 }
+
+/** Política vigente (`GET /supervisao/politica`): versão imutável e o conteúdo como o backend gravou. */
+export interface PoliticaPublicada {
+  versao: number;
+  conteudo: Record<string, unknown>;
+}
+
+/** Piso das políticas fundamentais (invariante 25), vindo do código do backend. */
+export interface PisoPolitica {
+  classificacoesNuncaAutomaticas: string[];
+  termosCompromissoPadrao: string[];
+}

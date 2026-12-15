@@ -40,10 +40,10 @@ export function situacaoDe(c: ResumoConhecimento, classificacoes?: readonly stri
 
 /** Motivos, calculados pelo backend, pelos quais a IA não usa um item (critério A6). */
 export const TEXTO_AVISO_USO: Record<string, string> = {
-  assunto_nao_autonomo: 'o assunto não está entre os que a IA responde sozinha (Políticas)',
-  assunto_exige_humano: 'o assunto exige atendimento humano (Políticas)',
-  classificacao_nao_permitida: 'a classificação não é liberada para resposta automática (Políticas)',
-  conhecimento_de_cliente_minimizado: 'conhecimento de cliente não é enviado à IA (Políticas)',
+  assunto_nao_autonomo: 'o assunto não está entre os que a IA responde sozinha',
+  assunto_exige_humano: 'o assunto exige atendimento humano',
+  classificacao_nao_permitida: 'a classificação não é liberada para resposta automática',
+  conhecimento_de_cliente_minimizado: 'conhecimento de cliente não é enviado à IA',
   expirado: 'a validade venceu',
   sem_validade: 'falta validade (obrigatória fora de Público)',
   validade_acima_da_politica: 'a validade passa do prazo máximo da política',
@@ -56,12 +56,20 @@ export function avisosDeUso(c: ResumoConhecimento): string[] {
   return (c.avisosUsoIa ?? []).filter((a) => Object.hasOwn(TEXTO_AVISO_USO, a));
 }
 
+/** Avisos que dependem da política da empresa (ajustáveis só pelo administrador, na página Políticas). */
+export const AVISOS_DA_POLITICA = ['assunto_nao_autonomo', 'assunto_exige_humano', 'classificacao_nao_permitida', 'conhecimento_de_cliente_minimizado'];
+
 export function AvisoUsoIa({ item }: { item: ResumoConhecimento }) {
+  const { sessao } = useApp();
   const avisos = avisosDeUso(item);
   if (avisos.length === 0) return null;
+  const daPolitica = avisos.some((a) => AVISOS_DA_POLITICA.includes(a));
   return (
     <p className="aviso-recusa" role="note">
       A IA não vai usar este item: {avisos.map((a) => TEXTO_AVISO_USO[a]).join('; ')}.
+      {daPolitica && (sessao.papel === 'Administrador'
+        ? <> <a href={hrefRota('politicas')}>Ajustar em Políticas</a>.</>
+        : ' A política da empresa é ajustada pelo administrador.')}
     </p>
   );
 }

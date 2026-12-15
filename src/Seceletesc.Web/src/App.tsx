@@ -8,7 +8,7 @@ import { Toasts } from './componentes/Toasts';
 import { Recusa, Selo, TextoExterno } from './componentes/base';
 import { ProvedorTempoReal, useTempoReal } from './tempo-real/TempoReal';
 import { ativarPerfil, listarPerfis, perfilAtivo, removerPerfil, type Perfil } from './util/perfis';
-import { TELAS, hrefRota, lerRota, type Rota } from './util/rotas';
+import { hrefRota, lerRota, telasDoPapel, type Rota } from './util/rotas';
 import { Entrada } from './telas/Entrada';
 import { VisaoGeral } from './telas/VisaoGeral';
 import { Atendimentos } from './telas/Atendimentos';
@@ -16,6 +16,7 @@ import { Simulador } from './telas/Simulador';
 import { Disparador } from './telas/Disparador';
 import { Supervisao } from './telas/Supervisao';
 import { Conhecimento } from './telas/Conhecimento';
+import { Politicas } from './telas/Politicas';
 import { Eventos } from './telas/Eventos';
 import { Configuracoes } from './telas/Configuracoes';
 
@@ -143,7 +144,7 @@ function Casca({ ambiente, aoTrocar, aoAdicionar, aoSair }: {
         </div>
       </header>
       <nav className="navegacao" aria-label="navegação">
-        {TELAS.map((t) => (
+        {telasDoPapel(sessao.papel).map((t) => (
           <a key={t.id} href={hrefRota(t.id)} className={rota.tela === t.id ? 'ativa' : ''} aria-current={rota.tela === t.id ? 'page' : undefined}>{t.nome}</a>
         ))}
       </nav>
@@ -162,6 +163,7 @@ function Tela({ rota }: { rota: Rota }) {
     case 'disparador': return <Disparador />;
     case 'supervisao': return <Supervisao />;
     case 'conhecimento': return <Conhecimento id={rota.id} />;
+    case 'politicas': return <Politicas />;
     case 'eventos': return <Eventos />;
     case 'configuracoes': return <Configuracoes />;
     default: return <VisaoGeral />;
