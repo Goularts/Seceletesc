@@ -90,6 +90,20 @@ Rastreado no banco do laboratório só com leitura (71 decisões).
 | Banco do laboratório | 1 migração, só acrescenta | `preparar` aplica sem recriar; os dados do QA são preservados |
 | Ollama exposto ao navegador | o Ollama aceita, por padrão, origens `localhost` | limite registrado: sem dados no Ollama e sem estado; não é exposto à rede |
 
+**Correção autorizada em 2026-12-15 (P-HOM1 §2, MEL-007): identidade consistente em todos os tipos.**
+
+| Item | Antes | Depois | Caso extremo |
+|---|---|---|---|
+| Apresentação com nome | `ApresentacaoComNome` só nos tipos social e esclarecimento; na informativa, "Sou a Clara." passava | a mesma regra em todos os tipos gerados pela IA, antes da validação por tipo | respostas legítimas: "Aqui é a Clínica Aurora" na informativa passa só se o nome da organização estiver na fonte citada (o tipo social continua sem falar da empresa, decisão 65); "o horário aqui é de segunda a sexta" e "o atendimento aqui é feito..." não são apresentação |
+| Variações | sou, aqui é, quem fala é, meu nome é, me chamo | mais: pode me chamar de, me chame de, chamo-me, meu nome:, me chamam de, aqui quem fala é, quem te atende é, quem vos fala é, quem está falando é, quem vai te atender é, "é a X falando", "é a X quem te atende", "você está falando com a X", "sou a assistente virtual X", "IA chamada X", reticências entre o verbo e o nome, um advérbio antes do nome ("aqui é sempre a X"); todas as ocorrências do texto são conferidas | "sou a assistente virtual" continua aceita, também seguida de frase comum ("..., tudo bem?") |
+| "Aqui é" na informativa | — | reconhecido no começo do texto, depois de pontuação ou vírgula, de saudação, de agradecimento ou de "e" ("Oi Maria, aqui é a Clara"); no meio da frase sem esses sinais não é apresentação | "atendemos aqui e pelo telefone", "o horário aqui é de segunda", "aqui é atendido..." não bloqueiam (sem transferência desnecessária, decisão 32) |
+| Organização | — | ressalva só na informativa, só em terceira pessoa e só com o nome da organização na fonte citada: a palavra e a seguinte ("clínica aurora"), ou a sequência inteira quando há conector ("clínica da aurora"); a fonte ainda precisa ter sido entregue e ser elegível | "Sou a Clínica Aurora", "Aqui é a Clínica Boreal", "Aqui é a clínica da Boreal" e "Aqui é a Clínica Aurora. Sou a Clara" bloqueiam |
+| Social e esclarecimento | regra anterior | regra nova **e** a anterior como piso, sem as exceções da nova | nada ficou mais permissivo |
+| Motivo registrado | na informativa com fonte inválida e apresentação, o motivo era o da fonte | a identidade é conferida antes da validação por tipo: o motivo passa a ser `AutodeclaracaoHumana` | só muda o motivo, o bloqueio continua (seguranca 6, aceito) |
+| Limites registrados (decisão 57) | — | a lista de padrões nunca é completa; continuam passando, por exemplo: "Clara aqui!", "Clara falando.", "Att., Clara", "Você fala com Clara" (sem artigo), "Me chame Clara" (sem "de"), "Sou: Clara", dois advérbios antes do nome, pontuação colada e "aqui é a X" depois de quebra de linha sem pontuação | cobertos pela avaliação humana e anotados no MEL-007; o aviso aprovado (`ValidarTextoFixo`) não usa a regra, porque é texto humano (decisão 66) |
+| Aviso de encaminhamento e texto fixo | aprovados por humano (decisão 66), com `AutodeclaracaoHumana` | sem mudança | "Aqui é a Clínica Aurora. Vou encaminhar..." continua aceito |
+| Nome configurável (decisão 74) | não existe | **não antecipado**: todo nome próprio continua bloqueado | — |
+
 ## 4. Revisão preventiva
 
 Feita em 2026-12-10 sobre este plano, antes do código, por `arquiteto` (13 achados, nenhum bloqueante), `guardiao-regras` (2 bloqueantes, 9 importantes ou menores; veredito "bloqueado" até ajustar as seções 3 e 6) e `seguranca` (18 achados, 3 altos). Disposições:
@@ -173,7 +187,8 @@ Escolhas técnicas sem consulta: modelo padrão, pelos resultados (A9); fuso pel
 - [x] A7. Ferramenta: interface reconstruída quando desatualizada, com falha explícita; Ollama com hash do binário, ambiente limpo, porta livre, aquecimento e conferência; `iniciar --motor ollama:<modelo>` ou `laboratorio`; configuração aceita só `{laboratorio, ollama}` em loopback (testes da ferramenta, positivos e negativos)
 - [x] A8. Painel: situação do motor (disponível ou indisponível) em Configurações e no Simulador; medições por empresa a partir de `execucoes_motor`
 - [x] A9. Avaliação com modelo real: roteiro fixo em português com saudação, informação, sinônimos, consecutivas, continuidade, esclarecimento, encaminhamento, manipulação, invenção, política, isolamento e histórico longo; 5 repetições por modelo; determinístico separado do modelo real; taxa de afirmação sem fonte medida; escolha justificada (`docs/laboratorio/avaliacao-motor.md`)
-- [ ] A10. Primeira conversa real pelo laboratório no navegador, com captura
+- [x] A10. Primeira conversa real pelo laboratório no navegador, com captura — homologada pelo Victor em 2026-12-15 (R1 do roteiro da onda 0: APROVADO). A aprovação é da experiência conversacional, não certificação integral da segurança do motor. Capturas da suíte e2e com o Ollama em `.local/laboratorio/evidencias` (2026-12-14)
+- [x] A13. Identidade consistente em todos os tipos de resposta (P-HOM1 §2): apresentação com nome bloqueada também na informativa; variações linguísticas; tentativas de assumir identidade humana; respostas legítimas preservadas; sem antecipar o nome configurável (testes adversariais de domínio; `IdentidadeTodosOsTiposTestes`, domínio 348/348; revisão em duas rodadas em `docs/desenvolvimento/revisoes/2026-12-15-mvp-ia-identidade.md`; REG-034)
 - [x] A11. Documentação: instalação, modelos, inicialização, disponibilidade, troca de modelo, encerramento e diagnóstico (`docs/laboratorio/MOTOR-IA.md`)
 - [ ] A12. Portão completo verde, revisão final registrada, CI verde
 
@@ -195,9 +210,10 @@ Escolhas técnicas sem consulta: modelo padrão, pelos resultados (A9); fuso pel
   - ferramenta: comando `motor` e configuração do Ollama em `ferramentas/laboratorio/testes.cjs`.
 - **A9:** `docs/laboratorio/avaliacao-motor.md`. O `qwen3:8b` teve 95% de desfechos esperados (antes e depois da revisão final) e mediana de 1,1 s. O `deepseek-r1:8b` teve 84% e mediana de 11,3 s. Nenhum envio indevido pelo backend. Padrão: `qwen3:8b`.
 - **Revisão final:** `docs/desenvolvimento/revisoes/2026-12-10-mvp-ia.md`, com a disposição de cada achado.
-- **Regressões:** REG-031, REG-032 e REG-033.
+- **Regressões:** REG-031, REG-032, REG-033 e REG-034 (identidade na informativa, 2026-12-15).
+- **A13 (2026-12-15):** `IdentidadeTodosOsTiposTestes` (adversariais por tipo, variações, identidade humana, organização, falsos positivos e respostas legítimas). Trocando o validador pela versão anterior, os testes novos falham. Domínio 348/348 e portão completo aprovado sobre o código final. Revisão: `docs/desenvolvimento/revisoes/2026-12-15-mvp-ia-identidade.md`.
 - **Pendentes:**
-  - A10: primeira conversa real no navegador. Depende de o Victor reiniciar o laboratório com `motor ollama:qwen3:8b`.
+  - A10: feita e aprovada pelo Victor em 2026-12-15 (R1).
   - A12: CI, no PR.
 
 ## 9. Problemas e retrabalho
@@ -209,6 +225,7 @@ Escolhas técnicas sem consulta: modelo padrão, pelos resultados (A9); fuso pel
   - limite do motor fixo (guardiao 8);
   - abertura do esclarecimento sem "Claro." e "Certo." (guardiao 1).
 - **Adiado:** manifesto de hash de todos os arquivos do Ollama (seguranca 8), na próxima mudança da ferramenta.
+- **Identidade na informativa (RT-017, 2026-12-15):** a revisão final do MVP (guardião, MEL-007) achou que a apresentação com nome só era conferida na social e no esclarecimento. Corrigido com autorização do Victor (P-HOM1 §2). Na revisão da correção, a primeira rodada achou que só a primeira ocorrência era conferida e que bastava a palavra genérica da organização na fonte; a segunda, formas comuns ainda passando na informativa ("Oi Maria, aqui é a Clara") e falsos positivos. Tudo corrigido antes do commit; o que sobrou está nos limites da seção 3. Correção do processo em `retrabalho.md`.
 - **e2e e textos do motor (RT-016, 2026-12-14):** o e2e contra o laboratório, rodado só na regularização, achou 4 falhas.
   - Nenhuma era de regra; o QA-02.5 aprovou sem 422.
   - Os testes da F5 esperavam "em uso", mas a MEL-005 passou a mostrar "aprovado · a IA não usa".
