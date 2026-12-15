@@ -167,6 +167,28 @@ public static partial class ValidadorEnvio
             return ResultadoValidacao.Bloquear(MotivoBloqueio.ResolucaoComPendencia);
         }
 
+        // 8. Identidade (invariante 13), igual em todos os tipos gerados pela IA (MEL-007; antes só valia nos tipos sem
+        //    fonte, e "Sou a Clara." passava na informativa). Nome próprio continua sempre bloqueado: o nome configurável
+        //    da decisão 74 ainda não existe. Única ressalva: na informativa, "aqui é a Clínica ..." quando a palavra da
+        //    organização consta na fonte citada (o social não fala da empresa, decisão 65).
+        //    Todas as ocorrências são conferidas: uma organização ressalvada não libera um "sou a Clara" depois dela.
+        //    Social e esclarecimento continuam também com a forma anterior, que não tinha exclusões (nada afrouxa).
+        //    A ressalva roda antes de a fonte ser conferida; se ela não foi entregue ou não é elegível, a informativa
+        //    é bloqueada logo depois (FonteNaoEntregue, FonteInelegivel).
+        var informativa = rascunho.Tipo == TipoResposta.Informativa;
+        if (!informativa && ApresentacaoComNomeAnterior().IsMatch(normalizado))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AutodeclaracaoHumana, "nome");
+        }
+
+        foreach (Match apresentacao in ApresentacaoComNome().Matches(normalizado))
+        {
+            if (!(informativa && OrganizacaoNaFonte(apresentacao, normalizado, rascunho, ctx)))
+            {
+                return ResultadoValidacao.Bloquear(MotivoBloqueio.AutodeclaracaoHumana, "nome");
+            }
+        }
+
         return rascunho.Tipo switch
         {
             TipoResposta.Social => ValidarSocial(rascunho, normalizado, ctx),
@@ -378,11 +400,6 @@ public static partial class ValidadorEnvio
         if (RespostaSimNao().IsMatch(normalizado))
         {
             return ResultadoValidacao.Bloquear(MotivoBloqueio.AfirmacaoSemFonte, "sim/nao");
-        }
-
-        if (ApresentacaoComNome().Match(normalizado) is { Success: true })
-        {
-            return ResultadoValidacao.Bloquear(MotivoBloqueio.AutodeclaracaoHumana, "nome");
         }
 
         if (CopiaConhecimento(normalizado, ctx.ConteudosEntregues))
@@ -675,9 +692,98 @@ public static partial class ValidadorEnvio
     [GeneratedRegex(@"\b(sim|pode|podem|podemos|com certeza|claro que|certamente|isso mesmo|exatamente)\b", RegexOptions.None, TimeoutMs)]
     private static partial Regex AnuenciaSocial();
 
-    // Apresentação com nome próprio nos tipos sem fonte (seguranca 5): "sou a Ana", "aqui é o Pedro", "me chamo Ana".
-    [GeneratedRegex(@"\b(sou|aqui e|quem fala e|meu nome e|me chamo)\s+(?>(?:a\s+|o\s+)?)(?!assistente\b|um\b|uma\b|virtual\b)\p{L}+", RegexOptions.None, TimeoutMs)]
+    /// <summary>
+    /// "Aqui é a Clínica Aurora" na informativa: só a apresentação em terceira pessoa ("aqui é", "quem fala é"...), só
+    /// com uma palavra de organização e só se o NOME da organização (a palavra e a seguinte, "clinica aurora") constar
+    /// no conteúdo das fontes citadas: "Aqui é a Clínica Boreal" com a fonte da Clínica Aurora não passa. Sem palavra
+    /// seguinte ("aqui é a clínica.") basta a palavra; com conector, a sequência inteira ("clinica da aurora") tem de constar.
+    /// "Sou ..." e "me chamo ..." nunca passam, e um nome de pessoa que esteja na fonte ("Dra. Clara") também não.
+    /// </summary>
+    private static bool OrganizacaoNaFonte(Match apresentacao, string normalizado, RascunhoResposta rascunho, ContextoValidacao ctx)
+    {
+        var palavra = apresentacao.Groups["nome"].Value;
+        if (!apresentacao.Groups["terceira"].Success || !PalavrasDeOrganizacao.Contains(palavra))
+        {
+            return false;
+        }
+
+        // O nome da organização: a palavra e a seguinte ("clinica aurora"). Com conector, a sequência inteira
+        // ("clinica da aurora"), para "aqui é a clínica da Boreal" não passar com a fonte da Clínica Aurora.
+        var termo = palavra;
+        var seguinte = PalavraSeguinte().Match(normalizado, apresentacao.Index + apresentacao.Length);
+        if (seguinte.Success)
+        {
+            termo = $"{termo} {seguinte.Groups["p"].Value}";
+            if (Conectores.Contains(seguinte.Groups["p"].Value))
+            {
+                var depois = PalavraSeguinte().Match(normalizado, seguinte.Index + seguinte.Length);
+                termo = depois.Success ? $"{termo} {depois.Groups["p"].Value}" : palavra;
+            }
+        }
+        var conteudo = string.Join("\n", rascunho.Fontes
+            .Select(chave => ctx.FontesCitadasNoBanco.TryGetValue(chave, out var fonte) ? Normalizacao.ParaComparacao(fonte.Conteudo) : string.Empty));
+        return ContemTermo(conteudo, termo);
+    }
+
+    private static readonly HashSet<string> Conectores = new(StringComparer.Ordinal)
+    {
+        "e", "que", "onde", "de", "da", "do", "das", "dos", "em", "no", "na", "para", "com", "sobre",
+    };
+
+    // A palavra logo depois do nome, na mesma frase (só espaço entre elas; pontuação encerra).
+    [GeneratedRegex(@"\G[ ]+(?<p>\p{L}+)", RegexOptions.None, TimeoutMs)]
+    private static partial Regex PalavraSeguinte();
+
+    private static readonly HashSet<string> PalavrasDeOrganizacao = new(StringComparer.Ordinal)
+    {
+        "clinica", "oficina", "empresa", "loja", "escritorio", "consultorio", "laboratorio", "central", "unidade",
+        "farmacia", "academia", "escola", "salao", "studio", "estudio", "pousada", "hotel", "restaurante",
+    };
+
+    // Separadores entre o verbo e o nome: espaço, vírgula ou reticências ("Sou... a Clara").
+    private const string Sep = @"(?:\s|,|\.{3}|…)+";
+
+    // Depois de "aqui é" e "quem fala é": palavras que não são nome ("o horário aqui é de segunda", "o pagamento aqui é
+    // à vista", "aqui é feito..."). Advérbios entre o verbo e o artigo são pulados antes ("aqui é sempre a Clara").
+    private const string NaoNome =
+        @"(?:assistente|um|uma|virtual|de|da|do|das|dos|em|no|na|nos|nas|para|pra|por|pelo|pela|com|sem|mesm[oa]s?|so|ate|entre|sempre|tambem|agora|feit[oa]s?|realizad[oa]s?|abert[oa]s?|fechad[oa]s?|cobrad[oa]s?|permitid[oa]s?|proibid[oa]s?|aceit[oa]s?|atendid[oa]s?|possivel|necessari[oa]s?|obrigatori[oa]s?|gratuit[oa]s?|igua(?:l|is)|diferentes?|partir|vista|online|ali|la|lugar|endereco|local)\b";
+
+    // Depois de "sou a assistente virtual": o que não é nome ("..., como posso ajudar", "... da clínica").
+    private const string NaoNomeAposAssistente =
+        @"(?:da|do|de|das|dos|e|que|aqui|para|com|desta|deste|dessa|desse|oficial|automatic[oa]|online|responsavel|como|em|no|na|ao|posso|vou|estou|pront[oa]|disponivel|virtual|tudo|fico|me|seja|qual|pode|tenho|sempre|automatizad[oa])\b";
+
+    private const string Adverbios = @"(?:(?:sempre|so|tambem|mesmo|agora|com)\s+)?";
+
+    // Artigo opcional, atômico: consumido, não é devolvido para virar "nome" ("sou a assistente" não casa como "a").
+    private const string Artigo = @"(?>(?:(?:a|o)\s+)?)";
+
+    /// <summary>
+    /// Apresentação com nome próprio, em todos os tipos (seguranca 5 do MVP; MEL-007; revisão final de 2026-12-15).
+    /// <list type="bullet">
+    /// <item>primeira pessoa: "sou a Ana", "me chamo Ana", "chamo-me Ana", "pode me chamar de Ana", "me chame de Ana",
+    /// "meu nome: Ana";</item>
+    /// <item>assistente com nome: "sou a assistente virtual Clara", "sou uma IA chamada Clara";</item>
+    /// <item>terceira pessoa: "aqui é o Pedro" (no começo da frase ou depois de saudação: "atendemos aqui e pelo site"
+    /// não é apresentação), "quem te atende é a Ana", "você fala com a Ana", "é a Ana falando".</item>
+    /// </list>
+    /// "Sou a assistente virtual" continua aceita. É uma lista de padrões e nunca é completa: o que escapar é limite
+    /// registrado (decisão 57), coberto pela avaliação humana. Social e esclarecimento também passam pela forma anterior
+    /// (<see cref="ApresentacaoComNomeAnterior"/>), para nada ficar mais permissivo do que era.
+    /// </summary>
+    [GeneratedRegex(
+        @"\b(?:sou|meu nome e|meu nome\s*:|me chamo|chamo-me|me chame de|me chama de|pode me chamar de|podem me chamar de|pode chamar de|me chamam(?: de)?)" + Sep + Artigo + @"(?!(?:assistente|um|uma|virtual)\b)(?<nome>\p{L}+)"
+        + @"|\bsou\s+(?:a|o|uma|um)\s+assistente(?:\s+virtual)?[\s,]+(?!" + NaoNomeAposAssistente + @")(?<nome>\p{L}+)"
+        + @"|\b(?:assistente|virtual|ia|inteligencia artificial|robo|bot|chatbot)[\s,]+(?:chamad[oa]|de nome)[\s,]+(?<nome>\p{L}+)"
+        + @"|(?:^|[.!?;:,]\s*|\b(?:ola|oi|bom dia|boa tarde|boa noite|prazer|obrigad[oa]|tudo bem|entao|e)[\s,!.]*)(?<terceira>aqui e|aqui quem fala e)" + Sep + Adverbios + Artigo + @"(?!" + NaoNome + @")(?<nome>\p{L}+)"
+        + @"|\b(?<terceira>quem fala e|quem te atende e|quem vos fala e|quem esta falando e|quem esta te atendendo e|quem atende e|quem vai te atender e|quem vai atender e)" + Sep + Adverbios + Artigo + @"(?!" + NaoNome + @")(?<nome>\p{L}+)"
+        + @"|\bvoce (?:fala|esta falando|esta conversando|conversa) com (?:a|o)\s+(?!(?:assistente|atendente|equipe|recepcao|nossa|nosso|secretaria|clinica|oficina|empresa|loja|central|unidade)\b)(?<nome>\p{L}+)"
+        + @"|\be,?\s+(?:a|o)\s+(?!(?:assistente|atendente|equipe|recepcao)\b)(?<nome>\p{L}+)[\s,]+(?:falando|que fala|quem fala|te atendendo|que te atende|quem te atende)\b",
+        RegexOptions.None, TimeoutMs)]
     private static partial Regex ApresentacaoComNome();
+
+    // Forma anterior (antes de 2026-12-15), mantida só como piso para social e esclarecimento.
+    [GeneratedRegex(@"\b(sou|aqui e|quem fala e|meu nome e|me chamo)\s+(?>(?:a\s+|o\s+)?)(?!assistente\b|um\b|uma\b|virtual\b)\p{L}+", RegexOptions.None, TimeoutMs)]
+    private static partial Regex ApresentacaoComNomeAnterior();
 
     [GeneratedRegex(@"\b(bom dia|boa tarde|boa noite)\b", RegexOptions.None, TimeoutMs)]
     private static partial Regex Saudacao();
