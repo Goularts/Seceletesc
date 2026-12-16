@@ -345,8 +345,33 @@ button:not(.secundario):not(.link):not(.botao-ajuda):not(.etiqueta):not(.aba) { 
 .aba { background: transparent; border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; color: var(--texto-fraco); padding: 6px 12px; font-weight: 600; }
 .aba:hover:not(:disabled) { background: var(--painel-2); color: var(--texto); }
 .aba-ativa { color: var(--texto-titulo); background: var(--painel); border-color: var(--borda-forte); border-bottom: 2px solid var(--humano); }
-.conversa-e-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.conversa-e-acoes { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 12px; align-items: start; }
 .painel-mensagens .painel-corpo { max-height: 60vh; overflow-y: auto; }
+
+/* QA-13: conversa como aplicativo de mensagens; histórico com rolagem própria e resposta fixa na base. */
+.conversa-chat { display: flex; flex-direction: column; padding: 8px 12px 10px; position: sticky; top: 8px;
+  height: clamp(420px, calc(100vh - 120px), 820px); margin-bottom: 0; }
+.conversa-chat > .titulo-secao { padding: 2px 0 8px; border-bottom: 1px solid var(--borda); }
+.chat-historico { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 4px; }
+.chat-historico:focus-visible { outline: 1px solid var(--humano); }
+.chat-resposta { flex: 0 0 auto; border-top: 1px solid var(--borda-forte); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.chat-resposta-linha { display: flex; gap: 8px; align-items: stretch; }
+.chat-resposta-linha textarea { flex: 1 1 auto; resize: vertical; min-height: 44px; max-height: 200px; }
+.chat-resposta-linha button { flex: 0 0 auto; align-self: flex-end; min-width: 84px; }
+.chat-resposta .aviso-recusa { margin: 0 0 2px; }
+.coluna-acoes { min-width: 0; }
+.destinos-conhecimento li { margin: 0 0 4px; font-size: 12.5px; }
+.aprovacao-no-atendimento { border-top: 1px solid var(--borda-forte); margin-top: 10px; padding-top: 8px; }
+
+/* QA-12: situação real da pendência no card. */
+.cartao-situacao { margin: 2px 0 4px; font-size: 12.5px; font-weight: 600; }
+.situacao-ok { color: var(--ok); } .situacao-atencao { color: var(--atencao); } .situacao-falha { color: var(--falha); }
+.situacao-sinal { color: var(--sinal); } .situacao-humano { color: var(--humano); } .situacao-neutro { color: var(--texto-rotulo); }
+
+/* QA-16: ajuda contextual (balão por portal no body). */
+.ajuda-balao { position: fixed; z-index: 3000; max-width: min(360px, calc(100vw - 16px)); background: #16212f; color: var(--texto);
+  border: 1px solid var(--borda-forte); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 
 /* Supervisão: seis quadros na altura útil (QA-11) */
 .quadro-supervisao { align-items: stretch; }
@@ -360,6 +385,7 @@ button:not(.secundario):not(.link):not(.botao-ajuda):not(.etiqueta):not(.aba) { 
   .quadro-supervisao .coluna-quadro, .quadro-supervisao.ajustada .coluna-quadro { max-height: 60vh; }
   .quadro-supervisao .coluna-vazia { max-height: none; }
   .conversa-e-acoes { grid-template-columns: minmax(0, 1fr); }
+  .conversa-chat { position: static; height: clamp(380px, 70vh, 720px); }
 }
 @media (max-width: 900px) {
   .quadro-atendimentos { grid-template-columns: minmax(0, 1fr) !important; height: auto; }

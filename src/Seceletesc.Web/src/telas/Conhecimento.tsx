@@ -23,6 +23,7 @@ const NOME_CLASSIFICACAO: Record<string, string> = {
 };
 const NOME_ESCOPO: Record<string, string> = { Empresa: 'Toda a empresa', Cliente: 'Um cliente em um ID controle', Atendimento: 'Somente uma conversa' };
 const AMPLITUDE: Record<string, number> = { Atendimento: 0, Cliente: 1, Empresa: 2 };
+const ALTO_RISCO: readonly string[] = ['Cliente', 'Negociacao', 'Excecao', 'Restrito'];
 
 type Filtro = 'todas' | 'pendentes' | 'em-uso' | 'fora-de-uso' | 'arquivadas';
 
@@ -261,21 +262,27 @@ function SeletorAbrangencia({ valor, aoMudar, conversas, origem }: {
   );
 }
 
-function FormularioPermissoes({ valor, aoMudar, conversas, origem }: {
-  valor: PermissoesConhecimento; aoMudar: (p: PermissoesConhecimento) => void; conversas: ResumoConversa[]; origem?: ResumoConversa | null;
+function FormularioPermissoes({ valor, aoMudar, conversas, origem, aprovacao }: {
+  valor: PermissoesConhecimento; aoMudar: (p: PermissoesConhecimento) => void; conversas: ResumoConversa[]; origem?: ResumoConversa | null; aprovacao?: boolean;
 }) {
   // QA-06: o prazo máximo da política vigente (todos os papéis leem, decisão 73) limita o calendário; o backend confere de novo.
-  const { api } = useApp();
+  const { api, sessao } = useApp();
   const politica = useRecurso(useCallback(() => api.politica(), [api]));
   const maxima = politica.dados ? validadeMaximaPara(valor.classificacoes, lerFormulario(politica.dados.conteudo ?? {}).validadeMaximaDias) : null;
+  // Na aprovação, NEG, EXC, RES e CLI são só do administrador (decisão 22): para os outros papéis, nem aparecem como
+  // opção, salvo quando já estão no item (exibidas para não esconder o que existe). O backend recusa de qualquer forma.
+  // Sugerir e propor edição continuam com todas as opções, como antes.
+  const podeAltoRisco = !aprovacao || sessao.papel === 'Administrador';
+  const classificacoesVisiveis = CLASSIFICACOES.filter((c) => podeAltoRisco || !ALTO_RISCO.includes(c) || valor.classificacoes.includes(c));
   return (
     <fieldset className="permissoes">
       <legend>Permissões</legend>
       <div className="classificacoes" aria-label="classificações">
-        {CLASSIFICACOES.map((c) => (
+        {classificacoesVisiveis.map((c) => (
           <label key={c} className="inline">
             <input
               type="checkbox"
+              disabled={!podeAltoRisco && ALTO_RISCO.includes(c) && !valor.classificacoes.includes(c)}
               checked={valor.classificacoes.includes(c)}
               onChange={(e) => aoMudar({ ...valor, classificacoes: e.target.checked ? [...valor.classificacoes, c] : valor.classificacoes.filter((x) => x !== c) })}
             />
@@ -453,6 +460,56 @@ function DetalheCarregado({ d, conversas, aoMudar }: { d: DetalheConhecimento; c
   );
 }
 
+/**
+ * Aprovação a partir do atendimento (QA-14, MEL-078): o MESMO formulário de aprovação do Conhecimento, sobre o item
+ * lido pela API (id devolvido pelo registro da orientação; versão vinda do servidor), sem cópia e sem aprovação
+ * automática. Classificação começa vazia (a sugestão nasce sem classificação), a abrangência pré-selecionada é a da
+ * origem, e ampliar exige a confirmação (revisão preventiva do lote 03, seguranca M3 e M4, guardião 5).
+ */
+export function AprovacaoDoItem({ id, origem, aoMudar }: { id: string; origem: ResumoConversa; aoMudar?: () => void }) {
+  const { api, sessao } = useApp();
+  const det = useRecurso(useCallback(() => api.conhecimento(id), [api, id]));
+  const reler = () => { det.reler(); aoMudar?.(); };
+  return (
+    <Carregado res={det.res}>
+      {(d) => {
+        const versoes = [...d.versoes].sort((a, b) => a.versao - b.versao);
+        const v1 = versoes.find((v) => v.versao === 1);
+        const vigente = d.item.status === 'Aprovado' ? versoes.find((v) => v.versao === d.item.versaoVigente) : undefined;
+        const ultima = versoes[versoes.length - 1];
+        if (d.item.status !== 'Rev') {
+          const s = situacaoDe(d.item, vigente?.classificacoes);
+          return (
+            <p className="nota" data-testid="resultado-aprovacao">
+              Situação no Conhecimento: <Selo cor={s.cor}>{s.rotulo}</Selo>
+              {vigente && <> · v{vigente.versao} aprovada por <TextoExterno texto={quem(vigente.aprovadaPorNome, vigente.aprovadaPor)} /> em <Mono>{dataHora(vigente.aprovadaEm)}</Mono></>}
+            </p>
+          );
+        }
+        // O texto que será aprovado aparece aqui, lido do servidor (revisão final do lote 03, seguranca 1). Se outra
+        // pessoa já propôs uma edição (versão > 1), a aprovação vai para o Conhecimento, onde a comparação aparece.
+        if (d.item.ultimaVersao > 1) {
+          return (
+            <p className="aviso-recusa" role="note" data-testid="aprovacao-outra-versao">
+              Já existe uma edição proposta (v{d.item.ultimaVersao}) para esta sugestão. Revise e aprove no Conhecimento, onde as versões aparecem lado a lado.
+            </p>
+          );
+        }
+        return (
+          <>
+            <div className="texto-a-aprovar" data-testid="texto-a-aprovar">
+              <p className="nota">Texto que será aprovado (<Mono>v{ultima?.versao}</Mono>):</p>
+              <p><strong><TextoExterno texto={d.item.assunto} /></strong></p>
+              <div className="versao-conteudo"><TextoExterno texto={ultima?.conteudo ?? ''} /></div>
+            </div>
+            <Aprovacao key={d.item.ultimaVersao} d={d} v1={v1} vigente={vigente} proposta={ultima} conversas={[origem]} origem={origem} admin={sessao.papel === 'Administrador'} aoMudar={reler} />
+          </>
+        );
+      }}
+    </Carregado>
+  );
+}
+
 /** Ampliação em relação à origem (v1): mais amplo, ou o mesmo tipo com outra referência. */
 export function ehAmpliacao(origem: PermissoesConhecimento | undefined, nova: PermissoesConhecimento): boolean {
   if (!origem?.escopoTipo || !nova.escopoTipo) return false;
@@ -484,7 +541,7 @@ function Aprovacao({ d, v1, vigente, proposta, conversas, origem, admin, aoMudar
   return (
     <Painel titulo={<>Aprovar <Mono>v{d.item.ultimaVersao}</Mono> (o backend decide pelo papel)</>}>
       <form className="formulario" onSubmit={(e) => { e.preventDefault(); void aprovar.rodar(); }}>
-        <FormularioPermissoes valor={perm} aoMudar={setPerm} conversas={conversas} origem={origem} />
+        <FormularioPermissoes valor={perm} aoMudar={setPerm} conversas={conversas} origem={origem} aprovacao />
         {avisosDeUso(d.item).some((a) => a.startsWith('assunto_')) && (
           <p className="aviso-recusa" role="note">Mesmo aprovado, a IA não vai usar este item: {avisosDeUso(d.item).filter((a) => a.startsWith('assunto_')).map((a) => TEXTO_AVISO_USO[a]).join('; ')}.</p>
         )}

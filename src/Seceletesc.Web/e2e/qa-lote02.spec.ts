@@ -82,7 +82,7 @@ test.describe('QA Lote 02', () => {
     await detalhe.getByRole('tab', { name: 'Decisões e envios' }).click();
     await expect(detalhe.getByText('Decisões do backend')).toBeVisible();
     await detalhe.getByRole('tab', { name: 'Orientações e conhecimento' }).click();
-    await expect(detalhe.getByText(/Abrir ou editar o atendimento não aprova nada/)).toBeVisible();
+    await expect(detalhe.getByText(/Abrir o atendimento não aprova nada/)).toBeVisible();
     await foto(page, '10c-atendimentos-aba-conhecimento');
 
     await page.getByRole('button', { name: 'Lista' }).click();
@@ -130,7 +130,7 @@ test.describe('QA Lote 02', () => {
     await expect(painel.locator('.id-tecnico').first()).toHaveText(/^#[0-9a-f]{8}/);
     await foto(page, '07b-politicas-painel-lateral');
 
-    await page.locator('.grupo-etiquetas .etiqueta').nth(1).click();
+    await page.locator('.grupo-etiquetas .etiqueta').nth(1).click({ modifiers: ['Control'] });
     await expect(lateral.getByRole('complementary', { name: 'ações em lote' })).toBeVisible();
     await foto(page, '07c-politicas-lote');
     await lateral.getByRole('button', { name: 'Limpar seleção' }).click();

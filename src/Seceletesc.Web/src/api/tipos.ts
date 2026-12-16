@@ -104,6 +104,10 @@ export interface ResumoConversa {
   apelidoCliente?: string | null;
   /** Primeira mensagem do cliente ainda sem resposta (aviso de encaminhamento não conta); nulo sem pendência (QA Lote 02). */
   pendenteDesde?: string | null;
+  /** QA-12: código da situação da pendência (só exibição; textos fixos na tela). */
+  situacaoPendencia?: string | null;
+  /** QA-12: quem responde pela conversa no quadro (`secretaria`, `aguardando_humano`, `humano`); não é permissão. */
+  responsavel?: string | null;
 }
 
 export interface MensagemConversa {

@@ -3,9 +3,10 @@ import { useApp, useRecurso } from '../contexto';
 import type { DetalheConversa, MensagemConversa, ResultadoAcao as RespostaAcao, ResumoConversa } from '../api/tipos';
 import { Carregado, Estado, Mono, NomeAssunto, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
 import { CartaoConversa, ColunaQuadro } from '../componentes/Quadro';
-import { COLUNAS_ATENDIMENTO, agruparPorEstado } from '../util/quadro';
+import { COLUNAS_ATENDIMENTO, agruparPorResponsavel, situacaoDoCartao } from '../util/quadro';
 import { hrefRota, navegar } from '../util/rotas';
 import { curto, dataHora, ehGuid, hora } from '../util/texto';
+import { AprovacaoDoItem } from './Conhecimento';
 
 export function ListaConversas({ conversas, selecionada }: { conversas: ResumoConversa[]; selecionada?: string | null }) {
   if (conversas.length === 0) return <Vazio>Nenhuma conversa visível para este perfil.</Vazio>;
@@ -22,6 +23,7 @@ export function ListaConversas({ conversas, selecionada }: { conversas: ResumoCo
             <td className="mono"><a href={hrefRota('atendimentos', c.id)}><TextoExterno texto={c.waIdCliente} /></a></td>
             <td className="mono"><TextoExterno texto={c.numeroEmpresa ?? '—'} /></td>
             <td>
+              {situacaoDoCartao(c) && <Selo cor={situacaoDoCartao(c)!.cor}>{situacaoDoCartao(c)!.texto}</Selo>}
               {c.temSinalPendente && <Selo cor="sinal">{c.sinaisPendentes} sinal</Selo>}
               {c.temMensagemForaDeOperacao && <Selo cor="sinal">fora de operação</Selo>}
               {c.temEnvioCanceladoNumeroInativo && <Selo cor="sinal">cancelada (inativo)</Selo>}
@@ -93,21 +95,26 @@ export function Atendimentos({ id }: { id: string | null }) {
   );
 }
 
+/**
+ * QA-12: a coluna é de quem responde pela conversa (campo `responsavel` do backend). Com o filtro de estado, a API
+ * devolve só aquele estado, e o quadro mostra as colunas onde ele aparece: `Automatico` pode estar na secretária ou
+ * aguardando humano (sem transferência).
+ */
 function QuadroAtendimentos({ conversas, estado, selecionada }: { conversas: ResumoConversa[]; estado: string; selecionada: string | null }) {
-  const { colunas, outros } = agruparPorEstado(conversas);
-  const visiveis = COLUNAS_ATENDIMENTO.filter((col) => !estado || col.estado === estado);
+  const { colunas, outros } = agruparPorResponsavel(conversas);
+  const visiveis = COLUNAS_ATENDIMENTO.filter((col) => !estado || col.estado === estado || colunas[col.responsavel].length > 0);
   return (
     <>
       <div className="quadro-atendimentos" data-testid="quadro-atendimentos" style={{ gridTemplateColumns: `repeat(${visiveis.length}, minmax(0, 1fr))` }}>
         {visiveis.map((col) => (
-          <ColunaQuadro key={col.estado} titulo={col.titulo} cor={col.cor} quantidade={colunas[col.estado].length} vazio="Nenhuma conversa." rotulo={col.titulo}>
+          <ColunaQuadro key={col.responsavel} titulo={col.titulo} cor={col.cor} quantidade={colunas[col.responsavel].length} vazio="Nenhuma conversa." rotulo={col.titulo}>
             <div className="cartoes">
-              {colunas[col.estado].map((c) => <CartaoSelecionavel key={c.id} c={c} selecionado={c.id === selecionada} />)}
+              {colunas[col.responsavel].map((c) => <CartaoSelecionavel key={c.id} c={c} selecionado={c.id === selecionada} />)}
             </div>
           </ColunaQuadro>
         ))}
       </div>
-      {outros.length > 0 && <p className="nota">{outros.length} conversa(s) em estado não reconhecido pela interface: veja na lista.</p>}
+      {outros.length > 0 && <p className="nota">{outros.length} conversa(s) em situação não reconhecida pela interface: veja na lista.</p>}
     </>
   );
 }
@@ -156,10 +163,15 @@ function DetalheConversaTela({ id }: { id: string }) {
             </div>
             {aba === 'conversa' && (
               <div className="conversa-e-acoes">
-                <Painel titulo="Mensagens" className="painel-mensagens">
-                  <Mensagens mensagens={d.mensagens} selecionada={mensagemSel} aoSelecionar={(m) => { setMensagemSel(m); setAba('linha'); }} />
-                </Painel>
-                <AcoesConversa d={d} aoMudar={reler} />
+                <section className="painel conversa-chat" aria-label="conversa" data-testid="conversa-chat">
+                  <h2 className="titulo-secao">Mensagens</h2>
+                  <HistoricoMensagens mensagens={d.mensagens} selecionada={mensagemSel} aoSelecionar={(m) => { setMensagemSel(m); setAba('linha'); }} />
+                  <FormularioResposta d={d} aoMudar={reler} />
+                </section>
+                <div className="coluna-acoes">
+                  <AcoesConversa d={d} aoMudar={reler} />
+                  <RegistroConhecimento d={d} />
+                </div>
               </div>
             )}
             {aba === 'decisoes' && <div className="duas-colunas">
@@ -210,7 +222,9 @@ function DetalheConversaTela({ id }: { id: string }) {
 /**
  * Orientações e sugestões nascidas nesta conversa (QA-10). Só o filtro por `conversaOrigem` que a API devolve: para
  * o atendente, a API já o anula nas sugestões de outras pessoas. Nunca se deriva de escopo, cliente ou número
- * (revisão preventiva, seguranca 4). Avaliar, aprovar e rejeitar continuam no Conhecimento, no fluxo próprio.
+ * (revisão preventiva do lote 02, seguranca 4). Desde o lote 03 (QA-14, pedido explícito do Victor), supervisor e
+ * administrador também aprovam a sugestão que acabaram de registrar no atendimento, com o MESMO formulário do
+ * Conhecimento (`AprovacaoDoItem`); rejeitar, editar e revogar continuam no Conhecimento.
  */
 function ConhecimentoDaConversa({ id }: { id: string }) {
   const { api } = useApp();
@@ -219,8 +233,8 @@ function ConhecimentoDaConversa({ id }: { id: string }) {
   return (
     <Painel titulo="Orientações e conhecimento desta conversa">
       <p className="nota">
-        A orientação interna (aba "Conversa e ações") vira sugestão em revisão, nunca fonte direta. Abrir ou editar o atendimento não aprova nada:
-        avaliar, aprovar ou rejeitar acontece no Conhecimento, conforme o papel.
+        A orientação interna (aba "Conversa e ações") é uma sugestão em revisão, nunca fonte direta. Abrir o atendimento não aprova nada:
+        a aprovação é sempre um clique explícito de supervisor ou administrador; rejeitar, editar e revogar acontecem no Conhecimento.
       </p>
       <Carregado res={res}>
         {(itens) => {
@@ -316,26 +330,19 @@ function ApelidoCliente({ c, aoMudar }: { c: DetalheConversa['conversa']; aoMuda
 function AcoesConversa({ d, aoMudar }: { d: DetalheConversa; aoMudar: () => void }) {
   const { api, sessao } = useApp();
   const c = d.conversa;
-  const [texto, setTexto] = useState('');
-  const [orientacao, setOrientacao] = useState('');
-  const [assunto, setAssunto] = useState('');
   const [responsavel, setResponsavel] = useState('');
   const [motivo, setMotivo] = useState('');
 
   const assumir = useAcao(useCallback(() => api.assumir(c.id), [api, c.id]), aoMudar);
   const liberar = useAcao(useCallback(() => api.liberar(c.id, c.versaoEstado), [api, c.id, c.versaoEstado]), aoMudar);
-  const responder = useAcao(useCallback((t: string) => api.responder(c.id, t), [api, c.id]), aoMudar);
-  const orientar = useAcao(useCallback((t: string, a: string) => api.orientar(c.id, t, a), [api, c.id]), aoMudar);
   const atribuir = useAcao(useCallback((r: string | null) => api.atribuir(c.id, r), [api, c.id]), aoMudar);
   const visto = useAcao(useCallback((ids: string[]) => api.marcarVisto(c.id, ids), [api, c.id]), aoMudar);
   const encerrar = useAcao(useCallback((m: string) => api.encerrarRetomada(c.id, m), [api, c.id]), aoMudar);
 
-  const idCriado = orientar.res?.ok ? (orientar.res.dados as RespostaAcao | undefined)?.id : null;
-  const sugestaoCriada = idCriado && ehGuid(idCriado) ? idCriado : null;
   const sinalizadas = d.mensagens.filter((m) => m.foraDeOperacao && !m.vistaPor && ehGuid(m.id)).map((m) => m.id);
 
   return (
-    <Painel titulo="Ações (o backend decide)">
+    <Painel titulo="Ações do atendimento (o backend decide)">
       <p className="nota">A interface não autoriza nada: cada ação vai à API, que aceita ou recusa conforme o papel, a atribuição e o estado.</p>
       <div className="acoes-grade">
         <div className="acao">
@@ -347,24 +354,6 @@ function AcoesConversa({ d, aoMudar }: { d: DetalheConversa; aoMudar: () => void
           <span className="nota">versão esperada <Mono>{c.versaoEstado}</Mono></span>
           <ResultadoAcao res={liberar.res} />
         </div>
-        <form className="acao acao-larga" onSubmit={(e) => { e.preventDefault(); if (texto.trim()) void responder.rodar(texto).then((r) => { if (r.ok) setTexto(''); }); }}>
-          <label>Responder ao cliente (pelo mesmo número)
-            <textarea value={texto} maxLength={4096} rows={2} onChange={(e) => setTexto(e.target.value)} />
-          </label>
-          <button type="submit" disabled={responder.ocupado}>Responder</button>
-          <ResultadoAcao res={responder.res} okTexto="aceito pelo backend (envio sujeito à validação)" />
-        </form>
-        <form className="acao acao-larga" onSubmit={(e) => { e.preventDefault(); if (orientacao.trim()) void orientar.rodar(orientacao, assunto).then((r) => { if (r.ok) setOrientacao(''); }); }}>
-          <label>Orientação interna (vira sugestão REV, não fonte)
-            <textarea value={orientacao} maxLength={4096} rows={2} onChange={(e) => setOrientacao(e.target.value)} />
-          </label>
-          <label>Assunto<input type="text" value={assunto} maxLength={100} onChange={(e) => setAssunto(e.target.value)} /></label>
-          <button type="submit" disabled={orientar.ocupado}>Orientar</button>
-          <ResultadoAcao res={orientar.res} />
-          {sugestaoCriada && (
-            <a href={hrefRota('conhecimento', sugestaoCriada)}>abrir a sugestão no Conhecimento (já ligada a esta conversa)</a>
-          )}
-        </form>
         <div className="acao acao-larga">
           <label>Atribuir a (id do usuário)
             <input type="text" className="mono" value={responsavel} placeholder="GUID do responsável" onChange={(e) => setResponsavel(e.target.value.trim())} />
@@ -393,6 +382,120 @@ function AcoesConversa({ d, aoMudar }: { d: DetalheConversa; aoMudar: () => void
           </form>
         )}
       </div>
+    </Painel>
+  );
+}
+
+/**
+ * Histórico (QA-13): rolagem própria, como num aplicativo de mensagens. Ao abrir e quando chega mensagem nova, desce
+ * até a última; o formulário de resposta fica fora desta área, sempre visível na base.
+ */
+function HistoricoMensagens({ mensagens, selecionada, aoSelecionar }: { mensagens: MensagemConversa[]; selecionada?: string | null; aoSelecionar?: (id: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const quantas = mensagens.length;
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [quantas]);
+  return (
+    <div className="chat-historico" ref={ref} data-testid="chat-historico" tabIndex={0} aria-label="histórico de mensagens">
+      <Mensagens mensagens={mensagens} selecionada={selecionada} aoSelecionar={aoSelecionar} />
+    </div>
+  );
+}
+
+/**
+ * Motivo para a resposta ser recusada, pelos dados que a tela já tem (QA-13). É só uma previsão parcial: número
+ * inativo, envio desligado e reativação aparecem como a recusa do backend, que sempre prevalece (revisão preventiva,
+ * guardião 7 e seguranca B4).
+ */
+export function motivoSemResposta(c: DetalheConversa['conversa'], papel: string, usuario: string): string | null {
+  if (c.estado === 'TransferenciaPendente') return 'A conversa aguarda atendimento humano: assuma o atendimento para responder.';
+  if (c.estado !== 'Humano') return 'A conversa está com a secretária virtual: assuma o atendimento para responder.';
+  if (papel === 'Atendente' && !c.atribuidaA) return 'A conversa está sem atribuição: assuma ou peça a atribuição para responder.';
+  if (papel === 'Atendente' && c.atribuidaA !== usuario) return 'A conversa está atribuída a outra pessoa.';
+  if (!c.dentroDaJanela24h) return 'Fora da janela de 24 h do WhatsApp: retome a conversa pelo celular (sem templates pela API).';
+  return null;
+}
+
+/** Resposta ao cliente (QA-13): um formulário só, na base da conversa, com campo e botão juntos. O backend decide. */
+function FormularioResposta({ d, aoMudar }: { d: DetalheConversa; aoMudar: () => void }) {
+  const { api, sessao } = useApp();
+  const c = d.conversa;
+  const [texto, setTexto] = useState('');
+  const responder = useAcao(useCallback((t: string) => api.responder(c.id, t), [api, c.id]), aoMudar);
+  const motivo = motivoSemResposta(c, sessao.papel, sessao.usuario);
+  const enviar = () => { if (texto.trim()) void responder.rodar(texto).then((r) => { if (r.ok) setTexto(''); }); };
+  return (
+    <form className="chat-resposta" data-testid="formulario-resposta" aria-label="formulário de resposta" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+      {motivo && <p className="aviso-recusa" role="note" data-testid="motivo-sem-resposta">{motivo}</p>}
+      <div className="chat-resposta-linha">
+        <textarea
+          aria-label="Responder ao cliente"
+          placeholder={motivo ? 'Resposta indisponível neste momento' : 'Escreva a resposta ao cliente (Ctrl + Enter envia)'}
+          value={texto}
+          maxLength={4096}
+          rows={2}
+          disabled={!!motivo}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviar(); } }}
+        />
+        <button type="submit" disabled={!!motivo || responder.ocupado || !texto.trim()}>Enviar</button>
+      </div>
+      <span className="nota">Sai pelo mesmo número da conversa (ID controle <Mono><TextoExterno texto={c.numeroEmpresa ?? '—'} /></Mono>), depois da validação do backend.</span>
+      <ResultadoAcao res={responder.res} okTexto="aceito pelo backend (envio sujeito à validação)" />
+    </form>
+  );
+}
+
+/**
+ * Registrar para o conhecimento (QA-14, MEL-078). Conforme o papel, sem cadastro paralelo:
+ * - todos registram a orientação interna, que É uma sugestão em revisão (endpoint `orientar`, ligado a esta conversa);
+ * - supervisor e administrador podem, em seguida, aprovar essa sugestão aqui mesmo, com o MESMO formulário do
+ *   Conhecimento e um clique explícito (duas operações separadas no backend; nunca "registrar e aprovar").
+ * O atendente só orienta conversas atribuídas a ele (o backend confere).
+ */
+function RegistroConhecimento({ d }: { d: DetalheConversa }) {
+  const { api, sessao } = useApp();
+  const c = d.conversa;
+  const gestor = sessao.papel === 'Supervisor' || sessao.papel === 'Administrador';
+  const [texto, setTexto] = useState('');
+  const [assunto, setAssunto] = useState('');
+  const [itemId, setItemId] = useState<string | null>(null);
+  const orientar = useAcao(useCallback(() => api.orientar(c.id, texto, assunto), [api, c.id, texto, assunto]));
+  const registrar = () => {
+    void orientar.rodar().then((r) => {
+      const id = r.ok ? (r.dados as RespostaAcao | undefined)?.id : null;
+      if (id && ehGuid(id)) { setItemId(id); setTexto(''); setAssunto(''); }
+    });
+  };
+  return (
+    <Painel titulo="Registrar para o conhecimento" className="registro-conhecimento">
+      <ul className="lista-simples destinos-conhecimento" aria-label="destino da informação">
+        <li><strong>Orientação interna</strong>: é uma sugestão em revisão. A IA não a usa até ser aprovada.</li>
+        <li><strong>Conhecimento aprovado</strong>: {gestor ? 'você pode aprovar a sugestão abaixo, com um clique explícito' : 'supervisor ou administrador avalia e aprova'}. Aprovar não torna o assunto autônomo nem libera classificação ou compromisso: isso é da política.</li>
+        <li><strong>Regra de comportamento</strong> (o que a secretária pode ou não fazer): não é conhecimento. {sessao.papel === 'Administrador' ? <a href={hrefRota('politicas')}>Ajuste em Políticas.</a> : 'Só o administrador altera, em Políticas.'}</li>
+      </ul>
+      <form className="formulario" onSubmit={(e) => { e.preventDefault(); registrar(); }}>
+        <label>Assunto<input type="text" value={assunto} maxLength={100} onChange={(e) => setAssunto(e.target.value)} placeholder="ex.: Horário de sábado" /></label>
+        <label>Conteúdo
+          <textarea value={texto} maxLength={4096} rows={3} onChange={(e) => setTexto(e.target.value)} placeholder="Sem dados pessoais do cliente" />
+        </label>
+        <button type="submit" disabled={orientar.ocupado || !texto.trim() || !assunto.trim()}>Registrar sugestão</button>
+        <ResultadoAcao res={orientar.res} okTexto="sugestão registrada (em revisão, ligada a esta conversa)" />
+      </form>
+      {itemId && (
+        <div className="aprovacao-no-atendimento" data-testid="aprovacao-no-atendimento">
+          {gestor
+            ? <>
+                <p className="rotulo-secao">Passo 2: revisar e aprovar (opcional)</p>
+                <p className="nota">Escolha classificação, abrangência e validade e confira o resumo. Nada é aprovado sem o botão "Aprovar". Se preferir, deixe em revisão.</p>
+                <AprovacaoDoItem id={itemId} origem={c} />
+              </>
+            : <p className="nota">A sugestão fica em revisão até um supervisor ou administrador avaliar.</p>}
+          <a href={hrefRota('conhecimento', itemId)}>abrir no Conhecimento</a>
+        </div>
+      )}
     </Painel>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { AssuntoCatalogo, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo } from '../api/tipos';
+import { Ajuda } from '../componentes/Ajuda';
 import { Mono, NomeAssunto, Painel, Selo, TextoExterno } from '../componentes/base';
 import { hrefRota } from '../util/rotas';
 import { dataHora } from '../util/texto';
@@ -22,26 +23,14 @@ import { TEXTO_AVISO_USO } from './Conhecimento';
 export function CaixaComAjuda({ rotulo, ajuda, valor, aoMudar, desabilitado }: {
   rotulo: string; ajuda: string; valor: boolean; aoMudar: (v: boolean) => void; desabilitado?: boolean;
 }) {
-  const [aberta, setAberta] = useState(false);
   return (
     <div className="caixa-ajuda">
       <label className="inline">
         <input type="checkbox" checked={valor} disabled={desabilitado} onChange={(e) => aoMudar(e.target.checked)} />
         {rotulo}
       </label>
-      <button type="button" className="botao-ajuda" aria-expanded={aberta} aria-label={`ajuda: ${rotulo}`} onClick={() => setAberta(!aberta)}>?</button>
-      {aberta && <p className="nota ajuda-texto">{ajuda}</p>}
+      <Ajuda rotulo={rotulo} texto={ajuda} />
     </div>
-  );
-}
-
-function Ajuda({ rotulo, texto }: { rotulo: string; texto: string }) {
-  const [aberta, setAberta] = useState(false);
-  return (
-    <>
-      <button type="button" className="botao-ajuda" aria-expanded={aberta} aria-label={`ajuda: ${rotulo}`} onClick={() => setAberta(!aberta)}>?</button>
-      {aberta && <span className="nota ajuda-texto">{texto}</span>}
-    </>
   );
 }
 
@@ -76,6 +65,14 @@ interface Universo {
 
 function idCurto(id: string): string {
   return id.slice(0, 8);
+}
+
+/** Próxima seleção das etiquetas (QA-15). Sem acumular: só a clicada, ou nenhuma se ela era a única selecionada. */
+export function proximaSelecao(atual: string[], nome: string, acumular: boolean): string[] {
+  const k = chaveAssunto(nome);
+  const ja = atual.some((x) => chaveAssunto(x) === k);
+  if (acumular) return ja ? atual.filter((x) => chaveAssunto(x) !== k) : [...atual, nome];
+  return ja && atual.length === 1 ? [] : [nome];
 }
 
 /**
@@ -119,10 +116,13 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
   const parecidos = assuntosParecidos(form);
 
   const ehSelecionado = (nome: string) => selecionados.some((x) => chaveAssunto(x) === chaveAssunto(nome));
-  const alternar = (nome: string) => {
+  // QA-15: clique simples seleciona só a etiqueta (de novo na única selecionada, desmarca); Ctrl + clique (Command no
+  // macOS), ou o modo "Seleção múltipla" (toque e navegação sem teclado), adiciona ou remove da seleção.
+  const [multipla, setMultipla] = useState(false);
+  const clicar = (nome: string, acumular: boolean) => {
     setConfirmarRemocao(false);
     setConfirmarAutorizacao(false);
-    setSelecionados(ehSelecionado(nome) ? selecionados.filter((x) => chaveAssunto(x) !== chaveAssunto(nome)) : [...selecionados, nome]);
+    setSelecionados(proximaSelecao(selecionados, nome, acumular || multipla));
   };
   const aplicar = (nomes: string[], t: TratamentoAssunto) => {
     aoMudar(definirTratamento(form, nomes, t));
@@ -152,7 +152,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
         type="button"
         className={`etiqueta${ehSelecionado(nome) ? ' etiqueta-selecionada' : ''}`}
         aria-pressed={ehSelecionado(nome)}
-        onClick={() => alternar(nome)}
+        onClick={(e) => clicar(nome, e.ctrlKey || e.metaKey)}
       >
         <NomeAssunto nome={nome} id={cat?.id} semId="novo, sem ID" />
         {situacao && <Selo cor={COR_SITUACAO[situacao]}>{TEXTO_SITUACAO_ASSUNTO[situacao]}</Selo>}
@@ -168,8 +168,15 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
     <Painel titulo="Assuntos">
       <p className="nota">
         Cada assunto é uma etiqueta com identificação própria. A IA só responde sozinha os da primeira lista, e ainda depende de conhecimento aprovado e do validador.
-        Assunto fora das listas vai para humano; "exige humano" prevalece. Clique para selecionar; com mais de um selecionado, aparecem as ações em lote.
+        Assunto fora das listas vai para humano; "exige humano" prevalece. Clique para ver um assunto; Ctrl + clique (Command no Mac) ou o botão
+        "Seleção múltipla" para escolher vários, e aí aparecem as ações em lote.
       </p>
+      <div className="linha-botoes">
+        <button type="button" className="secundario" aria-pressed={multipla} data-testid="selecao-multipla" onClick={() => setMultipla(!multipla)}>
+          Seleção múltipla: {multipla ? 'ligada' : 'desligada'}
+        </button>
+        {selecionados.length > 0 && <span className="nota" aria-live="polite">{selecionados.length === 1 ? '1 assunto selecionado' : `${selecionados.length} assuntos selecionados`}</span>}
+      </div>
       <div className="assuntos-layout">
         <div className="assuntos-listas">
           <GrupoEtiquetas titulo={ROTULO_CAMPO.assuntosAutonomos} vazio="nenhum">{autonomos.map((a) => etiqueta(a))}</GrupoEtiquetas>

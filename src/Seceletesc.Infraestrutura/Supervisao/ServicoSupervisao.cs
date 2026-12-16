@@ -70,8 +70,12 @@ public sealed record ResumoConversa(
     bool DentroDaJanela24h, bool MarcadaRetomadaHumana, DateTimeOffset? RetomadaEncerradaEm, string? RetomadaMotivo, Guid? AtribuidaA,
     string? NumeroEmpresa = null, int MensagensForaDeOperacao = 0, DateTimeOffset? UltimaForaDeOperacaoEm = null,
     int SinaisPendentes = 0, int EnviosCanceladosNaReativacao = 0, int EnviosCanceladosNumeroInativo = 0,
-    Guid? ClienteId = null, string? ApelidoCliente = null, DateTimeOffset? PendenteDesde = null)
+    Guid? ClienteId = null, string? ApelidoCliente = null, DateTimeOffset? PendenteDesde = null,
+    string? SituacaoPendencia = null, string? Responsavel = null)
 {
+    // SituacaoPendencia e Responsavel (QA-12): códigos de ResponsabilidadeAtendimento, só para exibição. Nunca entram
+    // em permissão (PodeAtuar, AssumirAsync, filtro do atendente): revisão preventiva, seguranca M1.
+
     /// <summary>Mensagens canceladas porque o número estava inativo na hora do envio (decisão 54): sinal, sem transferência.</summary>
     public bool TemEnvioCanceladoNumeroInativo => EnviosCanceladosNumeroInativo > 0;
 
@@ -194,7 +198,7 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
     /// Linha com o telefone parcialmente oculto (decisão 53): sem o id do cliente e sem o apelido, que permitiriam
     /// ligar a conversa a um contato fora da visão do usuário (QA-01, revisão preventiva, seguranca 2).
     /// </summary>
-    internal static ResumoConversa Ocultar(ResumoConversa r) => r with { WaIdCliente = OcultarTelefone(r.WaIdCliente), ClienteId = null, ApelidoCliente = null };
+    public static ResumoConversa Ocultar(ResumoConversa r) => r with { WaIdCliente = OcultarTelefone(r.WaIdCliente), ClienteId = null, ApelidoCliente = null };
 
     internal static string OcultarTelefone(string waId) => waId.Length <= 4 ? new string('*', waId.Length) : new string('*', waId.Length - 4) + waId[^4..];
 
@@ -942,7 +946,8 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
                fo.quantidade, fo.ultima, fo.pendentes, ec.cancelados, ec.inativo,
                (select a.apelido from apelidos_cliente a where a.tenant_id = cv.tenant_id and a.cliente_id = cv.cliente_id order by a.id desc limit 1) as apelido,
                pd.desde,
-               row_number() over (partition by cv.estado order by pd.desde asc nulls last, cv.ultima_mensagem_cliente_em desc nulls last, cv.id) as rn_estado
+               row_number() over (partition by cv.estado order by pd.desde asc nulls last, cv.ultima_mensagem_cliente_em desc nulls last, cv.id) as rn_estado,
+               sp.na_fila_ia, sp.envio_aberto, sp.envio_incerto, sp.bloqueada, sp.fora_pendente
           from conversas cv join clientes cl on cl.id = cv.cliente_id
           cross join lateral (
             select count(*)::int as quantidade, max(m.ocorrida_em) as ultima, (count(*) filter (where v.mensagem_id is null))::int as pendentes
@@ -966,6 +971,18 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
                    left join decisoes_envio d on d.tenant_id = o.tenant_id and d.conversa_id = o.conversa_id and d.id = o.decisao_id
                   where s.tenant_id = cv.tenant_id and s.conversa_id = cv.id and s.direcao = 'saida'
                     and (o.decisao_id is null or d.tipo = 'resposta')), '-infinity'::timestamptz)) pd
+          cross join lateral (
+            select exists (select 1 from fila_ia f where f.tenant_id = cv.tenant_id and f.conversa_id = cv.id) as na_fila_ia,
+                   exists (select 1 from outbox o
+                             left join decisoes_envio d on d.tenant_id = o.tenant_id and d.conversa_id = o.conversa_id and d.id = o.decisao_id
+                            where o.tenant_id = cv.tenant_id and o.conversa_id = cv.id and o.status in ('pendente', 'enviando')
+                              and (o.decisao_id is null or d.tipo = 'resposta')) as envio_aberto,
+                   exists (select 1 from outbox o
+                            where o.tenant_id = cv.tenant_id and o.conversa_id = cv.id and o.status = 'incerta' and o.criada_em >= pd.desde) as envio_incerto,
+                   exists (select 1 from decisoes_envio d
+                            where d.tenant_id = cv.tenant_id and d.conversa_id = cv.id and d.resultado = 'bloqueada' and d.criada_em >= pd.desde) as bloqueada,
+                   exists (select 1 from mensagens_fora_de_operacao f join mensagens m on m.tenant_id = f.tenant_id and m.id = f.mensagem_id
+                            where f.tenant_id = cv.tenant_id and f.conversa_id = cv.id and m.ocorrida_em >= pd.desde) as fora_pendente) sp
         """;
 
     private async Task<List<ResumoConversa>> LerResumosAsync(NpgsqlCommand cmd, CancellationToken ct)
@@ -977,12 +994,18 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
         {
             var ultima = r.IsDBNull(4) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(4);
             var estado = r.GetString(2);
+            var desde = r.IsDBNull(19) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(19);
+            var situacao = ResponsabilidadeAtendimento.Situacao(new SinaisPendencia(desde, r.GetBoolean(21), r.GetBoolean(22), r.GetBoolean(23), r.GetBoolean(24), r.GetBoolean(25),
+                r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8)));
+            var retomadaAtiva = r.GetBoolean(5) && r.IsDBNull(9);
+            var responsavel = ResponsabilidadeAtendimento.Responsavel(Enum.Parse<EstadoConversa>(estado), situacao, retomadaAtiva);
             var conversa = Conversa.Restaurar(r.GetGuid(0), r.GetGuid(7), r.GetGuid(6), Enum.Parse<EstadoConversa>(estado), r.GetInt64(3),
                 ultima, r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetBoolean(5), r.IsDBNull(12) ? null : r.GetString(12));
             lista.Add(new ResumoConversa(conversa.Id, r.GetString(1), estado, conversa.VersaoEstado, ultima, conversa.DentroDaJanela24h(agora), conversa.MarcadaRetomadaHumana,
                 r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetGuid(11),
                 r.IsDBNull(12) ? null : r.GetString(12), r.GetInt32(13), r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), r.GetInt32(15), r.GetInt32(16), r.GetInt32(17),
-                conversa.ClienteId, r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetFieldValue<DateTimeOffset>(19)));
+                conversa.ClienteId, r.IsDBNull(18) ? null : r.GetString(18), desde,
+                ResponsabilidadeAtendimento.Codigo(situacao), ResponsabilidadeAtendimento.Codigo(responsavel)));
         }
 
         return lista;

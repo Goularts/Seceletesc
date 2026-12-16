@@ -28,10 +28,11 @@ const ASSUNTO_PRAZO = 'Teste e2e: prazo de retorno';
 const ASSUNTO_SABADOS = 'Teste e2e: sábados';
 
 async function orientarEAbrir(page: Page, assunto: string, texto: string) {
-  await page.getByLabel(/Orientação interna/).fill(texto);
-  await page.getByLabel('Assunto', { exact: true }).fill(assunto);
-  await page.getByRole('button', { name: 'Orientar' }).click();
-  await page.getByRole('link', { name: /abrir a sugestão no Conhecimento/ }).click();
+  const registro = page.locator('.registro-conhecimento');
+  await registro.getByLabel('Assunto', { exact: true }).fill(assunto);
+  await registro.getByLabel('Conteúdo', { exact: true }).fill(texto);
+  await registro.getByRole('button', { name: 'Registrar sugestão' }).click();
+  await registro.getByRole('link', { name: 'abrir no Conhecimento' }).click();
   await expect(page.getByRole('heading', { name: /Aprovar/ })).toBeVisible();
 }
 
