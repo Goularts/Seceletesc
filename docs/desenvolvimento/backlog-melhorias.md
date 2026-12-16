@@ -165,6 +165,8 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-073 | Classificações explicadas em três grupos; conhecimento de cliente | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-05 (2026-12-16) |
 | MEL-074 | Validade máxima e individual com controles claros | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-06 (2026-12-16) |
 | MEL-075 | Prazo máximo ampliado não devolve conhecimento ao uso sem reavaliação | CON | Planejada | P2 | decisão 80 (2026-12-16) |
+| MEL-076 | Hierarquia tipográfica e visual reutilizável (rótulo × valor, títulos, notas, identificadores) | UX | Planejada (lote 02) | P2 | P-LOTE02 QA-08 |
+| MEL-077 | Supervisão: seis quadros na altura da tela, com rolagem interna | SUP | Planejada (lote 02) | P2 | P-LOTE02 QA-11 |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -489,6 +491,11 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Testes: vitest, e2e, `xss.test.tsx`.
 - Homologação: em uso pelo Victor desde 2026-12-08, sem homologação formal registrada.
 
+**MEL-076: hierarquia tipográfica e visual (QA-08)**
+- Origem: P-LOTE02 QA-08 (2026-12-16), homologação manual do lote 01.
+- Solicitação (sanitizada): padrões reutilizáveis para título de página, título de seção, subtítulo, rótulo, valor, texto explicativo, identificador técnico, mensagem de situação e ações principal e secundária; rótulos distinguíveis dos valores; peso, tamanho, espaçamento e contraste consistentes; prioridade em Políticas, Conhecimento, Atendimentos e Supervisão; sem redesenho completo, sem mudar o significado das cores de situação nem reduzir a acessibilidade.
+- Relacionadas: MEL-024 (desenho global), MEL-025 (tema do laboratório).
+
 ### Atendimentos
 
 **MEL-026: Kanban**
@@ -547,6 +554,11 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Dependência: a correlação ponta a ponta completa é da M5 (MEL-057).
 
 **MEL-032, MEL-033 e MEL-034: pendências funcionais da supervisão.** Já estão em "Decisões pendentes" do `project-context.md`. Aqui só ganham um identificador para acompanhamento. Os padrões atuais: não responder as mensagens do período humano; mídia vai à supervisão; mensagem com horário anterior à liberação é registrada sem acionar ninguém.
+
+**MEL-077: supervisão na altura da tela (QA-11)**
+- Origem: P-LOTE02 QA-11 (2026-12-16).
+- Solicitação (sanitizada): no desktop, os seis quadros (3 × 2) visíveis ao mesmo tempo na altura útil, descontando cabeçalho, navegação e filtros; cada quadro com rolagem interna e cabeçalho (título e contador) fixo; fila extensa não empurra as outras; fila vazia discreta e compacta sem desalinhar a grade; menos colunas em telas menores, sem reduzir texto ou cards a tamanhos ilegíveis.
+- Relacionadas: MEL-030 (central de supervisão), MEL-026 (componentes compartilhados com o Kanban).
 
 ### Cadastros, números e clientes
 
