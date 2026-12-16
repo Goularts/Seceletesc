@@ -85,6 +85,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
   const [novo, setNovo] = useState('');
   const [erroNovo, setErroNovo] = useState<string | null>(null);
   const [confirmarRemocao, setConfirmarRemocao] = useState(false);
+  const [confirmarAutorizacao, setConfirmarAutorizacao] = useState(false);
 
   const u: Universo = {
     catalogo: new Map(catalogo.map((a) => [chaveAssunto(a.nome), a])),
@@ -101,7 +102,10 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
   const autonomos = unicos(form.assuntosAutonomos);
   const humanos = unicos(form.assuntosExigemHumano);
   const nasListas = new Set([...autonomos, ...humanos].map(chaveAssunto));
-  const doAtendimento = unicos(conhecimentos.filter((c) => c.nasceuEmAtendimento).map((c) => c.assunto));
+  // Só assuntos que já passaram por aprovação humana (estão no catálogo): sugestão pendente ou rejeitada pode trazer
+  // texto do cliente ou nome de pessoa e aparece só como contagem (revisão final, guardiao 1 e seguranca 1).
+  const doAtendimento = unicos(conhecimentos.filter((c) => c.nasceuEmAtendimento && c.assuntoId).map((c) => c.assunto));
+  const pendentesAtendimento = conhecimentos.filter((c) => c.nasceuEmAtendimento && !c.assuntoId && c.status === 'Rev').length;
   const chavesAtendimento = new Set(doAtendimento.map(chaveAssunto));
   // Só assuntos de conhecimento aprovado e vigente: sugestão pendente pode ter vindo de texto do cliente.
   const outros = unicos(conhecimentos.filter((c) => c.status === 'Aprovado' && !c.expirado).map((c) => c.assunto))
@@ -111,6 +115,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
   const ehSelecionado = (nome: string) => selecionados.some((x) => chaveAssunto(x) === chaveAssunto(nome));
   const alternar = (nome: string) => {
     setConfirmarRemocao(false);
+    setConfirmarAutorizacao(false);
     setSelecionados(ehSelecionado(nome) ? selecionados.filter((x) => chaveAssunto(x) !== chaveAssunto(nome)) : [...selecionados, nome]);
   };
   const aplicar = (nomes: string[], t: TratamentoAssunto) => {
@@ -166,6 +171,12 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
           <GrupoEtiquetas titulo="Assuntos que a IA responde sozinha cadastrados em atendimento" vazio="nenhum assunto nasceu de atendimento">
             {doAtendimento.map((a) => etiqueta(a, situacaoAssunto(tratamentoDe(form, a), u.itens.get(chaveAssunto(a)) ?? [])))}
           </GrupoEtiquetas>
+          {pendentesAtendimento > 0 && (
+            <p className="nota" data-testid="pendentes-atendimento">
+              {pendentesAtendimento === 1 ? '1 sugestão de atendimento aguarda' : `${pendentesAtendimento} sugestões de atendimento aguardam`} avaliação
+              e não aparece{pendentesAtendimento === 1 ? '' : 'm'} aqui até ser aprovada{pendentesAtendimento === 1 ? '' : 's'}: <a href={hrefRota('conhecimento')}>avaliar no Conhecimento</a>.
+            </p>
+          )}
           {doAtendimento.length > 0 && (
             <p className="nota">
               Assuntos de conhecimento sugerido em atendimentos. Selecionar não autoriza nada: o tratamento só muda ao salvar no rascunho e publicar,
@@ -196,11 +207,20 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
             <p className="nota"><TextoExterno texto={selecionados.join(', ')} /></p>
             {algumDoAtendimento && <AvisoAutorizacao />}
             <div className="linha-botoes">
-              <button type="button" onClick={() => aplicar(selecionados, 'autonomo')}>Responde sozinha</button>
+              <button type="button" onClick={() => (algumDoAtendimento ? setConfirmarAutorizacao(true) : aplicar(selecionados, 'autonomo'))}>Responde sozinha</button>
               <button type="button" onClick={() => aplicar(selecionados, 'humano')}>Exige humano</button>
               <button type="button" className="secundario" onClick={() => setConfirmarRemocao(true)}>Remover</button>
               <button type="button" className="secundario" onClick={() => { setSelecionados([]); setConfirmarRemocao(false); }}>Limpar seleção</button>
             </div>
+            {confirmarAutorizacao && (
+              <div className="aviso-amplia" role="alertdialog" aria-label="confirmar autorização">
+                <p>Há assuntos criados em atendimento na seleção. Confirma que os nomes podem ir à IA em todas as conversas da empresa?</p>
+                <div className="linha-botoes">
+                  <button type="button" onClick={() => { aplicar(selecionados, 'autonomo'); setConfirmarAutorizacao(false); }}>Confirmar autorização</button>
+                  <button type="button" className="secundario" onClick={() => setConfirmarAutorizacao(false)}>Cancelar</button>
+                </div>
+              </div>
+            )}
             {confirmarRemocao && (
               <ConfirmacaoRemocao
                 quantos={selecionados.length}
@@ -278,6 +298,8 @@ function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, a
   const atual = tratamentoDe(form, nome);
   const [escolhido, setEscolhido] = useState<TratamentoAssunto>(atual);
   const [confirmando, setConfirmando] = useState(false);
+  const [ciente, setCiente] = useState(false);
+  const exigeCiencia = escolhido === 'autonomo' && atual !== 'autonomo' && doAtendimento;
   const situacao = situacaoAssunto(atual, itens);
 
   // Histórico: só as versões em que o tratamento deste assunto mudou.
@@ -319,9 +341,17 @@ function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, a
           </label>
         ))}
       </fieldset>
-      {escolhido === 'autonomo' && atual !== 'autonomo' && doAtendimento && <AvisoAutorizacao />}
+      {exigeCiencia && (
+        <>
+          <AvisoAutorizacao />
+          <label className="inline">
+            <input type="checkbox" checked={ciente} onChange={(e) => setCiente(e.target.checked)} />
+            Confirmo que o nome deste assunto pode ir à IA em todas as conversas
+          </label>
+        </>
+      )}
       <div className="linha-botoes">
-        <button type="button" disabled={escolhido === atual} onClick={() => aoSalvar(escolhido)}>Salvar</button>
+        <button type="button" disabled={escolhido === atual || (exigeCiencia && !ciente)} onClick={() => aoSalvar(escolhido)}>Salvar</button>
         <button type="button" className="secundario" disabled={atual === 'fora'} onClick={() => setConfirmando(true)}>Remover</button>
       </div>
       {confirmando && <ConfirmacaoRemocao quantos={1} aoConfirmar={() => { setConfirmando(false); setEscolhido('fora'); aoRemover(); }} aoCancelar={() => setConfirmando(false)} />}
@@ -487,7 +517,7 @@ export function PainelValidade({ form, mudar }: { form: FormPolitica; mudar: <K 
                 </td>
                 <td className="nota">
                   {limite
-                    ? `atual: ${textoPrazo(dias)}. Um item aprovado hoje pode valer até ${limite.toLocaleDateString('pt-BR')}; o que passar disso sai de uso até reavaliação.`
+                    ? `atual: ${textoPrazo(dias)}. Um item aprovado hoje pode valer até ${limite.toLocaleDateString('pt-BR')}. O item cuja validade passar deste prazo não é usado; se o prazo for ampliado ou retirado, ele volta a ser usado.`
                     : c === 'Publico'
                       ? 'atual: sem limite. Pode ter validade indefinida, sempre sujeita a revisão e revogação.'
                       : 'atual: sem limite próprio. A data do item continua obrigatória.'}

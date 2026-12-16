@@ -101,10 +101,10 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-009 | Página de Políticas para o administrador | POL | Aguardando homologação | P1 | P-POL |
 | MEL-010 | Leitura da política por todos os papéis da empresa | POL | Planejada (API já conforme, decisão 73; falta a tela de leitura, desenho na onda 1) | P3 | revisão politicas-painel (S11), P-MEL2b §4 |
 | MEL-011 | Calibragem dos termos de compromisso no piloto | POL | Registrada | P4 | decisões 20 e 25 |
-| MEL-012 | Catálogo de assuntos com identificador único | ASS | Em implementação (lote 01, `feat/qa-lote01`) | P2 | P-ABR §5, decisão 64, P-LOTE01 QA-02 |
-| MEL-013 | Configuração por assunto sem prompt técnico | ASS | Em implementação (parcial: painel do assunto no lote 01) | P2 | P-QA §4, P-MEL §9, pergunta de 2026-12-08, P-LOTE01 QA-02 |
+| MEL-012 | Catálogo de assuntos com identificador único | ASS | Aguardando homologação (lote 01, `feat/qa-lote01`) | P2 | P-ABR §5, decisão 64, P-LOTE01 QA-02 |
+| MEL-013 | Configuração por assunto sem prompt técnico | ASS | Aguardando homologação (parcial: painel do assunto no lote 01) | P2 | P-QA §4, P-MEL §9, pergunta de 2026-12-08, P-LOTE01 QA-02 |
 | MEL-014 | Avisos de encaminhamento por assunto | ASS | Planejada (conceito) | P3 | P-QA §4 |
-| MEL-015 | Assunto visível: sugerido pela IA × confirmado por humano | ASS | Em implementação (parcial: classificação contextual e auditoria no lote 01) | P3 | P-QA §4, P-LOTE01 QA-02 |
+| MEL-015 | Assunto visível: sugerido pela IA × confirmado por humano | ASS | Aguardando homologação (parcial: classificação contextual e auditoria no lote 01) | P3 | P-QA §4, P-LOTE01 QA-02 |
 | MEL-016 | Prioridade por assunto | ASS | Planejada (decisão 76; estratégia no planejamento) | P3 | P-QA §4, P-AVAL §4 |
 | MEL-017 | Esclarecimento configurável por assunto | ASS | Registrada | P3 | P-QA §4 |
 | MEL-018 | Conhecimento por assunto com histórico, edição, aprovação e revogação (QA-02) | CON | Aguardando homologação | P1 | P-QA §3.1, §3.2 |
@@ -124,7 +124,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-032 | Retomada: responder mensagens do período humano? | SUP | Aguardando decisão | P3 | pendência de project-context |
 | MEL-033 | Mensagens que não são texto (mídia, áudio, edição) | SUP | Aguardando decisão | P3 | pendência de project-context |
 | MEL-034 | Mensagem após a liberação com horário anterior | SUP | Aguardando decisão | P4 | pendência de project-context (F4.5) |
-| MEL-035 | Minha empresa (QA-01A) | EMP | Em implementação (parcial: cadastro obrigatório no lote 01) | P2 | P-QAc §1, decisão 60, P-LOTE01 QA-01 |
+| MEL-035 | Minha empresa (QA-01A) | EMP | Aguardando homologação (parcial: cadastro obrigatório no lote 01) | P2 | P-QAc §1, decisão 60, P-LOTE01 QA-01 |
 | MEL-036 | Números de atendimento (QA-01B), com apelido do número nas telas | NUM | Planejada | P2 | P-QAc §2, decisão 61 |
 | MEL-037 | Nomenclatura ID controle, Número e Cliente (QA-01) | CLI | Aguardando homologação | P1 | P-QA §2 |
 | MEL-038 | Apelido do cliente | CLI | Aguardando homologação | P1 | P-QA §2, decisão 58 |
@@ -160,10 +160,10 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-068 | Preservação sanitizada das solicitações | GOV | Homologada (aceite pela decisão 72; sem interface; concluída ao integrar na master) | P2 | auditoria P-MEL, P-MEL2b §3 |
 | MEL-069 | Gestão de usuários e papéis | SEG | Planejada (decisão 75; depende de MEL-046) | P4 | P-AVAL §2 |
 | MEL-070 | Área exclusiva do laboratório, controlada pelo backend | UX | Planejada (decisão 78; onda 2, com o menu novo) | P2 | P-AVAL §6 |
-| MEL-071 | Assuntos cadastrados em atendimento: origem, ID real e situação | ASS | Em implementação (lote 01) | P2 | P-LOTE01 QA-03 (2026-12-16) |
-| MEL-072 | Caixa global "Enviar aviso padrão ao encaminhar" | POL | Em implementação (lote 01) | P2 | P-LOTE01 QA-04 (2026-12-16) |
-| MEL-073 | Classificações explicadas em três grupos; conhecimento de cliente | POL | Em implementação (lote 01) | P2 | P-LOTE01 QA-05 (2026-12-16) |
-| MEL-074 | Validade máxima e individual com controles claros | POL | Em implementação (lote 01) | P2 | P-LOTE01 QA-06 (2026-12-16) |
+| MEL-071 | Assuntos cadastrados em atendimento: origem, ID real e situação | ASS | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-03 (2026-12-16) |
+| MEL-072 | Caixa global "Enviar aviso padrão ao encaminhar" | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-04 (2026-12-16) |
+| MEL-073 | Classificações explicadas em três grupos; conhecimento de cliente | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-05 (2026-12-16) |
+| MEL-074 | Validade máxima e individual com controles claros | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-06 (2026-12-16) |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -951,6 +951,7 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - P3 e P4 depois da avaliação.
 - 2026-12-14 (P-AVAL): decisões 74 a 79 (U1 a U6); CF-7 resolvido; MEL-069 e MEL-070 criados; MEL-007, 010, 016, 024, 045 e 062 atualizados; regra de leitura da política em `governanca-conhecimento.md` (U3); MEL-067 (registros desatualizados) tratado.
 - 2026-12-16 (P-LOTE01, QA Lote 01): implementação imediata autorizada pelo Victor, sobre a pilha existente (#16 a #19), sem reorganizar o menu e sem iniciar outras ondas. Isso antecipa MEL-012, MEL-013 e MEL-015 (onda 4) e MEL-035 (onda 3), dispensando por instrução explícita a avaliação da onda 1 e a homologação prévia do QA-01 e do QA-02 (CF-5). MEL-071 a MEL-074 criados; complementos em MEL-012, 013, 015 e 035. Marco `feat/qa-lote01`.
+- 2026-12-16 (conclusão técnica do QA Lote 01): MEL-012, MEL-071, MEL-072, MEL-073 e MEL-074 passam a "Aguardando homologação"; MEL-013, MEL-015 e MEL-035 também, só na parte entregue no lote. Evidências: plano `qa-lote01.md`, seção 8; revisão final em `revisoes/2026-12-16-qa-lote01.md`; testes do portão, do painel e e2e no laboratório. Falta o uso real pelo Victor.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 

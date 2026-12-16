@@ -169,6 +169,14 @@ describe('QA Lote 01: funções puras', () => {
     expect(definirTratamento(g, ['horario', 'desconto'], 'fora').assuntosExigemHumano).toEqual([]);
   });
 
+  it.each([
+    ['Horário', 'horario'], ['  Informações   de processos ', 'informacoes de processos'], ['Ｈｏｒáｒｉｏ', 'horario'],
+    ['Açúcar e Pão', 'acucar e pao'], ['endereço da clínica', 'endereco da clinica'], ['ﬁnanceiro', 'financeiro'],
+    ['CONVÊNIOS', 'convenios'], ['Sábados heqvoxaj', 'sabados heqvoxaj'],
+  ])('paridade com a chave do backend (mesmos casos do teste do backfill): %s', (nome, chave) => {
+    expect(chaveAssunto(nome)).toBe(chave);
+  });
+
   it('chave do assunto ignora largura total e invisíveis, como o backend', () => {
     expect(chaveAssunto('Ｈｏｒáｒｉｏ')).toBe('horario');
     expect(chaveAssunto('hora​rio')).toBe('horario');

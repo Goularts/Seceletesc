@@ -108,18 +108,18 @@ Pendência levada ao Victor no relatório, sem bloquear o marco (comportamento e
 
 ## 6. Plano e critérios de aceitação
 
-- [ ] A1. Migração 0016: catálogo `assuntos` com backfill, vínculo dos itens (na aprovação) e das decisões, função de cadastro fechada, RLS e grants; `perfis_empresa` com versões, administrador e identidade comprovada. Aplicada no laboratório sem recriar o banco.
-- [ ] A2. Chave do catálogo calculada pela mesma função do validador; backfill conferido contra o C#; nome de assunto com domínio restrito nos três pontos de entrada; mesmo assunto nas duas listas recusado pela chave.
-- [ ] A3. Cadastro da empresa: GET e PUT do perfil; só administrador grava; fuso da lista fechada; versão esperada; primeiro uso na tela; fuso usado na data informada ao motor.
-- [ ] A4. Políticas com tags (autônomos, exigem humano, cadastrados em atendimento e outros), painel lateral com Salvar e Remover, seleção múltipla, confirmação de remoção e link para o conhecimento.
-- [ ] A5. Painel e Conhecimento leem os mesmos registros (itens com `assuntoId` e os mesmos avisos de uso); aprovação, revogação e vencimento aparecem nos dois.
-- [ ] A6. Classificação contextual: instrução do motor ajustada; `assunto_id` gravado na decisão; o modelo não cria assunto (teste com assunto fora da lista); sugestão não cria assunto; assunto do catálogo fora da política não entra na lista de assuntos autorizados do contexto nem passa no validador.
-- [ ] A7. Caixas dos tipos de resposta com ajuda; caixa do aviso de encaminhamento; transferência com e sem aviso e aviso na fila cancelado (testes de integração); resposta na fila com assunto retirado da política cancelada no envio.
-- [ ] A8. Classificações em três grupos, com INT e RES sem caixa; bloco do conhecimento de cliente.
-- [ ] A9. Validade máxima com seletor e explicação; validade individual com máximo indicado.
-- [ ] A10. Isolamento entre empresas no catálogo e no perfil; autorização de assunto não amplia escopo de cliente no número.
-- [ ] A11. Testes do portão aprovados; e2e no navegador contra o laboratório real; verificação da classificação contextual com o Ollama.
-- [ ] A12. Revisão final (seguranca, guardiao-regras) registrada com disposição; backlog atualizado (MEL-071 a 074 e complementos); CI verde.
+- [x] A1. Migração 0016: catálogo `assuntos` com backfill, vínculo dos itens (na aprovação) e das decisões, função de cadastro fechada, RLS e grants; `perfis_empresa` com versões, administrador e identidade comprovada. Aplicada no laboratório sem recriar o banco.
+- [x] A2. Chave do catálogo calculada pela mesma função do validador; backfill conferido contra o C#; nome de assunto com domínio restrito nos três pontos de entrada; mesmo assunto nas duas listas recusado pela chave.
+- [x] A3. Cadastro da empresa: GET e PUT do perfil; só administrador grava; fuso da lista fechada; versão esperada; primeiro uso na tela; fuso usado na data informada ao motor.
+- [x] A4. Políticas com tags (autônomos, exigem humano, cadastrados em atendimento e outros), painel lateral com Salvar e Remover, seleção múltipla, confirmação de remoção e link para o conhecimento.
+- [x] A5. Painel e Conhecimento leem os mesmos registros (itens com `assuntoId` e os mesmos avisos de uso); aprovação, revogação e vencimento aparecem nos dois.
+- [x] A6. Classificação contextual: instrução do motor ajustada; `assunto_id` gravado na decisão; o modelo não cria assunto (teste com assunto fora da lista); sugestão não cria assunto; assunto do catálogo fora da política não entra na lista de assuntos autorizados do contexto nem passa no validador.
+- [x] A7. Caixas dos tipos de resposta com ajuda; caixa do aviso de encaminhamento; transferência com e sem aviso e aviso na fila cancelado (testes de integração); resposta na fila com assunto retirado da política cancelada no envio.
+- [x] A8. Classificações em três grupos, com INT e RES sem caixa; bloco do conhecimento de cliente.
+- [x] A9. Validade máxima com seletor e explicação; validade individual com máximo indicado.
+- [x] A10. Isolamento entre empresas no catálogo e no perfil; autorização de assunto não amplia escopo de cliente no número.
+- [x] A11. Testes do portão aprovados; e2e no navegador contra o laboratório real; verificação da classificação contextual com o Ollama.
+- [x] A12. Revisão final (seguranca, guardiao-regras) registrada com disposição; backlog atualizado (MEL-071 a 074 e complementos); CI verde.
 
 ## 7. Agentes
 
@@ -130,4 +130,18 @@ Pendência levada ao Victor no relatório, sem bloquear o marco (comportamento e
 
 ## 8. Evidências
 
+- **Portão** (`node ferramentas\portao\testar.cjs`, Release, sobre o código final): domínio 364, arquitetura 11, integração 794, todos aprovados. Inclui os 27 testes de `QaLote01Testes` e os de `QaLote01DominioTestes`; regressões REG-035 e REG-036.
+- **Painel** (`npx vitest run`): 104 testes aprovados; lint e `tsc` limpos.
+- **Migrações:** 0016 ensaiada sobre uma cópia do banco do laboratório num contêiner descartável (17 assuntos, itens aprovados vinculados, rejeitado e pendente sem vínculo) e aplicada pelo `preparar`, sem recriar o banco; 0017 (gatilho do vínculo, revisão final) aplicada da mesma forma. Dados do laboratório preservados.
+- **Navegador contra o laboratório real** (`npx playwright test e2e/qa-lote01.spec.ts`): 3/3 (cadastro no primeiro uso na segunda empresa fictícia, leitura pelo atendente, etiquetas com ID, painel lateral, lote, seção do QA-03, aviso, classificações e validade, link para o mesmo item no Conhecimento). Nada publicado: rascunho descartado. Regressão da interface (`e2e/laboratorio.spec.ts`): 12 aprovados, 2 pulados (exigem motor simulado ou interface compilada).
+- **Classificação contextual com o Ollama (qwen3:8b):** "Vocês atendem sábado?" classificada como `horario`; `decisoes_envio.assunto_id` gravado com o ID do catálogo; resposta aprovada pelo validador com a fonte aprovada.
+- **Mesmos registros nas duas telas:** o item traz `assuntoId` e os mesmos avisos de uso em Conhecimento e Políticas (teste de integração `Orientacao_nao_cadastra_assunto_e_a_aprovacao_cadastra_e_vincula` e e2e com o link `#/conhecimento/<id>`).
+- **Regra do produto:** linha do aviso de encaminhamento em `operacao-chatbot.md`, editada com a confirmação de `docs/business-rules/**`.
+- **Revisão final:** `docs/desenvolvimento/revisoes/2026-12-16-qa-lote01.md` (guardião APROVADO; seguranca sem alto), todas as disposições registradas.
+
 ## 9. Problemas e retrabalho
+
+- Migração 0016 falhava no backfill sob RLS forçado (validação de chave estrangeira sem empresa na sessão): corrigido com o padrão da 0007 antes de aplicar em qualquer banco persistente.
+- Achados da revisão final (RT-018): seção do QA-03 com sugestões pendentes, esclarecimento sem reconferência do assunto, gatilho sem a transição da aprovação, entre outros; todos corrigidos antes do PR (0017 para o banco).
+- Limites que continuam: não há renomear assunto; o detector não reconhece nome de pessoa; a pertinência da classificação não é determinística (o validador é a barreira); decisões anteriores à migração não têm `assunto_id`; a correspondência nome × chave no vínculo é conferida no C#.
+- Pendência com o Victor (seção 5): ampliar ou retirar a validade máxima devolve ao uso, sem reavaliação, o item que estava fora só pelo prazo.

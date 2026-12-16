@@ -42,6 +42,12 @@ public static class NomeAssunto
             }
         }
 
+        // A normalização (NFKC) pode alongar o nome ("ﬀ" vira "ff"): o catálogo guarda a chave com até 100 caracteres.
+        if (Chave(aparado).Length > TamanhoMaximo)
+        {
+            return $"assunto com mais de {TamanhoMaximo} caracteres depois de normalizado";
+        }
+
         if (aparado.Contains(',', StringComparison.Ordinal))
         {
             return "assunto não pode ter vírgula";

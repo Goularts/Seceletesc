@@ -286,7 +286,7 @@ function ResumoPublicacao({ carga, form, resumo, children }: { carga: Carga; for
         </p>
       )}
       {resumo.reduzValidade && (
-        <p className="aviso-amplia" role="note">A validade máxima ficou menor ou passou a existir: o conhecimento aprovado que passar do novo prazo sai de uso até a reavaliação humana.</p>
+        <p className="aviso-amplia" role="note">A validade máxima ficou menor ou passou a existir: o conhecimento aprovado cuja validade passar do novo prazo deixa de ser usado (volta se o prazo for ampliado ou retirado).</p>
       )}
       {resumo.diferencas.length > 0 ? (
         <table className="tabela compacta">

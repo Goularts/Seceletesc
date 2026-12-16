@@ -30,6 +30,11 @@ public sealed class ServicoCadastro(NpgsqlDataSource dataSourceSupervisao)
 {
     public const int TamanhoMaximoNome = 120;
 
+    /// <summary>Mesma regra do nome de assunto: sem controle, formatação (bidi, largura zero) nem separadores de linha.</summary>
+    private static bool InvisivelOuControle(char c) => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+        is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format
+        or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator;
+
     private readonly ExecutorTenant _executor = new(dataSourceSupervisao);
 
     /// <summary>Qualquer papel da empresa vê qual empresa está em uso e se o cadastro já foi feito.</summary>
@@ -59,7 +64,7 @@ public sealed class ServicoCadastro(NpgsqlDataSource dataSourceSupervisao)
         }
 
         var nome = nomeFantasia?.Trim() ?? string.Empty;
-        if (nome.Length is 0 or > TamanhoMaximoNome || nome.Any(char.IsControl))
+        if (nome.Length is 0 or > TamanhoMaximoNome || nome.Any(InvisivelOuControle))
         {
             return ResultadoOperacao.Invalida($"nome fantasia obrigatório, com até {TamanhoMaximoNome} caracteres");
         }

@@ -63,6 +63,56 @@ public sealed class QaLote01Testes(BancoFixture banco)
         // O catálogo e o histórico são do administrador.
         Assert.Equal(HttpStatusCode.Forbidden, (await atendente.GetAsync("/supervisao/assuntos")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await atendente.GetAsync("/supervisao/politica/versoes")).StatusCode);
+        var (_, chaveSupervisor) = await amb.CriarUsuarioAsync(PapelSupervisao.Supervisor);
+        var supervisor = api.Cliente(chaveSupervisor);
+        Assert.Equal(HttpStatusCode.Forbidden, (await supervisor.GetAsync("/supervisao/assuntos")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await supervisor.GetAsync("/supervisao/politica/versoes")).StatusCode);
+
+        // O vínculo não muda depois de gravado, nem por UPDATE direto (revisão final, seguranca 3 e 6).
+        await using var dono = new NpgsqlConnection(banco.ConnectionStringAdmin);
+        await dono.OpenAsync();
+        foreach (var sql in new[] { $"update itens_conhecimento set assunto_id = null where id = '{item}'", $"update itens_conhecimento set assunto_id = '{Guid.NewGuid()}' where id = '{item}'" })
+        {
+            Assert.Equal("P0001", await SoGatilhoDoVinculoAsync(dono, sql));
+        }
+    }
+
+    /// <summary>
+    /// Executa o UPDATE só com o gatilho do vínculo ligado (os outros gatilhos da tabela rodam antes e exigiriam empresa e
+    /// identidade na sessão), numa transação desfeita no fim: nada muda para os outros testes.
+    /// </summary>
+    private static async Task<string?> SoGatilhoDoVinculoAsync(NpgsqlConnection dono, string sql)
+    {
+        await using var tx = await dono.BeginTransactionAsync();
+        await using (var prepara = new NpgsqlCommand("alter table itens_conhecimento disable trigger user; alter table itens_conhecimento enable trigger tg_itens_zassunto;", dono, tx))
+        {
+            await prepara.ExecuteNonQueryAsync();
+        }
+
+        await using var cmd = new NpgsqlCommand(sql, dono, tx);
+        var erro = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        await tx.RollbackAsync();
+        return erro.SqlState;
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-17")]
+    public async Task Banco_so_vincula_assunto_na_transicao_da_aprovacao()
+    {
+        // Item aprovado ainda sem vínculo: um UPDATE solto, sem nova versão vigente, não o liga a um assunto qualquer.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        await using var api = amb.Api();
+        Assert.Equal(HttpStatusCode.OK, (await PublicarAsync(api.Cliente(amb.ChaveSupervisor), 1, ["horario", "precos"], ["desconto"])).StatusCode);
+        var fonte = await amb.ConhecimentoAsync("horario", Horario);
+        await using var dono = new NpgsqlConnection(banco.ConnectionStringAdmin);
+        await dono.OpenAsync();
+        await using (var limpa = new NpgsqlCommand($"alter table itens_conhecimento disable trigger user; update itens_conhecimento set assunto_id = null where id = '{fonte.ItemId}'; alter table itens_conhecimento enable trigger user;", dono))
+        {
+            await limpa.ExecuteNonQueryAsync();
+        }
+
+        var outro = await amb.ConsultarAsync<Guid>("select id from assuntos where tenant_id = @tenant and chave = 'precos'");
+        Assert.Equal("P0001", await SoGatilhoDoVinculoAsync(dono, $"update itens_conhecimento set assunto_id = '{outro}' where id = '{fonte.ItemId}'"));
     }
 
     [Fact]
@@ -236,7 +286,7 @@ public sealed class QaLote01Testes(BancoFixture banco)
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
         var numero = await amb.NumeroAsync();
-        var conversa = await amb.ConversaNaFilaAsync(Horario);
+        var conversa = await amb.ConversaAtendidaPelaIaAsync(Horario);
         var cliente = await amb.ConsultarAsync<Guid>($"select cliente_id from conversas where id = '{conversa}'");
         await using var api = amb.Api();
         var admin = api.Cliente(amb.ChaveSupervisor);
@@ -252,6 +302,11 @@ public sealed class QaLote01Testes(BancoFixture banco)
 
         Assert.Equal(ResultadoProcessamento.Transferida, r); // citar o item de outro cliente é bloqueado
         Assert.DoesNotContain(motor.Contextos.Single().Conhecimentos, k => k.Assunto == "retorno");
+
+        // Controle positivo (revisão final, guardiao 4): o próprio cliente, no mesmo número, recebe o item.
+        var dono = new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, "O retorno sai em dois dias úteis.", "retorno")));
+        await amb.Orquestrador(dono).ProcessarAsync(amb.Mensagem("Quando sai meu retorno?"));
+        Assert.Contains(dono.Contextos.Single().Conhecimentos, k => k.Assunto == "retorno");
         Assert.Equal(0L, await amb.ContarAsync("outbox o join decisoes_envio d on d.id = o.decisao_id and d.tipo = 'resposta' join conversas c on c.id = o.conversa_id join clientes cl on cl.id = c.cliente_id where o.tenant_id = @tenant and cl.wa_id = '5548999990003'"));
     }
 
@@ -346,6 +401,26 @@ public sealed class QaLote01Testes(BancoFixture banco)
         Assert.Equal(ResultadoCiclo.Cancelada, ciclo);
         Assert.Empty(amb.Gateway.Enviadas);
         Assert.Equal("assunto da fonte deixou de ser autorizado na política", await amb.ConsultarAsync<string>("select motivo from outbox where tenant_id = @tenant"));
+        Assert.Equal("TransferenciaPendente", await amb.EstadoConversaAsync());
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-9")]
+    public async Task Esclarecimento_na_fila_nao_sai_se_o_assunto_passar_a_exigir_humano()
+    {
+        // Revisão final (guardiao 3): assunto que exige humano não é esclarecido, nem na corrida entre decisão e envio.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        await using var api = amb.Api();
+        var admin = api.Cliente(amb.ChaveSupervisor);
+        Assert.Equal(HttpStatusCode.OK, (await PublicarAsync(admin, 1, ["horario", "precos"], ["desconto"])).StatusCode);
+        var json = JsonSerializer.Serialize(new { tipo = "esclarecimento", intencao = "outro", texto = "Entendi. Qual dia você quer saber?", fontes = Array.Empty<string>(), assunto = "horario" });
+        Assert.Equal(ResultadoProcessamento.RespostaEnfileirada, await amb.Orquestrador(new MotorFalso(_ => Task.FromResult(json))).ProcessarAsync(amb.Mensagem("vocês abrem?")));
+        Assert.NotNull(await amb.ConsultarAsync<Guid?>("select assunto_id from decisoes_envio where tenant_id = @tenant and tipo = 'resposta'"));
+
+        Assert.Equal(HttpStatusCode.OK, (await PublicarAsync(admin, 2, ["precos"], ["desconto", "horario"])).StatusCode);
+        Assert.Equal(ResultadoCiclo.Cancelada, await amb.Worker().ProcessarProximoAsync());
+        Assert.Empty(amb.Gateway.Enviadas);
+        Assert.Equal("assunto do esclarecimento passou a exigir humano", await amb.ConsultarAsync<string>("select motivo from outbox where tenant_id = @tenant"));
         Assert.Equal("TransferenciaPendente", await amb.EstadoConversaAsync());
     }
 

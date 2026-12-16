@@ -38,6 +38,14 @@ public sealed class QaLote01DominioTestes
     }
 
     [Fact]
+    [Trait("Regra", "INV-9")]
+    public void Nome_que_passa_do_limite_depois_de_normalizado_e_recusado()
+    {
+        // Revisão final (seguranca 4): "ﬀ" vira "ff" na NFKC; a chave do catálogo tem até 100 caracteres.
+        Assert.NotNull(NomeAssunto.Problema(new string('\uFB00', 60)));
+    }
+
+    [Fact]
     public void Todos_os_fusos_permitidos_resolvem_neste_ambiente()
     {
         FusosHorarios.ConferirTodos();

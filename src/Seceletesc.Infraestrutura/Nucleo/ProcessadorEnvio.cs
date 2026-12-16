@@ -283,6 +283,21 @@ public sealed class ProcessadorEnvio(
             if (item.TipoResposta is "social" or "esclarecimento")
             {
                 var permitido = item.TipoResposta == "social" ? politica.RespostaSocialPermitida : politica.EsclarecimentoPermitido;
+
+                // Assunto que exige humano não é esclarecido (operacao-chatbot, seção 3): se o assunto gravado na decisão
+                // passou a exigir humano depois dela, a pergunta não sai (revisão final do QA Lote 01, guardiao 3).
+                if (permitido && item.TipoResposta == "esclarecimento" && item.DecisaoId is { } decisao)
+                {
+                    await using var assunto = RepositorioNucleo.Cmd(c, tx,
+                        "select a.nome from decisoes_envio d join assuntos a on a.tenant_id = d.tenant_id and a.id = d.assunto_id where d.id = @d");
+                    assunto.Parameters.AddWithValue("d", decisao);
+                    if (await assunto.ExecuteScalarAsync(ct).ConfigureAwait(false) is string nome
+                        && politica.AssuntosExigemHumano.Any(x => Dominio.Assuntos.NomeAssunto.Chave(x) == Dominio.Assuntos.NomeAssunto.Chave(nome)))
+                    {
+                        return new("assunto do esclarecimento passou a exigir humano", "assunto_exige_humano", Transferir: true);
+                    }
+                }
+
                 return item.FontesCitadas.Count == 0 && permitido
                     ? (conversa.DentroDaJanela24h(agora) ? null : foraDaJanela)
                     : new("tipo de resposta não permitido no envio", "tipo_nao_permitido", Transferir: true);

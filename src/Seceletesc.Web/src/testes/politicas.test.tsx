@@ -53,7 +53,9 @@ function servidor(papel: string, opcoes: { politica?: Resposta; puts?: Resposta[
       return json(200, [
         { id: 'aaaaaaaa-0000-4000-8000-000000000001', assunto: 'processos', status: 'Aprovado', expirado: false, avisosUsoIa: ['assunto_nao_autonomo'] },
         { id: 'aaaaaaaa-0000-4000-8000-000000000002', assunto: 'sugestao-do-cliente', status: 'Rev', expirado: false },
-        { id: ITEM_PRAZO, assunto: 'Prazo de retorno', status: 'Aprovado', expirado: false, nasceuEmAtendimento: true, escopoTipo: 'Cliente', classificacoes: ['Cliente'], validoAte: '2027-01-10T00:00:00Z', avisosUsoIa: ['assunto_nao_autonomo'] },
+        { id: 'aaaaaaaa-0000-4000-8000-000000000003', assunto: 'Retorno da Maria Souza', status: 'Rev', expirado: false, nasceuEmAtendimento: true, assuntoId: null },
+        { id: 'aaaaaaaa-0000-4000-8000-000000000004', assunto: 'Assunto rejeitado', status: 'Rejeitado', expirado: false, nasceuEmAtendimento: true, assuntoId: null },
+        { id: ITEM_PRAZO, assunto: 'Prazo de retorno', status: 'Aprovado', expirado: false, nasceuEmAtendimento: true, assuntoId: ID_PRAZO, escopoTipo: 'Cliente', classificacoes: ['Cliente'], validoAte: '2027-01-10T00:00:00Z', avisosUsoIa: ['assunto_nao_autonomo'] },
       ]);
     }
     return json(404, null);
@@ -169,6 +171,19 @@ describe('Políticas', () => {
     expect(screen.getByRole('button', { name: 'Revisar e publicar' })).toBeDisabled();
     await u.click(within(lateral).getByRole('radio', { name: 'A IA responde sozinha' }));
     expect(within(lateral).getByText(/autorizar faz o/)).toBeInTheDocument();
+    // Autorizar assunto de atendimento exige ciência explícita antes de salvar no rascunho.
+    expect(within(lateral).getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    await u.click(within(lateral).getByRole('checkbox', { name: /Confirmo que o nome deste assunto/ }));
+    expect(within(lateral).getByRole('button', { name: 'Salvar' })).toBeEnabled();
+  });
+
+  it('QA-03: sugestão pendente ou rejeitada de atendimento não vira etiqueta; pendente aparece só como contagem', async () => {
+    servidor('Administrador');
+    await abrir('Administrador');
+    await screen.findByRole('region', { name: 'Assuntos que a IA responde sozinha cadastrados em atendimento' });
+    expect(screen.queryByRole('button', { name: /Maria Souza/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Assunto rejeitado/ })).toBeNull();
+    expect(screen.getByTestId('pendentes-atendimento')).toHaveTextContent('1 sugestão de atendimento aguarda');
   });
 
   it('seleção múltipla esconde o painel individual e remove em lote só com confirmação', async () => {
