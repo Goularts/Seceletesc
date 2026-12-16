@@ -101,10 +101,10 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-009 | Página de Políticas para o administrador | POL | Aguardando homologação | P1 | P-POL |
 | MEL-010 | Leitura da política por todos os papéis da empresa | POL | Planejada (API já conforme, decisão 73; falta a tela de leitura, desenho na onda 1) | P3 | revisão politicas-painel (S11), P-MEL2b §4 |
 | MEL-011 | Calibragem dos termos de compromisso no piloto | POL | Registrada | P4 | decisões 20 e 25 |
-| MEL-012 | Catálogo de assuntos com identificador único | ASS | Planejada (conceito) | P3 | P-ABR §5, decisão 64 |
-| MEL-013 | Configuração por assunto sem prompt técnico | ASS | Registrada | P3 | P-QA §4, P-MEL §9, pergunta de 2026-12-08 |
+| MEL-012 | Catálogo de assuntos com identificador único | ASS | Em implementação (lote 01, `feat/qa-lote01`) | P2 | P-ABR §5, decisão 64, P-LOTE01 QA-02 |
+| MEL-013 | Configuração por assunto sem prompt técnico | ASS | Em implementação (parcial: painel do assunto no lote 01) | P2 | P-QA §4, P-MEL §9, pergunta de 2026-12-08, P-LOTE01 QA-02 |
 | MEL-014 | Avisos de encaminhamento por assunto | ASS | Planejada (conceito) | P3 | P-QA §4 |
-| MEL-015 | Assunto visível: sugerido pela IA × confirmado por humano | ASS | Planejada (conceito) | P3 | P-QA §4 |
+| MEL-015 | Assunto visível: sugerido pela IA × confirmado por humano | ASS | Em implementação (parcial: classificação contextual e auditoria no lote 01) | P3 | P-QA §4, P-LOTE01 QA-02 |
 | MEL-016 | Prioridade por assunto | ASS | Planejada (decisão 76; estratégia no planejamento) | P3 | P-QA §4, P-AVAL §4 |
 | MEL-017 | Esclarecimento configurável por assunto | ASS | Registrada | P3 | P-QA §4 |
 | MEL-018 | Conhecimento por assunto com histórico, edição, aprovação e revogação (QA-02) | CON | Aguardando homologação | P1 | P-QA §3.1, §3.2 |
@@ -124,7 +124,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-032 | Retomada: responder mensagens do período humano? | SUP | Aguardando decisão | P3 | pendência de project-context |
 | MEL-033 | Mensagens que não são texto (mídia, áudio, edição) | SUP | Aguardando decisão | P3 | pendência de project-context |
 | MEL-034 | Mensagem após a liberação com horário anterior | SUP | Aguardando decisão | P4 | pendência de project-context (F4.5) |
-| MEL-035 | Minha empresa (QA-01A) | EMP | Planejada | P2 | P-QAc §1, decisão 60 |
+| MEL-035 | Minha empresa (QA-01A) | EMP | Em implementação (parcial: cadastro obrigatório no lote 01) | P2 | P-QAc §1, decisão 60, P-LOTE01 QA-01 |
 | MEL-036 | Números de atendimento (QA-01B), com apelido do número nas telas | NUM | Planejada | P2 | P-QAc §2, decisão 61 |
 | MEL-037 | Nomenclatura ID controle, Número e Cliente (QA-01) | CLI | Aguardando homologação | P1 | P-QA §2 |
 | MEL-038 | Apelido do cliente | CLI | Aguardando homologação | P1 | P-QA §2, decisão 58 |
@@ -160,6 +160,10 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-068 | Preservação sanitizada das solicitações | GOV | Homologada (aceite pela decisão 72; sem interface; concluída ao integrar na master) | P2 | auditoria P-MEL, P-MEL2b §3 |
 | MEL-069 | Gestão de usuários e papéis | SEG | Planejada (decisão 75; depende de MEL-046) | P4 | P-AVAL §2 |
 | MEL-070 | Área exclusiva do laboratório, controlada pelo backend | UX | Planejada (decisão 78; onda 2, com o menu novo) | P2 | P-AVAL §6 |
+| MEL-071 | Assuntos cadastrados em atendimento: origem, ID real e situação | ASS | Em implementação (lote 01) | P2 | P-LOTE01 QA-03 (2026-12-16) |
+| MEL-072 | Caixa global "Enviar aviso padrão ao encaminhar" | POL | Em implementação (lote 01) | P2 | P-LOTE01 QA-04 (2026-12-16) |
+| MEL-073 | Classificações explicadas em três grupos; conhecimento de cliente | POL | Em implementação (lote 01) | P2 | P-LOTE01 QA-05 (2026-12-16) |
+| MEL-074 | Validade máxima e individual com controles claros | POL | Em implementação (lote 01) | P2 | P-LOTE01 QA-06 (2026-12-16) |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -336,6 +340,16 @@ Campos comuns: a **evidência** é o código ou o commit; os **testes** são os 
 - Origem: decisões 20 e 25: calibrar no piloto pelos bloqueios por motivo; os termos padrão não podem ser removidos.
 - Dependência: MEL-064 (piloto) e os indicadores de bloqueio (MEL-043).
 
+**MEL-072: caixa global do aviso de encaminhamento (QA-04)**
+- Solicitação (P-LOTE01 QA-04): "Enviar aviso padrão ao cliente quando o atendimento for encaminhado". Ligada: só o texto aprovado. Desligada: não envia, mas encaminha e sinaliza normalmente, sem ruído de bloqueio.
+- Compatível com as decisões 7, 25 e 66 (só restringe). Ausente na política = ligada (comportamento anterior preservado). Relacionado: MEL-014.
+
+**MEL-073: classificações explicadas (QA-05)**
+- Solicitação (P-LOTE01 QA-05): nomes completos e ajuda; separar autorizáveis, com condições adicionais (CLI, NEG, EXC; decisão 22) e permanentemente proibidas (INT, RES, sem caixa); caixa marcada = autorizada se as demais condições forem atendidas; explicar o conhecimento de cliente (existência × autorização), sem duplicar a autorização nem mudar o significado das classificações.
+
+**MEL-074: validade clara (QA-06)**
+- Solicitação (P-LOTE01 QA-06): distinguir validade individual (seletor de data), limite máximo por classificação (unidade, explicação, valor vigente, efeito) e restrições obrigatórias; sem controles incrementais inadequados. Base: decisões 28 e 32 (não retroage na aprovação; o que passar do novo prazo sai de uso até reavaliação).
+
 ### Assuntos e tratamentos (QA-03)
 
 O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da homologação do QA-01 e do QA-02. Separação de responsabilidades aprovada no mesmo pedido:
@@ -379,6 +393,16 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Solicitação: proposta de configuração por assunto, com validação pelo provedor real (P-QA §4).
 - Hoje: liga e desliga para a empresa inteira, com no máximo 2 seguidos (decisão 65; CF-1).
 - Dependências: MEL-012 e MEL-006 homologada.
+
+**Complementos do P-LOTE01 (2026-12-16), QA-02 e QA-03:**
+- MEL-012: Políticas e Conhecimento leem o mesmo registro de assunto (identidade no catálogo, tratamento na política, conteúdo no conhecimento), sem cópia nem sincronização visual. Antecipado por instrução do Victor, sem a avaliação da onda 1.
+- MEL-013: assuntos como tags; seleção individual abre painel lateral com Salvar e Remover; seleção múltipla mostra só ações em lote; remoção com confirmação e auditoria, sem apagar conhecimento; histórico do tratamento. Aviso e esclarecimento por assunto continuam em MEL-014 e MEL-017.
+- MEL-015: o modelo identifica o assunto pelo significado da mensagem e do contexto elegível ("Vocês atendem sábado?" → horário), só entre os assuntos cadastrados; nunca cria assunto; a decisão grava o assunto do catálogo e os conhecimentos usados. Dado derivado da conversa, sujeito à MEL-047.
+
+**MEL-071: assuntos cadastrados em atendimento (QA-03)**
+- Solicitação (P-LOTE01 QA-03): investigar os "assuntos do conhecimento fora das listas"; seção própria "Assuntos que a IA responde sozinha cadastrados em atendimento", com tags identificadas pelo ID real e o nome; mostrar quais estão autorizados, dependem de autorização, exigem humano ou não podem ser usados; clicar não autoriza; respeitar o escopo original.
+- Diagnóstico (2026-12-16): os nomes com sufixo numérico ou aleatório vieram do e2e `qa-conhecimento.spec.ts`, executado contra o laboratório em 2026-12-14 por orientação interna; escopos diferentes (cliente no número, atendimento, empresa). Sem catálogo, só o item de conhecimento tinha ID.
+- Dependência: MEL-012. Relacionados: MEL-005, MEL-015, MEL-062 (R4).
 
 ### Gestão do conhecimento
 
@@ -524,6 +548,7 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Dependências:
   - homologação do QA-01 e do QA-02;
   - o fuso da empresa substitui o fuso global da configuração usado pela IA (limite registrado na mvp-ia).
+- Complemento (P-LOTE01 QA-01, 2026-12-16): bloco "Cadastro da empresa" no primeiro acesso do administrador, separado dos atendimentos, com nome fantasia e fuso obrigatórios e a empresa em uso identificada; sem recadastro a cada acesso, sem criar empresa pela tela e sem virar conhecimento. Antecipado por instrução do Victor; os complementares (razão social, CNPJ, logotipo etc.) continuam pendentes.
 
 **MEL-036: Números de atendimento (QA-01B)**
 - Decisão 61. Desenho: seção 3. Marco previsto: `feat/qa-01b-numeros`.
@@ -925,6 +950,7 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - protótipos P1 e P2 entregues para avaliação (MEL-024);
   - P3 e P4 depois da avaliação.
 - 2026-12-14 (P-AVAL): decisões 74 a 79 (U1 a U6); CF-7 resolvido; MEL-069 e MEL-070 criados; MEL-007, 010, 016, 024, 045 e 062 atualizados; regra de leitura da política em `governanca-conhecimento.md` (U3); MEL-067 (registros desatualizados) tratado.
+- 2026-12-16 (P-LOTE01, QA Lote 01): implementação imediata autorizada pelo Victor, sobre a pilha existente (#16 a #19), sem reorganizar o menu e sem iniciar outras ondas. Isso antecipa MEL-012, MEL-013 e MEL-015 (onda 4) e MEL-035 (onda 3), dispensando por instrução explícita a avaliação da onda 1 e a homologação prévia do QA-01 e do QA-02 (CF-5). MEL-071 a MEL-074 criados; complementos em MEL-012, 013, 015 e 035. Marco `feat/qa-lote01`.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 
