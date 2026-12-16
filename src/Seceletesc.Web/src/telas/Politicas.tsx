@@ -54,6 +54,9 @@ function EditorPolitica() {
   const [confirmando, setConfirmando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [retorno, setRetorno] = useState<Retorno | null>(null);
+  // QA-07: coluna direita da página, onde abre o painel do assunto (ou as ações em lote) quando há seleção.
+  const [lateral, setLateral] = useState<HTMLDivElement | null>(null);
+  const [selecionados, setSelecionados] = useState(0);
 
   /** Política vigente; a falha volta para quem chamou (na abertura vira erro da tela; depois, aviso sem perder o rascunho). */
   const carregar = useCallback(async (): Promise<Carga | Resultado<unknown>> => {
@@ -144,6 +147,7 @@ function EditorPolitica() {
   const podePublicar = erros.length === 0 && (primeira || resumo.diferencas.length > 0);
 
   return (
+    <div className={`pagina-politicas${selecionados > 0 ? ' com-lateral' : ''}`}>
     <div className="grade-politicas">
       <Painel titulo={<>Políticas da empresa {primeira ? <Selo cor="atencao">sem política</Selo> : <Mono>v{carga.versao}</Mono>}</>}>
         <p className="nota">
@@ -159,6 +163,8 @@ function EditorPolitica() {
         conhecimentos={conhecimentos}
         versoes={versoes}
         aoMudar={(f) => mudarVarios(f)}
+        lateral={lateral}
+        aoMudarSelecao={setSelecionados}
       />
 
       <Painel titulo="Tipos de resposta e aviso">
@@ -264,6 +270,8 @@ function EditorPolitica() {
           </>
         )}
       </Painel>
+    </div>
+    <div className="politicas-lateral" ref={setLateral} data-testid="politicas-lateral" />
     </div>
   );
 }

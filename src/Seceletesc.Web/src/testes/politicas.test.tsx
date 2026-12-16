@@ -157,6 +157,51 @@ describe('Políticas', () => {
     expect(screen.getByRole('button', { name: 'Revisar e publicar' })).toBeDisabled();
   });
 
+  it('QA-07: o painel abre na coluna lateral da página (fora do bloco de assuntos); lote também; fechar libera o espaço', async () => {
+    servidor('Administrador');
+    await abrir('Administrador');
+    const u = userEvent.setup();
+    const coluna = await screen.findByTestId('politicas-lateral');
+    const pagina = coluna.parentElement!;
+    expect(coluna).toBeEmptyDOMElement();
+    expect(pagina).not.toHaveClass('com-lateral');
+    const blocoAssuntos = screen.getByRole('heading', { name: 'Assuntos' }).closest('section')!;
+
+    await u.click(await screen.findByRole('button', { name: /horario/ }));
+    const painel = within(coluna).getByRole('complementary', { name: 'assunto selecionado' });
+    expect(blocoAssuntos).not.toContainElement(painel);
+    expect(pagina).toHaveClass('com-lateral');
+    // Nada sai do painel ao mudar de lugar: autonomia, conhecimento, encaminhamento, esclarecimento e histórico.
+    for (const t of ['autonomia', 'esclarecimento', 'encaminhamento', 'aviso ao cliente']) expect(within(painel).getByText(t)).toBeInTheDocument();
+    expect(within(painel).getByText('Conhecimento relacionado')).toBeInTheDocument();
+    expect(within(painel).getByText('Histórico na política')).toBeInTheDocument();
+
+    await u.click(screen.getByRole('button', { name: /processos/ }));
+    expect(within(coluna).getByRole('complementary', { name: 'ações em lote' })).toBeInTheDocument();
+    expect(within(coluna).queryByRole('complementary', { name: 'assunto selecionado' })).toBeNull();
+
+    await u.click(within(coluna).getByRole('button', { name: 'Limpar seleção' }));
+    expect(coluna).toBeEmptyDOMElement();
+    expect(pagina).not.toHaveClass('com-lateral');
+  });
+
+  it('QA-09: nome do assunto como texto principal e o ID separado, com #, na etiqueta e no painel', async () => {
+    servidor('Administrador');
+    await abrir('Administrador');
+    const u = userEvent.setup();
+    const secao = await screen.findByRole('region', { name: 'Assuntos que a IA responde sozinha cadastrados em atendimento' });
+    const prazo = within(secao).getByRole('button', { name: /Prazo de retorno/ });
+    const nome = prazo.querySelector('.nome-assunto-nome')!;
+    const id = prazo.querySelector('.id-tecnico')!;
+    expect(nome).toHaveTextContent(/^Prazo de retorno$/);
+    expect(id).toHaveTextContent(`#${ID_PRAZO.slice(0, 8)}`);
+    expect(nome).not.toContainElement(id as HTMLElement);
+    await u.click(prazo);
+    const painel = screen.getByRole('complementary', { name: 'assunto selecionado' });
+    expect(within(painel).getByRole('heading', { level: 3, name: 'Prazo de retorno' })).toBeInTheDocument();
+    expect(within(painel).getByText(`#${ID_PRAZO}`)).toBeInTheDocument();
+  });
+
   it('QA-03: assunto nascido em atendimento aparece com ID real e situação; clicar não autoriza; o item abre no Conhecimento', async () => {
     servidor('Administrador');
     await abrir('Administrador');

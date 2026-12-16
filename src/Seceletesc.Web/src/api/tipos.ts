@@ -102,6 +102,8 @@ export interface ResumoConversa {
   clienteId?: string | null;
   /** Apelido do cliente, só para o painel (decisão 58). */
   apelidoCliente?: string | null;
+  /** Primeira mensagem do cliente ainda sem resposta (aviso de encaminhamento não conta); nulo sem pendência (QA Lote 02). */
+  pendenteDesde?: string | null;
 }
 
 export interface MensagemConversa {

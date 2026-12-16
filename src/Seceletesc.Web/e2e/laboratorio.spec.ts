@@ -150,6 +150,7 @@ test.describe('simulador', () => {
 
     await page.getByRole('link', { name: 'Atendimentos' }).click();
     await page.getByRole('link', { name: waId }).first().click({ timeout: 20_000 });
+    await page.getByRole('tab', { name: 'Decisões e envios' }).click();
     const decisoes = page.locator('.painel', { hasText: 'Decisões do backend' });
     await expect(decisoes.locator('.selo-falha').filter({ hasText: /bloquead/i }).first()).toBeVisible({ timeout: 30_000 });
   });
