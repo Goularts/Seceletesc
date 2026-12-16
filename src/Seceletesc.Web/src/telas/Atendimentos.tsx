@@ -85,6 +85,10 @@ export function Atendimentos({ id }: { id: string | null }) {
       {selecionada
         ? <DetalheConversaTela key={selecionada} id={selecionada} />
         : <p className="nota">Selecione um card para abrir o atendimento abaixo do quadro.</p>}
+      <p className="nota">
+        Ordem: primeiro as conversas com mensagem pendente, da espera mais antiga para a mais nova; nova mensagem do cliente não reinicia a espera.
+        A espera conta só respostas enviadas pelo sistema (IA ou painel): o aviso de encaminhamento e respostas dadas fora do sistema não encerram a pendência.
+      </p>
     </div>
   );
 }

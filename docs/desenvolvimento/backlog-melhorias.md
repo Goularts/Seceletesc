@@ -101,8 +101,8 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-009 | Página de Políticas para o administrador | POL | Aguardando homologação | P1 | P-POL |
 | MEL-010 | Leitura da política por todos os papéis da empresa | POL | Planejada (API já conforme, decisão 73; falta a tela de leitura, desenho na onda 1) | P3 | revisão politicas-painel (S11), P-MEL2b §4 |
 | MEL-011 | Calibragem dos termos de compromisso no piloto | POL | Registrada | P4 | decisões 20 e 25 |
-| MEL-012 | Catálogo de assuntos com identificador único | ASS | Aguardando homologação (lote 01, `feat/qa-lote01`) | P2 | P-ABR §5, decisão 64, P-LOTE01 QA-02 |
-| MEL-013 | Configuração por assunto sem prompt técnico | ASS | Aguardando homologação (parcial: painel do assunto no lote 01) | P2 | P-QA §4, P-MEL §9, pergunta de 2026-12-08, P-LOTE01 QA-02 |
+| MEL-012 | Catálogo de assuntos com identificador único | ASS | Aguardando homologação (lote 01; nome e #id separados no lote 02) | P2 | P-ABR §5, decisão 64, P-LOTE01 QA-02 |
+| MEL-013 | Configuração por assunto sem prompt técnico | ASS | Aguardando homologação (parcial: painel do assunto no lote 01, coluna lateral no lote 02) | P2 | P-QA §4, P-MEL §9, pergunta de 2026-12-08, P-LOTE01 QA-02 |
 | MEL-014 | Avisos de encaminhamento por assunto | ASS | Planejada (conceito) | P3 | P-QA §4 |
 | MEL-015 | Assunto visível: sugerido pela IA × confirmado por humano | ASS | Aguardando homologação (parcial: classificação contextual e auditoria no lote 01) | P3 | P-QA §4, P-LOTE01 QA-02 |
 | MEL-016 | Prioridade por assunto | ASS | Planejada (decisão 76; estratégia no planejamento) | P3 | P-QA §4, P-AVAL §4 |
@@ -115,8 +115,8 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-023 | Escopo por ID controle | CON | Planejada | P3 | decisão 59 |
 | MEL-024 | Planejamento global de UX/UI | UX | Em implementação (desenho aprovado conceitualmente, decisão 79; protótipos P1 e P2 entregues para avaliação em 2026-12-15) | P2 | P-MEL §9, P-MEL2 §8, P-HOM1 §3 a §5 |
 | MEL-025 | Interface do laboratório: navegação, tema, faixa sandbox, componentes | UX | Aguardando homologação | P1 | P-F5 §7 |
-| MEL-026 | Atendimentos em Kanban | ATD | Registrada | P2 | P-MVP §8 (Etapa C) |
-| MEL-027 | Ordenação pela primeira mensagem pendente; busca e filtros no servidor | ATD | Registrada | P2 | P-MVP §9 (Etapa C) |
+| MEL-026 | Atendimentos em Kanban | ATD | Aguardando homologação (lote 02, `feat/qa-lote02`) | P2 | P-MVP §8 (Etapa C) |
+| MEL-027 | Ordenação pela primeira mensagem pendente; busca e filtros no servidor | ATD | Aguardando homologação (parcial: espera e ordem no lote 02; busca e filtros no servidor pendentes) | P2 | P-MVP §9 (Etapa C) |
 | MEL-028 | Simulador de clientes com janelas | ATD | Aguardando homologação | P1 | P-F5 §8 |
 | MEL-029 | Disparador de mensagens e cenários | ATD | Aguardando homologação | P2 | P-F5 §9 |
 | MEL-030 | Central de supervisão na interface | SUP | Aguardando homologação | P1 | P-F5 §10 |
@@ -165,8 +165,8 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-073 | Classificações explicadas em três grupos; conhecimento de cliente | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-05 (2026-12-16) |
 | MEL-074 | Validade máxima e individual com controles claros | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-06 (2026-12-16) |
 | MEL-075 | Prazo máximo ampliado não devolve conhecimento ao uso sem reavaliação | CON | Planejada | P2 | decisão 80 (2026-12-16) |
-| MEL-076 | Hierarquia tipográfica e visual reutilizável (rótulo × valor, títulos, notas, identificadores) | UX | Planejada (lote 02) | P2 | P-LOTE02 QA-08 |
-| MEL-077 | Supervisão: seis quadros na altura da tela, com rolagem interna | SUP | Planejada (lote 02) | P2 | P-LOTE02 QA-11 |
+| MEL-076 | Hierarquia tipográfica e visual reutilizável (rótulo × valor, títulos, notas, identificadores) | UX | Aguardando homologação (lote 02) | P2 | P-LOTE02 QA-08 |
+| MEL-077 | Supervisão: seis quadros na altura da tela, com rolagem interna | SUP | Aguardando homologação (lote 02) | P2 | P-LOTE02 QA-11 |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -972,6 +972,13 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
 - 2026-12-16 (P-LOTE01, QA Lote 01): implementação imediata autorizada pelo Victor, sobre a pilha existente (#16 a #19), sem reorganizar o menu e sem iniciar outras ondas. Isso antecipa MEL-012, MEL-013 e MEL-015 (onda 4) e MEL-035 (onda 3), dispensando por instrução explícita a avaliação da onda 1 e a homologação prévia do QA-01 e do QA-02 (CF-5). MEL-071 a MEL-074 criados; complementos em MEL-012, 013, 015 e 035. Marco `feat/qa-lote01`.
 - 2026-12-16 (conclusão técnica do QA Lote 01): MEL-012, MEL-071, MEL-072, MEL-073 e MEL-074 passam a "Aguardando homologação"; MEL-013, MEL-015 e MEL-035 também, só na parte entregue no lote. Evidências: plano `qa-lote01.md`, seção 8; revisão final em `revisoes/2026-12-16-qa-lote01.md`; testes do portão, do painel e e2e no laboratório. Falta o uso real pelo Victor.
 - 2026-12-16 (decisão 80): o Victor decidiu que ampliar ou retirar o prazo máximo não devolve conhecimento ao uso sem reavaliação e aprovação humana. Registrado como MEL-075 (Planejada), sem implementação nem bloqueio do reteste. Merges da pilha (#16 a #20) ainda não autorizados; próximo passo: avaliação prática do Victor.
+- 2026-12-16 (P-LOTE02, QA Lote 02): implementação imediata autorizada pelo Victor, empilhada sobre o lote 01 (#20), sem reorganizar a navegação e sem outras ondas. Antecipa o MEL-026 e parte do MEL-027 (onda 2); a dependência "merge do #16" fica dispensada por instrução explícita. Itens:
+  - QA-07 complementa o MEL-013;
+  - QA-09 complementa o MEL-012;
+  - QA-10 entrega o MEL-026 e a espera e a ordem do MEL-027;
+  - QA-08 e QA-11 são novos: MEL-076 e MEL-077.
+- 2026-12-16 (conclusão técnica do QA Lote 02): MEL-026, MEL-076 e MEL-077 passam a "Aguardando homologação". O MEL-027 também, na parte entregue (espera pela primeira mensagem pendente, ordem e limite por estado); a busca e os filtros no servidor continuam pendentes. MEL-012 e MEL-013 recebem os complementos.
+  - Pendência para o Victor (MEL-012, QA-09): o catálogo do laboratório tem 10 assuntos de teste com sufixo aleatório no nome ("Prazo de retorno wpcemihw", "Sábados 1797280115815"), criados pelo e2e em 2026-12-14. Não foram alterados, porque o catálogo é imutável, e "renomear" fundiria assuntos e mudaria vínculos. A causa foi corrigida no e2e, que agora usa nomes fixos ("Teste e2e: …"). Limpar os registros fica como opção, se autorizada.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 

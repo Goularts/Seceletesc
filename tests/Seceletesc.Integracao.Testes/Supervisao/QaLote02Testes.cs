@@ -65,6 +65,52 @@ public sealed class QaLote02Testes(BancoFixture banco)
     }
 
     [Fact]
+    [Trait("Regra", "INV-6")]
+    public async Task Resposta_automatica_enviada_resolve_a_pendencia()
+    {
+        // Revisão final, guardião 2: o caminho da decisão "resposta" (não só o humano).
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        await amb.ConhecimentoAsync("horario", "Atendemos de segunda a sexta, das 9h às 18h.");
+        await amb.Orquestrador(new MotorFalso(ctx => Task.FromResult(MotorFalso.Rascunho(ctx, "Atendemos de segunda a sexta, das 9h às 18h.", "horario"))))
+            .ProcessarAsync(amb.Mensagem("Qual o horário?"));
+        Assert.Equal(AmbientePipeline.Inicio, (await UnicaAsync(amb)).PendenteDesde); // aprovada, ainda na fila
+        Assert.Equal(ResultadoCiclo.Enviada, await amb.Worker().ProcessarProximoAsync());
+
+        var c = await UnicaAsync(amb);
+        Assert.Equal("Automatico", c.Estado);
+        Assert.Null(c.PendenteDesde);
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-10")]
+    public async Task Envio_de_outra_conversa_da_mesma_empresa_nao_resolve()
+    {
+        // Revisão final, guardião 1: o join exige a mesma conversa, não só o mesmo wamid na empresa.
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        var inicio = amb.Relogio.Agora;
+        var orq = amb.Orquestrador(MotorQueTransfere());
+        const string outroCliente = "5548999990201";
+        await orq.ProcessarAsync(amb.Mensagem("Oi") with { WaIdCliente = outroCliente });
+        var outra = await amb.ConsultarAsync<Guid>($"select cv.id from conversas cv join clientes cl on cl.id = cv.cliente_id where cv.tenant_id = @tenant and cl.wa_id = '{outroCliente}'");
+        await amb.Worker().ProcessarProximoAsync();
+        await amb.Supervisao.AssumirAsync(amb.Supervisor, outra);
+        Assert.Equal(SituacaoOperacao.Ok, (await amb.Supervisao.ResponderAsync(amb.Supervisor, outra, "Resposta da outra conversa.")).Situacao);
+        Assert.Equal(ResultadoCiclo.Enviada, await amb.Worker().ProcessarProximoAsync());
+        // O envio da outra conversa passa a ter um wamid que só a saída desta conversa usa.
+        var wamid = "wamid.outra.conversa." + Guid.NewGuid();
+        // Montagem do cenário só no teste: o envio enviado é imutável, então os gatilhos ficam desligados só nesta transação.
+        await banco.ConsultarComoAdminAsync($"begin; set local session_replication_role = replica; update outbox set wamid = '{wamid}' where tenant_id = '{amb.TenantId}' and conversa_id = '{outra}' and autor_id is not null; commit;");
+
+        await orq.ProcessarAsync(amb.Mensagem("Quero falar com alguém."));
+        var conversa = await amb.ConsultarAsync<Guid>($"select cv.id from conversas cv join clientes cl on cl.id = cv.cliente_id where cv.tenant_id = @tenant and cl.wa_id = '{AmbientePipeline.WaCliente}'");
+        await banco.ConsultarComoAdminAsync(
+            $"insert into mensagens (id, tenant_id, conversa_id, direcao, texto_mascarado, wamid, ocorrida_em) values ('{Guid.NewGuid()}', '{amb.TenantId}', '{conversa}', 'saida', 'x', '{wamid}', '{inicio.AddMinutes(1):O}')");
+
+        var lista = await amb.Supervisao.ListarConversasAsync(amb.Supervisor, null);
+        Assert.Equal(inicio, lista.Single(c => c.Id == conversa).PendenteDesde);
+    }
+
+    [Fact]
     [Trait("Regra", "INV-10")]
     public async Task Saida_sem_envio_correspondente_na_mesma_conversa_nao_resolve()
     {
