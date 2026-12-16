@@ -70,7 +70,7 @@ public sealed record ResumoConversa(
     bool DentroDaJanela24h, bool MarcadaRetomadaHumana, DateTimeOffset? RetomadaEncerradaEm, string? RetomadaMotivo, Guid? AtribuidaA,
     string? NumeroEmpresa = null, int MensagensForaDeOperacao = 0, DateTimeOffset? UltimaForaDeOperacaoEm = null,
     int SinaisPendentes = 0, int EnviosCanceladosNaReativacao = 0, int EnviosCanceladosNumeroInativo = 0,
-    Guid? ClienteId = null, string? ApelidoCliente = null)
+    Guid? ClienteId = null, string? ApelidoCliente = null, DateTimeOffset? PendenteDesde = null)
 {
     /// <summary>Mensagens canceladas porque o número estava inativo na hora do envio (decisão 54): sinal, sem transferência.</summary>
     public bool TemEnvioCanceladoNumeroInativo => EnviosCanceladosNumeroInativo > 0;
@@ -117,6 +117,9 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
 
     public const int TamanhoMaximoAssunto = 100;
 
+    /// <summary>Conversas por estado na listagem (QA Lote 02, revisão preventiva seguranca 1).</summary>
+    public const int LimitePorEstado = 200;
+
     /// <summary>Validade de uma resposta humana na fila: se o worker não enviar até lá, ela é cancelada.</summary>
     public static readonly TimeSpan ValidadeRespostaHumana = TimeSpan.FromMinutes(10);
 
@@ -161,15 +164,18 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
         return _executor.ExecutarAutenticadoAsync<IReadOnlyList<ResumoConversa>>(usuario.TenantId, usuario.Credencial, async (c, tx, t) =>
         {
             // Atendente: só as conversas atribuídas a ele e a fila (decisão 27). Supervisor e administrador: a empresa toda.
-            await using var cmd = RepositorioNucleo.Cmd(c, tx, SelectResumo + """
+            // Pendentes primeiro, da espera mais antiga; depois por atividade recente. Limite por estado (QA Lote 02).
+            await using var cmd = RepositorioNucleo.Cmd(c, tx, "select * from (" + SelectResumo + """
                  where (@e::text is null or cv.estado = @e::text)
                    and (not @fora or fo.quantidade > 0)
                    and (not @pendente or fo.pendentes > 0)
                    and (not @restrito or cv.atribuida_a = @u
                         or (cv.atribuida_a is null and (cv.estado <> 'Automatico' or cv.marcada_retomada_humana or fo.quantidade > 0)))
-                 order by cv.ultima_mensagem_cliente_em desc nulls last
-                 limit 200
+                ) x
+                 where x.rn_estado <= @limite
+                 order by x.desde asc nulls last, x.ultima_mensagem_cliente_em desc nulls last, x.id
                 """);
+            cmd.Parameters.AddWithValue("limite", LimitePorEstado);
             cmd.Parameters.AddWithValue("e", (object?)estado ?? DBNull.Value);
             cmd.Parameters.AddWithValue("restrito", !usuario.PodeGerirAtendimento);
             cmd.Parameters.AddWithValue("fora", soForaDeOperacao);
@@ -923,11 +929,20 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    private const string SelectResumo = """
+    /// <summary>
+    /// Resumo da conversa. <c>pd.desde</c> (QA Lote 02, MEL-027): primeira mensagem do cliente depois da última resposta.
+    /// Resposta é só a saída que corresponde a um envio da fila da mesma empresa e conversa, já enviado, humano ou de
+    /// decisão "resposta": o aviso de encaminhamento (decisão 66), a saída sem envio correspondente e a mensagem só
+    /// enfileirada não resolvem a pendência. Reação (decisão 32) não abre pendência. Nova mensagem não reinicia a espera.
+    /// <c>rn_estado</c> limita a listagem por estado, para pendências antigas não esconderem uma transferência nova.
+    /// </summary>
+    private const string SelectResumo = $"""
         select cv.id, cl.wa_id, cv.estado, cv.versao_estado, cv.ultima_mensagem_cliente_em, cv.marcada_retomada_humana,
                cv.cliente_id, cv.tenant_id, cv.liberada_em, cv.retomada_encerrada_em, cv.retomada_motivo, cv.atribuida_a, cv.numero_empresa,
                fo.quantidade, fo.ultima, fo.pendentes, ec.cancelados, ec.inativo,
-               (select a.apelido from apelidos_cliente a where a.tenant_id = cv.tenant_id and a.cliente_id = cv.cliente_id order by a.id desc limit 1)
+               (select a.apelido from apelidos_cliente a where a.tenant_id = cv.tenant_id and a.cliente_id = cv.cliente_id order by a.id desc limit 1) as apelido,
+               pd.desde,
+               row_number() over (partition by cv.estado order by pd.desde asc nulls last, cv.ultima_mensagem_cliente_em desc nulls last, cv.id) as rn_estado
           from conversas cv join clientes cl on cl.id = cv.cliente_id
           cross join lateral (
             select count(*)::int as quantidade, max(m.ocorrida_em) as ultima, (count(*) filter (where v.mensagem_id is null))::int as pendentes
@@ -939,6 +954,18 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
                    (count(*) filter (where o.motivo_codigo = 'numero_inativo'))::int as inativo
               from outbox o
              where o.conversa_id = cv.id and o.tenant_id = cv.tenant_id and o.motivo_codigo in ('anterior_a_reativacao', 'numero_inativo')) ec
+          cross join lateral (
+            select min(m.ocorrida_em) as desde
+              from mensagens m
+             where m.tenant_id = cv.tenant_id and m.conversa_id = cv.id and m.direcao = 'entrada'
+               and m.texto_mascarado <> '{ProcessadorMensagemRecebida.TextoReacao}'
+               and m.ocorrida_em > coalesce((
+                 select max(s.ocorrida_em)
+                   from mensagens s
+                   join outbox o on o.tenant_id = s.tenant_id and o.conversa_id = s.conversa_id and o.wamid = s.wamid and o.status = 'enviada'
+                   left join decisoes_envio d on d.tenant_id = o.tenant_id and d.conversa_id = o.conversa_id and d.id = o.decisao_id
+                  where s.tenant_id = cv.tenant_id and s.conversa_id = cv.id and s.direcao = 'saida'
+                    and (o.decisao_id is null or d.tipo = 'resposta')), '-infinity'::timestamptz)) pd
         """;
 
     private async Task<List<ResumoConversa>> LerResumosAsync(NpgsqlCommand cmd, CancellationToken ct)
@@ -955,7 +982,7 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             lista.Add(new ResumoConversa(conversa.Id, r.GetString(1), estado, conversa.VersaoEstado, ultima, conversa.DentroDaJanela24h(agora), conversa.MarcadaRetomadaHumana,
                 r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetGuid(11),
                 r.IsDBNull(12) ? null : r.GetString(12), r.GetInt32(13), r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), r.GetInt32(15), r.GetInt32(16), r.GetInt32(17),
-                conversa.ClienteId, r.IsDBNull(18) ? null : r.GetString(18)));
+                conversa.ClienteId, r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetFieldValue<DateTimeOffset>(19)));
         }
 
         return lista;

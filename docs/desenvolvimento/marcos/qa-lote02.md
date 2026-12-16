@@ -41,19 +41,30 @@ Relacionadas, fora deste marco: MEL-024 (desenho global de UX), MEL-025 (tema do
 ## 3. Impactos e casos extremos
 
 **Ordenação e espera (MEL-027, parte)**
-- `pendenteDesde` é a mensagem do cliente mais antiga depois da última mensagem de saída que é resposta.
-- O aviso de encaminhamento não é resposta: é a saída cujo `wamid` é de um envio da fila ligado a uma decisão `aviso_transferencia`.
-- Mensagem só enfileirada, cancelada ou incerta não conta, porque só a enviada vira mensagem de saída.
+- `pendenteDesde` é a mensagem do cliente mais antiga depois da última **resposta**.
+- Resposta é a saída que corresponde a um envio da fila da **mesma empresa e da mesma conversa**, com o mesmo `wamid` e status `enviada`, que seja humano ou ligado a uma decisão `resposta`. A regra é conservadora (revisão preventiva: guardião 2, seguranca 2):
+  - o aviso de encaminhamento (decisão `aviso_transferencia`) não resolve;
+  - saída sem `wamid` ou sem envio correspondente não resolve;
+  - mensagem só enfileirada, cancelada ou incerta não resolve.
+- A reação (texto fixo `TextoReacao`, decisão 32) não abre pendência (guardião 1, seguranca 7).
 - Nova mensagem do cliente não muda o início da espera.
-- Ordem: primeiro as pendentes, da espera mais antiga para a mais nova; depois as sem pendência, por atividade recente. A ordem vale para a listagem toda (Atendimentos e as filas da Supervisão).
-- Mensagem fora de operação conta como pendente: está sem resposta. Só ordena, sem transferir e sem acionar a IA.
-- Saída sem `wamid` conta como resposta. Limite registrado: o aviso só é reconhecido com o `wamid`.
-- Isolamento: a subconsulta roda na mesma transação com RLS e só lê a própria conversa. O campo sai também na linha oculta do atendente: é um horário, sem dado do cliente.
-- Testes de integração cobrem:
+- Ordem:
+  - primeiro as pendentes, da espera mais antiga para a mais nova;
+  - depois as sem pendência, por atividade recente.
+- A ordem vale para a listagem toda (Atendimentos e as filas da Supervisão).
+- O limite de 200 passa a valer **por estado**, com `row_number()` particionado (seguranca 1). Assim, pendências antigas não escondem uma transferência nova.
+- Mensagem fora de operação conta como pendente, porque está sem resposta, e pode ficar no topo indefinidamente depois da reativação. É limite registrado (guardião 3): só ordena, sem transferir, sem acionar a IA e sem responder.
+- Isolamento: cada subconsulta repete `tenant_id` e `conversa_id` em todo join, além da RLS (seguranca 2).
+- O campo também sai na linha oculta do atendente. É só um horário, aceito pela decisão 53, e `Ocultar` continua anulando o cliente e o apelido (seguranca 3, com teste).
+- Testes de integração:
   - nova mensagem não reinicia a espera;
-  - o aviso não resolve a pendência;
-  - a resposta resolve a pendência;
-  - pendentes vêm antes, da mais antiga para a mais nova.
+  - o aviso não resolve;
+  - a resposta humana resolve;
+  - a reação não abre pendência;
+  - o mesmo `wamid` em outra conversa não conta;
+  - a ordem;
+  - o limite por estado;
+  - a linha oculta.
 
 **Kanban de Atendimentos (MEL-026, QA-10)**
 - As colunas são os 3 estados do backend:
@@ -75,7 +86,10 @@ Relacionadas, fora deste marco: MEL-024 (desenho global de UX), MEL-025 (tema do
   - Decisões e envios;
   - Linha do tempo;
   - Conhecimento.
-- Os componentes do detalhe são os mesmos de hoje. A aba Conhecimento mostra as orientações e sugestões nascidas na conversa (`conversaOrigem`), como a API já filtra por papel, com link para o próprio item no Conhecimento: aprovar e rejeitar continuam lá, no fluxo de governança.
+- Os componentes do detalhe são os mesmos de hoje. As ações do card são exatamente as da tabela de hoje: nenhuma em Atendimentos e "assumir" nas filas da Supervisão. A API decide, e a recusa aparece (seguranca 5).
+- A aba Conhecimento mostra as orientações e sugestões nascidas na conversa (`conversaOrigem`), como a API já filtra por papel, com link para o próprio item no Conhecimento. Aprovar e rejeitar continuam lá, no fluxo de governança.
+  - Filtra só por `conversaOrigem`, nunca por escopo, cliente ou número (seguranca 4). Para o atendente, a API já anula o campo nas sugestões de outros, com testes existentes em `QaF5Testes` e `ConhecimentoApiTestes` (guardião 5).
+  - Nota na aba: a lista consultada é limitada pela API.
 - Atendente abrindo a conversa de outro ou da fila: a API devolve "não encontrada", e o detalhe mostra a recusa.
 - A lista continua como alternativa, com o botão "Lista".
 - Tempo real: o quadro recarrega pelo mesmo `useRecurso` (eventos), com altura fixa por coluna e rolagem interna.
@@ -115,7 +129,23 @@ Relacionadas, fora deste marco: MEL-024 (desenho global de UX), MEL-025 (tema do
 
 ## 4. Revisão preventiva
 
-Revisores: `seguranca` e `guardiao-regras`, sobre este plano, em 2026-12-16, antes de editar `src/`. Disposição na seção 9 e no registro de revisão.
+Revisores: `seguranca` e `guardiao-regras`, sobre este plano, em 2026-12-16, antes de editar `src/`. Vereditos:
+- guardião: aprovado com ajustes;
+- seguranca: sem achado alto, com 2 médios.
+
+Disposição:
+- guardião 1 (reação abre pendência): corrigido no plano (reação excluída, com teste);
+- guardião 2 (saída sem `wamid`): corrigido no plano (regra conservadora);
+- guardião 3 (fora de operação sempre no topo): aceito como limite registrado;
+- guardião 4 (limpeza dos 10 assuntos): registrada no histórico do backlog (MEL-012);
+- guardião 5 (atendente na aba Conhecimento): coberto pelos testes existentes da API, citados;
+- seguranca 1 (limite de 200): corrigido no plano (limite por estado, com teste);
+- seguranca 2 (joins sem `tenant_id`): corrigido no plano (`tenant_id` e `conversa_id` em todo join, com teste do mesmo `wamid`);
+- seguranca 3 (linha oculta): aceito, com teste;
+- seguranca 4 (filtro da aba): corrigido no plano (só `conversaOrigem`, com nota);
+- seguranca 5 (ações do card): corrigido no plano (as mesmas ações de hoje);
+- seguranca 6 (texto externo e portal): corrigido no plano (`TextoExterno` em tudo; o portal fica dentro da página de Políticas e some ao trocar de rota);
+- seguranca 7 (reação): o mesmo que o guardião 1.
 
 ## 5. Decisões humanas
 

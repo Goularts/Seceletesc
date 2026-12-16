@@ -20,12 +20,12 @@ async function conversaNova(page: Page, texto: string): Promise<string> {
 }
 
 /**
- * Sufixo único só com letras. Com Date.now(), os 13 dígitos às vezes eram reconhecidos como dado protegido e o
- * backend recusava o assunto (422, corretamente): o teste falhava ao acaso.
+ * Assuntos com nome fixo e legível, identificados como teste (QA-09 do lote 02). Antes havia um sufixo aleatório no
+ * nome ("Prazo de retorno wpcemihw"), que ficava gravado no catálogo do laboratório e parecia um ID concatenado. O
+ * nome repetido reaproveita o mesmo assunto do catálogo; cada execução cria só uma nova sugestão, aberta pelo link.
  */
-function sufixo(): string {
-  return Array.from({ length: 8 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
-}
+const ASSUNTO_PRAZO = 'Teste e2e: prazo de retorno';
+const ASSUNTO_SABADOS = 'Teste e2e: sábados';
 
 async function orientarEAbrir(page: Page, assunto: string, texto: string) {
   await page.getByLabel(/Orientação interna/).fill(texto);
@@ -40,7 +40,7 @@ test.describe('QA-02: conhecimento a partir de uma conversa', () => {
     await falharEmDialogo(page);
     await entrar(page, usuario('Administrador'));
     const waId = await conversaNova(page, 'Qual o prazo do retorno do exame?');
-    await orientarEAbrir(page, `Prazo de retorno ${sufixo()}`, 'O retorno do exame sai em até dois dias úteis.');
+    await orientarEAbrir(page, ASSUNTO_PRAZO, 'O retorno do exame sai em até dois dias úteis.');
 
     await expect(page.locator('input[placeholder*="GUID"], input.mono')).toHaveCount(0);
     await expect(page.getByRole('radio', { name: /Proposta/ })).toHaveCount(0);
@@ -66,7 +66,7 @@ test.describe('QA-02: conhecimento a partir de uma conversa', () => {
     await falharEmDialogo(page);
     await entrar(page, usuario('Supervisor'));
     await conversaNova(page, 'Vocês atendem aos sábados?');
-    await orientarEAbrir(page, `Sábados ${sufixo()}`, 'Atendimento aos sábados só com agendamento.');
+    await orientarEAbrir(page, ASSUNTO_SABADOS, 'Atendimento aos sábados só com agendamento.');
 
     await page.getByLabel('PUB · público').first().check();
     await page.getByRole('button', { name: 'este cliente neste ID controle' }).click();
@@ -98,6 +98,9 @@ test.describe('QA-01: rótulos e apelido do cliente', () => {
     await expect(page.getByText('apelido salvo')).toBeVisible();
 
     await page.getByRole('link', { name: 'Atendimentos' }).click();
+    // No quadro, o card mostra o apelido; a lista continua como alternativa, com as mesmas colunas.
+    await expect(page.getByTestId('cartao-conversa').filter({ hasText: waId }).getByRole('link', { name: apelido })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Lista' }).click();
     const linha = page.locator('table.tabela tbody tr', { hasText: waId });
     await expect(linha.getByRole('link', { name: apelido })).toBeVisible({ timeout: 15_000 });
     for (const cab of ['Cliente', 'Número', 'ID controle']) {

@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp, useRecurso } from '../contexto';
 import type { DetalheConversa, MensagemConversa, ResultadoAcao as RespostaAcao, ResumoConversa } from '../api/tipos';
-import { Carregado, Estado, Mono, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
+import { Carregado, Estado, Mono, NomeAssunto, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
+import { CartaoConversa, ColunaQuadro } from '../componentes/Quadro';
+import { COLUNAS_ATENDIMENTO, agruparPorEstado } from '../util/quadro';
 import { hrefRota, navegar } from '../util/rotas';
 import { curto, dataHora, ehGuid, hora } from '../util/texto';
 
@@ -35,18 +37,28 @@ export function ListaConversas({ conversas, selecionada }: { conversas: ResumoCo
   );
 }
 
+type Visualizacao = 'quadro' | 'lista';
+
+/**
+ * Atendimentos (QA-10, MEL-026): quadro com as colunas dos estados reais do backend, na ordem da API (pendentes
+ * primeiro, da espera mais antiga). O card selecionado abre o detalhe abaixo do quadro. A lista continua como
+ * alternativa. Nada se move entre colunas pela interface: assumir, atribuir e liberar são ações que a API decide.
+ */
 export function Atendimentos({ id }: { id: string | null }) {
   const { api } = useApp();
   const [estado, setEstado] = useState('');
   const [sinalPendente, setSinalPendente] = useState(false);
   const [foraDeOperacao, setForaDeOperacao] = useState(false);
+  const [visualizacao, setVisualizacao] = useState<Visualizacao>('quadro');
   const carregar = useCallback(() => api.conversas({ estado: estado || undefined, sinalPendente, foraDeOperacao }), [api, estado, sinalPendente, foraDeOperacao]);
   const { res } = useRecurso(carregar);
+  const selecionada = id && ehGuid(id) ? id : null;
 
   return (
-    <div className="grade-atendimentos">
+    <div className={`pagina-atendimentos${selecionada ? ' com-detalhe' : ''}`}>
       <Painel
         titulo="Conversas"
+        className="painel-conversas"
         acoes={
           <div className="filtros">
             <select aria-label="estado" value={estado} onChange={(e) => setEstado(e.target.value)}>
@@ -57,33 +69,96 @@ export function Atendimentos({ id }: { id: string | null }) {
             </select>
             <label className="inline"><input type="checkbox" checked={sinalPendente} onChange={(e) => setSinalPendente(e.target.checked)} /> sinal pendente</label>
             <label className="inline"><input type="checkbox" checked={foraDeOperacao} onChange={(e) => setForaDeOperacao(e.target.checked)} /> fora de operação</label>
+            <div className="alternar" role="group" aria-label="visualização">
+              <button type="button" className={visualizacao === 'quadro' ? '' : 'secundario'} aria-pressed={visualizacao === 'quadro'} onClick={() => setVisualizacao('quadro')}>Quadro</button>
+              <button type="button" className={visualizacao === 'lista' ? '' : 'secundario'} aria-pressed={visualizacao === 'lista'} onClick={() => setVisualizacao('lista')}>Lista</button>
+            </div>
           </div>
         }
       >
-        <Carregado res={res}>{(cs) => <ListaConversas conversas={cs} selecionada={id} />}</Carregado>
+        <Carregado res={res}>
+          {(cs) => visualizacao === 'quadro'
+            ? <QuadroAtendimentos conversas={cs} estado={estado} selecionada={selecionada} />
+            : <ListaConversas conversas={cs} selecionada={selecionada} />}
+        </Carregado>
       </Painel>
-      {id && ehGuid(id) ? <DetalheConversaTela key={id} id={id} /> : <Painel titulo="Detalhe"><Vazio>Escolha uma conversa.</Vazio></Painel>}
+      {selecionada
+        ? <DetalheConversaTela key={selecionada} id={selecionada} />
+        : <p className="nota">Selecione um card para abrir o atendimento abaixo do quadro.</p>}
     </div>
   );
 }
+
+function QuadroAtendimentos({ conversas, estado, selecionada }: { conversas: ResumoConversa[]; estado: string; selecionada: string | null }) {
+  const { colunas, outros } = agruparPorEstado(conversas);
+  const visiveis = COLUNAS_ATENDIMENTO.filter((col) => !estado || col.estado === estado);
+  return (
+    <>
+      <div className="quadro-atendimentos" data-testid="quadro-atendimentos" style={{ gridTemplateColumns: `repeat(${visiveis.length}, minmax(0, 1fr))` }}>
+        {visiveis.map((col) => (
+          <ColunaQuadro key={col.estado} titulo={col.titulo} cor={col.cor} quantidade={colunas[col.estado].length} vazio="Nenhuma conversa." rotulo={col.titulo}>
+            <div className="cartoes">
+              {colunas[col.estado].map((c) => <CartaoSelecionavel key={c.id} c={c} selecionado={c.id === selecionada} />)}
+            </div>
+          </ColunaQuadro>
+        ))}
+      </div>
+      {outros.length > 0 && <p className="nota">{outros.length} conversa(s) em estado não reconhecido pela interface: veja na lista.</p>}
+    </>
+  );
+}
+
+/** Card do quadro; o selecionado fica visível na coluna (o detalhe abre abaixo sem esconder o card). */
+function CartaoSelecionavel({ c, selecionado }: { c: ResumoConversa; selecionado: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (selecionado) ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [selecionado]);
+  return <div ref={ref}><CartaoConversa c={c} selecionado={selecionado} /></div>;
+}
+
+type Aba = 'conversa' | 'decisoes' | 'linha' | 'conhecimento';
+
+const ABAS: { id: Aba; titulo: string }[] = [
+  { id: 'conversa', titulo: 'Conversa e ações' },
+  { id: 'decisoes', titulo: 'Decisões e envios' },
+  { id: 'linha', titulo: 'Linha do tempo' },
+  { id: 'conhecimento', titulo: 'Orientações e conhecimento' },
+];
 
 function DetalheConversaTela({ id }: { id: string }) {
   const { api } = useApp();
   const carregar = useCallback(() => api.conversa(id), [api, id]);
   const { res, reler } = useRecurso(carregar);
   const [mensagemSel, setMensagemSel] = useState<string | null>(null);
+  const [aba, setAba] = useState<Aba>('conversa');
 
   return (
-    <div className="detalhe-conversa">
+    <section className="detalhe-conversa detalhe-atendimento" aria-label="atendimento selecionado" data-testid="detalhe-atendimento">
+      <header className="detalhe-atendimento-topo">
+        <h2 className="titulo-secao">Atendimento selecionado</h2>
+        <a className="botao-link secundario" href={hrefRota('atendimentos')}>Fechar</a>
+      </header>
       <Carregado res={res}>
         {(d) => (
           <>
             <CabecalhoConversa d={d} aoMudar={reler} />
-            <AcoesConversa d={d} aoMudar={reler} />
-            <Painel titulo="Mensagens">
-              <Mensagens mensagens={d.mensagens} selecionada={mensagemSel} aoSelecionar={setMensagemSel} />
-            </Painel>
-            <div className="duas-colunas">
+            <div className="abas" role="tablist" aria-label="seções do atendimento">
+              {ABAS.map((a) => (
+                <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} className={`aba${aba === a.id ? ' aba-ativa' : ''}`} onClick={() => setAba(a.id)}>
+                  {a.titulo}
+                </button>
+              ))}
+            </div>
+            {aba === 'conversa' && (
+              <div className="conversa-e-acoes">
+                <Painel titulo="Mensagens" className="painel-mensagens">
+                  <Mensagens mensagens={d.mensagens} selecionada={mensagemSel} aoSelecionar={(m) => { setMensagemSel(m); setAba('linha'); }} />
+                </Painel>
+                <AcoesConversa d={d} aoMudar={reler} />
+              </div>
+            )}
+            {aba === 'decisoes' && <div className="duas-colunas">
               <Painel titulo="Decisões do backend">
                 {d.decisoes.length === 0 ? <Vazio>Nenhuma decisão.</Vazio> : (
                   <table className="tabela compacta">
@@ -118,12 +193,54 @@ function DetalheConversaTela({ id }: { id: string }) {
                   </table>
                 )}
               </Painel>
-            </div>
-            <LinhaDoTempoTela id={id} mensagemId={mensagemSel} aoLimpar={() => setMensagemSel(null)} />
+            </div>}
+            {aba === 'linha' && <LinhaDoTempoTela id={id} mensagemId={mensagemSel} aoLimpar={() => setMensagemSel(null)} />}
+            {aba === 'conhecimento' && <ConhecimentoDaConversa id={id} />}
           </>
         )}
       </Carregado>
-    </div>
+    </section>
+  );
+}
+
+/**
+ * Orientações e sugestões nascidas nesta conversa (QA-10). Só o filtro por `conversaOrigem` que a API devolve: para
+ * o atendente, a API já o anula nas sugestões de outras pessoas. Nunca se deriva de escopo, cliente ou número
+ * (revisão preventiva, seguranca 4). Avaliar, aprovar e rejeitar continuam no Conhecimento, no fluxo próprio.
+ */
+function ConhecimentoDaConversa({ id }: { id: string }) {
+  const { api } = useApp();
+  const carregar = useCallback(() => api.conhecimentos(), [api]);
+  const { res } = useRecurso(carregar);
+  return (
+    <Painel titulo="Orientações e conhecimento desta conversa">
+      <p className="nota">
+        A orientação interna (aba "Conversa e ações") vira sugestão em revisão, nunca fonte direta. Abrir ou editar o atendimento não aprova nada:
+        avaliar, aprovar ou rejeitar acontece no Conhecimento, conforme o papel.
+      </p>
+      <Carregado res={res}>
+        {(itens) => {
+          const daConversa = itens.filter((c) => c.conversaOrigem === id);
+          if (daConversa.length === 0) return <Vazio>Nenhuma orientação ou sugestão desta conversa visível para este perfil.</Vazio>;
+          return (
+            <table className="tabela compacta">
+              <thead><tr><th>assunto</th><th>situação</th><th>versão</th><th></th></tr></thead>
+              <tbody>
+                {daConversa.map((c) => (
+                  <tr key={c.id}>
+                    <td><NomeAssunto nome={c.assunto} id={c.assuntoId} /></td>
+                    <td><Selo cor={c.status === 'Aprovado' && !c.expirado ? 'ok' : c.status === 'Rev' ? 'atencao' : 'neutro'}>{c.expirado ? 'vencido' : c.status === 'Rev' ? 'em revisão' : c.status.toLowerCase()}</Selo></td>
+                    <td className="mono">v{c.ultimaVersao}</td>
+                    <td><a href={hrefRota('conhecimento', c.id)}>{c.status === 'Rev' || c.temEdicaoPendente ? 'avaliar no Conhecimento' : 'abrir no Conhecimento'}</a></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          );
+        }}
+      </Carregado>
+      <p className="nota">A consulta usa a mesma lista do Conhecimento, que a API limita aos itens mais recentes.</p>
+    </Painel>
   );
 }
 

@@ -71,6 +71,21 @@ export function Selo({ cor, children }: { cor: 'ok' | 'atencao' | 'falha' | 'hum
   return <span className={`selo selo-${cor}`}>{children}</span>;
 }
 
+/**
+ * Nome do assunto como informação principal e o ID do catálogo separado, com "#" (QA-09). O nome é mostrado como
+ * foi gravado (sem cortar palavras); o ID é curto por padrão, com o completo no título.
+ */
+export function NomeAssunto({ nome, id, idCompleto, semId }: { nome: string; id?: string | null; idCompleto?: boolean; semId?: string }) {
+  return (
+    <span className="nome-assunto">
+      <span className="nome-assunto-nome"><TextoExterno texto={nome} /></span>
+      {id
+        ? <span className="id-tecnico" title={`#${id}`}>#{idCompleto ? id : id.slice(0, 8)}</span>
+        : semId && <span className="id-tecnico">{semId}</span>}
+    </span>
+  );
+}
+
 export function Mono({ children }: { children: ReactNode }) {
   return <span className="mono">{children}</span>;
 }

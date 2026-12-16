@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { AssuntoCatalogo, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo } from '../api/tipos';
-import { Mono, Painel, Selo, TextoExterno } from '../componentes/base';
+import { Mono, NomeAssunto, Painel, Selo, TextoExterno } from '../componentes/base';
 import { hrefRota } from '../util/rotas';
 import { dataHora } from '../util/texto';
 import {
@@ -77,11 +78,16 @@ function idCurto(id: string): string {
   return id.slice(0, 8);
 }
 
-export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar }: {
+/**
+ * `lateral` (QA-07): espaço da página de Políticas, à direita, onde o painel do assunto ou as ações em lote são
+ * renderizados por portal. O estado continua aqui; sem o espaço (testes, tela estreita), o painel fica junto da lista.
+ */
+export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar, lateral, aoMudarSelecao }: {
   form: FormPolitica; catalogo: AssuntoCatalogo[]; conhecimentos: ResumoConhecimento[]; versoes: VersaoPoliticaResumo[];
-  aoMudar: (f: FormPolitica) => void;
+  aoMudar: (f: FormPolitica) => void; lateral?: HTMLElement | null; aoMudarSelecao?: (quantos: number) => void;
 }) {
   const [selecionados, setSelecionados] = useState<string[]>([]);
+  useEffect(() => { aoMudarSelecao?.(selecionados.length); }, [selecionados.length, aoMudarSelecao]);
   const [novo, setNovo] = useState('');
   const [erroNovo, setErroNovo] = useState<string | null>(null);
   const [confirmarRemocao, setConfirmarRemocao] = useState(false);
@@ -148,14 +154,14 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
         aria-pressed={ehSelecionado(nome)}
         onClick={() => alternar(nome)}
       >
-        <TextoExterno texto={nome} />
-        {cat ? <span className="mono etiqueta-id" title={cat.id}>#{idCurto(cat.id)}</span> : <span className="etiqueta-id">novo, sem ID</span>}
+        <NomeAssunto nome={nome} id={cat?.id} semId="novo, sem ID" />
         {situacao && <Selo cor={COR_SITUACAO[situacao]}>{TEXTO_SITUACAO_ASSUNTO[situacao]}</Selo>}
       </button>
     );
   };
 
   const um = selecionados.length === 1 ? selecionados[0] : null;
+  const noLateral = (conteudo: ReactNode) => (lateral && selecionados.length > 0 ? createPortal(conteudo, lateral) : conteudo);
   const algumDoAtendimento = selecionados.some((x) => chavesAtendimento.has(chaveAssunto(x)));
 
   return (
@@ -201,6 +207,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
           )}
         </div>
 
+        {noLateral(<>
         {selecionados.length > 1 && (
           <aside className="assunto-lateral" aria-label="ações em lote">
             <h3>{selecionados.length} assuntos selecionados</h3>
@@ -246,6 +253,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
             aoFechar={() => setSelecionados([])}
           />
         )}
+        </>)}
       </div>
     </Painel>
   );
@@ -312,12 +320,16 @@ function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, a
   return (
     <aside className="assunto-lateral" aria-label="assunto selecionado">
       <header className="assunto-lateral-cabecalho">
-        <h3><TextoExterno texto={nome} /></h3>
+        <div>
+          <p className="rotulo-secao">Assunto selecionado</p>
+          <h3 className="titulo-assunto"><TextoExterno texto={nome} /></h3>
+          {catalogo && <span className="id-tecnico" title={`#${catalogo.id}`}>#{idCurto(catalogo.id)}</span>}
+        </div>
         <button type="button" className="secundario" onClick={aoFechar} aria-label="fechar">×</button>
       </header>
       <dl className="detalhes">
         <dt>identificação</dt>
-        <dd>{catalogo ? <Mono>{catalogo.id}</Mono> : 'sem ID ainda: recebe identificação ao publicar a política ou aprovar um conhecimento'}</dd>
+        <dd>{catalogo ? <span className="id-tecnico">#{catalogo.id}</span> : 'sem ID ainda: recebe identificação ao publicar a política ou aprovar um conhecimento'}</dd>
         <dt>situação</dt>
         <dd><Selo cor={COR_SITUACAO[situacao]}>{TEXTO_SITUACAO_ASSUNTO[situacao]}</Selo>{doAtendimento && <Selo cor="sinal">nasceu em atendimento</Selo>}</dd>
         <dt>autonomia</dt>
