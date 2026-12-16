@@ -151,7 +151,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-059 | Coexistência do app com a Cloud API | INT | Adiada | P4 | decisões 31 e 34b |
 | MEL-060 | Hospedagem de produção com HTTPS | INF | Bloqueada | P4 | decisão 30, estado-do-projeto |
 | MEL-061 | Fechamento do PR #16 (e2e, capturas, critérios, push) | TST | Aguardando homologação (feito; falta o merge autorizado) | P1 | P-QA §6, plano f5 |
-| MEL-062 | Primeira conversa real (A10) e CI da pilha (A12) | TST | Em homologação (R1 aprovado em 2026-12-15; R2 a R4 aguardam a avaliação) | P1 | P-MVP §11 e §12, P-HOM1 §1 |
+| MEL-062 | Primeira conversa real (A10) e CI da pilha (A12) | TST | Aguardando homologação (em homologação: R1 aprovado em 2026-12-15; R2 a R4 aguardam a avaliação) | P1 | P-MVP §11 e §12, P-HOM1 §1 |
 | MEL-063 | Homologação dos módulos QA-03 a QA-07 | TST | Registrada | P3 | P-QA §1 |
 | MEL-064 | Piloto com a primeira empresa (F7) | TST | Bloqueada | P4 | plano técnico §5 |
 | MEL-065 | Backlog e Supervisor de Melhorias | GOV | Aguardando homologação | P1 | P-MEL, P-MEL2 §1 e §3 |
