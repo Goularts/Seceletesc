@@ -151,6 +151,7 @@ public sealed class SupervisaoTravasTestes(BancoFixture banco)
     public async Task Todas_as_tabelas_de_negocio_terminam_as_migracoes_com_RLS_forcado()
     {
         // Tabelas sem RLS de propósito: sem dados de negócio ou consultadas antes de existir tenant, só por função.
+        // fila_ia: RLS habilitada sem FORCE; a supervisão lê três colunas sob a política por empresa (0018, QaLote03Testes).
         var semRls = new[] { "tenant_numeros_whatsapp", "usuarios_supervisao", "fila_envio", "fila_ia", "schema_migracoes", "autenticacoes_transacao",
             // M2: plataforma, sem empresa nem dado de cliente; nenhum papel da aplicação tem acesso direto (TravasM2Testes).
             "pausas_envio", "rodizio_envio", "eventos_webhook_recusados" };

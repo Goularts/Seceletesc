@@ -176,7 +176,9 @@ describe('Políticas', () => {
     expect(within(painel).getByText('Conhecimento relacionado')).toBeInTheDocument();
     expect(within(painel).getByText('Histórico na política')).toBeInTheDocument();
 
+    await u.keyboard('{Control>}');
     await u.click(screen.getByRole('button', { name: /processos/ }));
+    await u.keyboard('{/Control}');
     expect(within(coluna).getByRole('complementary', { name: 'ações em lote' })).toBeInTheDocument();
     expect(within(coluna).queryByRole('complementary', { name: 'assunto selecionado' })).toBeNull();
 
@@ -238,7 +240,9 @@ describe('Políticas', () => {
     await autorizar(u, /processos/);
     // "processos" continua selecionado depois de salvar; com "horario", são dois: o painel individual some.
     expect(screen.getByRole('complementary', { name: 'assunto selecionado' })).toBeInTheDocument();
+    await u.keyboard('{Control>}');
     await u.click(screen.getByRole('button', { name: /horario/ }));
+    await u.keyboard('{/Control}');
     expect(screen.queryByRole('complementary', { name: 'assunto selecionado' })).toBeNull();
     const lote = screen.getByRole('complementary', { name: 'ações em lote' });
     await u.click(within(lote).getByRole('button', { name: 'Remover' }));
@@ -259,6 +263,74 @@ describe('Políticas', () => {
     await u.click(screen.getByRole('button', { name: 'Publicar como v4' }));
     await screen.findByText(/publicada pelo backend como v4/);
     expect(chamadas.find((c) => c.metodo === 'PUT')!.corpo).toEqual({ versaoEsperada: 3, conteudo: { ...VIGENTE, enviarAvisoTransferencia: false } });
+  });
+
+  it('QA-15: clique simples seleciona só uma; de novo desmarca; Ctrl e Command acumulam; voltar a uma mostra o detalhe', async () => {
+    servidor('Administrador');
+    await abrir('Administrador');
+    const u = userEvent.setup();
+    const horario = await screen.findByRole('button', { name: /horario/ });
+    const processos = screen.getByRole('button', { name: /processos/ });
+    await u.click(horario);
+    await u.click(processos);
+    expect(horario).toHaveAttribute('aria-pressed', 'false');
+    expect(processos).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('complementary', { name: 'assunto selecionado' })).toBeInTheDocument();
+    await u.click(processos);
+    expect(processos).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('complementary', { name: 'assunto selecionado' })).toBeNull();
+
+    await u.click(horario);
+    await u.keyboard('{Meta>}');
+    await u.click(processos);
+    await u.keyboard('{/Meta}');
+    expect(screen.getByRole('complementary', { name: 'ações em lote' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'assunto selecionado' })).toBeNull();
+    await u.keyboard('{Control>}');
+    await u.click(processos);
+    await u.keyboard('{/Control}');
+    expect(screen.queryByRole('complementary', { name: 'ações em lote' })).toBeNull();
+    expect(screen.getByRole('complementary', { name: 'assunto selecionado' })).toBeInTheDocument();
+  });
+
+  it('QA-15: "Seleção múltipla" acumula sem teclado (toque e acessibilidade)', async () => {
+    servidor('Administrador');
+    await abrir('Administrador');
+    const u = userEvent.setup();
+    const modo = await screen.findByTestId('selecao-multipla');
+    expect(modo).toHaveAttribute('aria-pressed', 'false');
+    await u.click(modo);
+    expect(modo).toHaveAttribute('aria-pressed', 'true');
+    await u.click(screen.getByRole('button', { name: /horario/ }));
+    await u.click(screen.getByRole('button', { name: /processos/ }));
+    expect(screen.getByRole('complementary', { name: 'ações em lote' })).toBeInTheDocument();
+  });
+
+  it('QA-16: ajuda abre no mouse e no foco, fica sobre a explicação, fecha ao sair e com Esc; toque alterna', async () => {
+    servidor('Administrador');
+    await abrir('Administrador');
+    const u = userEvent.setup();
+    const ajuda = await screen.findByRole('button', { name: /ajuda: Pedido de esclarecimento/ });
+    await u.hover(ajuda);
+    const balao = await screen.findByRole('tooltip');
+    expect(balao).toHaveTextContent(/no máximo 2 vezes seguidas/);
+    expect(ajuda).toHaveAttribute('aria-describedby', balao.id);
+    await u.hover(balao);
+    await new Promise((r) => setTimeout(r, 250));
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    await u.unhover(balao);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+
+    ajuda.focus();
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+    await u.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    ajuda.blur();
+
+    await u.pointer({ keys: '[TouchA]', target: ajuda });
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+    await u.pointer({ keys: '[TouchA]', target: ajuda });
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
   });
 
   it('QA-04/05: ajuda dos tipos; INT e RES sem caixa (cadeado); nomes completos das classificações', async () => {

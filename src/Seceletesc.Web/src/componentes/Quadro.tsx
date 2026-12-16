@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ResumoConversa } from '../api/tipos';
 import { hrefRota } from '../util/rotas';
-import { tempoDesde } from '../util/quadro';
+import { aguardaSemTransferencia, situacaoDoCartao, tempoDesde } from '../util/quadro';
 import { curto, hora } from '../util/texto';
 import { Estado, Selo, TextoExterno } from './base';
 
@@ -38,19 +38,23 @@ export function EsperaConversa({ c }: { c: ResumoConversa }) {
 
 export function CartaoConversa({ c, selecionado, acao, mostrarEstado }: { c: ResumoConversa; selecionado?: boolean; acao?: ReactNode; mostrarEstado?: boolean }) {
   const href = hrefRota('atendimentos', c.id);
+  const situacao = situacaoDoCartao(c);
+  const semTransferencia = aguardaSemTransferencia(c);
   return (
     <article className={`cartao${selecionado ? ' cartao-selecionado' : ''}`} data-testid="cartao-conversa" aria-current={selecionado ? 'true' : undefined}>
       <header className="cartao-topo">
         <a className="cartao-titulo" href={href}>
           {c.apelidoCliente ? <TextoExterno texto={c.apelidoCliente} /> : <span className="nota">sem apelido</span>}
         </a>
-        {mostrarEstado && <Estado estado={c.estado} />}
+        {(mostrarEstado || semTransferencia) && <Estado estado={c.estado} />}
         {c.naFila && <Selo cor="atencao">fila</Selo>}
       </header>
+      {situacao && <p className={`cartao-situacao situacao-${situacao.cor}`} data-testid="situacao-pendencia">{situacao.texto}</p>}
+      {semTransferencia && <p className="nota">sem transferência: a conversa continua no estado automático, mas ninguém da IA vai respondê-la</p>}
       <dl className="cartao-campos">
         <dt>Número</dt><dd className="mono"><a href={href}><TextoExterno texto={c.waIdCliente} /></a></dd>
         <dt>ID controle</dt><dd className="mono"><TextoExterno texto={c.numeroEmpresa ?? '—'} /></dd>
-        <dt>Responsável</dt><dd className="mono">{c.atribuidaA ? curto(c.atribuidaA) : '—'}</dd>
+        <dt>Atribuída a</dt><dd className="mono">{c.atribuidaA ? curto(c.atribuidaA) : '—'}</dd>
       </dl>
       <EsperaConversa c={c} />
       <div className="cartao-selos">
