@@ -280,15 +280,25 @@ internal static class RepositorioNucleo
         }
     }
 
+    /// <summary>Fuso do cadastro vigente da empresa da sessão (MEL-035); nulo sem cadastro.</summary>
+    public static async Task<string?> FusoDaEmpresaAsync(NpgsqlConnection c, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = Cmd(c, tx, "select fuso_horario from perfis_empresa order by versao desc limit 1");
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) as string;
+    }
+
     public static async Task InserirDecisaoAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, Guid id, Guid tenantId, Guid conversaId, long versaoEstado, string tipo, bool aprovada,
         string? motivo, string? detalhe, int? politicaVersao, IEnumerable<ChaveFonte> entregues, IEnumerable<ChaveFonte> citadas,
-        string? textoAprovado, CancellationToken ct, string? tipoResposta = null, string? intencao = null)
+        string? textoAprovado, CancellationToken ct, string? tipoResposta = null, string? intencao = null, string? chaveAssunto = null)
     {
+        // assunto_id: só leitura no catálogo pela chave (MEL-015); sem correspondência, fica nulo ("sem registro").
         await using var cmd = Cmd(c, tx, """
-            insert into decisoes_envio (id, tenant_id, conversa_id, versao_estado, tipo, resultado, motivo, detalhe, politica_versao, itens_entregues, fontes_citadas, texto_sha256, tipo_resposta, intencao)
-            values (@id, @t, @c, @v, @tipo, @res, @mot, @det, @pv, @ent::jsonb, @cit::jsonb, @hash, @tr, @int)
+            insert into decisoes_envio (id, tenant_id, conversa_id, versao_estado, tipo, resultado, motivo, detalhe, politica_versao, itens_entregues, fontes_citadas, texto_sha256, tipo_resposta, intencao, assunto_id)
+            values (@id, @t, @c, @v, @tipo, @res, @mot, @det, @pv, @ent::jsonb, @cit::jsonb, @hash, @tr, @int,
+                    (select a.id from assuntos a where a.tenant_id = @t and a.chave = @ca))
             """);
+        cmd.Parameters.Add(new NpgsqlParameter("ca", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)chaveAssunto ?? DBNull.Value });
         cmd.Parameters.AddWithValue("tr", (object?)tipoResposta ?? DBNull.Value);
         cmd.Parameters.AddWithValue("int", (object?)intencao ?? DBNull.Value);
         cmd.Parameters.AddWithValue("hash", textoAprovado is null ? DBNull.Value : HashTexto(textoAprovado));

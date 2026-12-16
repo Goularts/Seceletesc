@@ -263,6 +263,14 @@ export interface ResumoConhecimento {
   conversaOrigem?: string | null;
   /** Por que a IA não vai usar o item (calculado pelo backend); vazio = pode ser usado nas conversas do escopo. */
   avisosUsoIa?: string[];
+  /** Assunto do catálogo (QA Lote 01): gravado na aprovação; nulo enquanto o item nunca foi aprovado. */
+  assuntoId?: string | null;
+  /** Classificações da versão vigente aprovada. */
+  classificacoes?: string[] | null;
+  /** Validade da versão vigente aprovada. */
+  validoAte?: string | null;
+  /** A sugestão nasceu de uma orientação interna num atendimento. */
+  nasceuEmAtendimento?: boolean;
 }
 
 export interface VersaoConhecimento {
@@ -327,4 +335,40 @@ export interface PoliticaPublicada {
 export interface PisoPolitica {
   classificacoesNuncaAutomaticas: string[];
   termosCompromissoPadrao: string[];
+}
+
+/** Cadastro da empresa (QA-01, decisão 60). Nada daqui vai à IA como conhecimento. */
+export interface PerfilEmpresa {
+  versao: number;
+  nomeFantasia: string;
+  fusoHorario: string;
+  gravadoEm: string;
+  gravadoPorNome: string | null;
+}
+
+export interface CadastroEmpresa {
+  /** Identificação técnica da empresa em uso; não muda com o nome. */
+  empresaId: string;
+  /** Nome dado pelo operador da plataforma ao criar a empresa. */
+  nomeCadastroPlataforma: string;
+  /** Nulo = cadastro ainda não feito pelo administrador. */
+  perfil: PerfilEmpresa | null;
+  fusosPermitidos: string[];
+}
+
+/** Assunto do catálogo (MEL-012): identidade estável; o tratamento fica na política. */
+export interface AssuntoCatalogo {
+  id: string;
+  nome: string;
+  /** aprovacao | politica | migracao */
+  origem: string;
+  criadoEm: string;
+}
+
+export interface VersaoPoliticaResumo {
+  versao: number;
+  publicadaEm: string;
+  publicadaPorNome: string | null;
+  assuntosAutonomos: string[];
+  assuntosExigemHumano: string[];
 }

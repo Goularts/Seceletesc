@@ -283,6 +283,21 @@ public sealed class ProcessadorEnvio(
             if (item.TipoResposta is "social" or "esclarecimento")
             {
                 var permitido = item.TipoResposta == "social" ? politica.RespostaSocialPermitida : politica.EsclarecimentoPermitido;
+
+                // Assunto que exige humano não é esclarecido (operacao-chatbot, seção 3): se o assunto gravado na decisão
+                // passou a exigir humano depois dela, a pergunta não sai (revisão final do QA Lote 01, guardiao 3).
+                if (permitido && item.TipoResposta == "esclarecimento" && item.DecisaoId is { } decisao)
+                {
+                    await using var assunto = RepositorioNucleo.Cmd(c, tx,
+                        "select a.nome from decisoes_envio d join assuntos a on a.tenant_id = d.tenant_id and a.id = d.assunto_id where d.id = @d");
+                    assunto.Parameters.AddWithValue("d", decisao);
+                    if (await assunto.ExecuteScalarAsync(ct).ConfigureAwait(false) is string nome
+                        && politica.AssuntosExigemHumano.Any(x => Dominio.Assuntos.NomeAssunto.Chave(x) == Dominio.Assuntos.NomeAssunto.Chave(nome)))
+                    {
+                        return new("assunto do esclarecimento passou a exigir humano", "assunto_exige_humano", Transferir: true);
+                    }
+                }
+
                 return item.FontesCitadas.Count == 0 && permitido
                     ? (conversa.DentroDaJanela24h(agora) ? null : foraDaJanela)
                     : new("tipo de resposta não permitido no envio", "tipo_nao_permitido", Transferir: true);
@@ -294,10 +309,22 @@ public sealed class ProcessadorEnvio(
             {
                 return new("fonte citada deixou de ser elegível", "fonte_inelegivel", Transferir: true);
             }
+
+            // O assunto da fonte saiu de "responde sozinha" ou passou a exigir humano depois da decisão (QA Lote 01,
+            // guardiao 4): a resposta ainda não submetida não sai e a conversa vai para um humano (invariante 6).
+            if (item.FontesCitadas.Any(k => !AssuntoAindaAutonomo(fontes[k].Assunto, politica)))
+            {
+                return new("assunto da fonte deixou de ser autorizado na política", "assunto_nao_autorizado", Transferir: true);
+            }
         }
         else if (conversa.Estado != EstadoConversa.TransferenciaPendente || conversa.VersaoEstado != item.VersaoDecisao)
         {
             return estadoMudou;
+        }
+        else if (!politica.EnviarAvisoTransferencia)
+        {
+            // A empresa desligou o aviso depois de ele entrar na fila (MEL-072): não sai, sem nova transferência.
+            return new("aviso de encaminhamento desligado na política", "aviso_desligado", Transferir: false);
         }
         else if (!string.Equals(item.Texto, politica.TextoAvisoTransferencia, StringComparison.Ordinal))
         {
@@ -305,6 +332,14 @@ public sealed class ProcessadorEnvio(
         }
 
         return conversa.DentroDaJanela24h(agora) ? null : foraDaJanela;
+    }
+
+    /// <summary>Assunto na lista "responde sozinha" e fora de "exige humano" da política vigente (mesma chave do validador).</summary>
+    private static bool AssuntoAindaAutonomo(string assunto, Dominio.Politicas.PoliticaTenant politica)
+    {
+        var chave = Dominio.Assuntos.NomeAssunto.Chave(assunto);
+        return politica.AssuntosAutonomos.Any(a => Dominio.Assuntos.NomeAssunto.Chave(a) == chave)
+            && !politica.AssuntosExigemHumano.Any(a => Dominio.Assuntos.NomeAssunto.Chave(a) == chave);
     }
 
     /// <summary>

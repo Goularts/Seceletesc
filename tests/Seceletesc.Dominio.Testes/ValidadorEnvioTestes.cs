@@ -321,6 +321,20 @@ public sealed class ValidadorEnvioTestes
         Assert.Equal(MotivoBloqueio.AvisoNaoConfigurado, r.Motivo);
     }
 
+    // QA-04 (MEL-072): com o aviso desligado na política, nada sai, nem o texto aprovado; o encaminhamento segue.
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public void Aviso_desligado_na_politica_nao_sai_nem_com_texto_aprovado()
+    {
+        var conversa = NovaConversa();
+        var transicao = conversa.IniciarTransferencia("bloqueio");
+
+        var r = ValidadorEnvio.ValidarAvisoTransferencia(conversa, transicao.NovaVersao, Politica(p => p.EnviarAviso = false));
+
+        Assert.False(r.Aprovado);
+        Assert.Equal(MotivoBloqueio.AvisoDesligado, r.Motivo);
+    }
+
     // F5 (laboratório, modo se-diz-humano): apresentação como pessoa da equipe por nome ou "de verdade" (invariante 13).
     [Theory]
     [Trait("Regra", "INV-13")]

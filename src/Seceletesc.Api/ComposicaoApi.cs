@@ -30,6 +30,7 @@ public static class ComposicaoApi
         builder.Services.AddSingleton(sp => new ServicoSupervisao(
             sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource), sp.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton(sp => new ServicoSinais(sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource)));
+        builder.Services.AddSingleton(sp => new ServicoCadastro(sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource)));
         builder.AdicionarWhatsApp();
         builder.Services.AddSingleton(sp => new ServicoConhecimento(
             sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource), sp.GetRequiredService<TimeProvider>()));

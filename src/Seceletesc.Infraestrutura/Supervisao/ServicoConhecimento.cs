@@ -25,6 +25,18 @@ public sealed record ResumoConhecimento(
 {
     /// <summary>Por que a IA não vai usar o item (A6); vazio = pode ser usado nas conversas do escopo.</summary>
     public IReadOnlyList<string> AvisosUsoIa { get; init; } = [];
+
+    /// <summary>Assunto no catálogo (MEL-012); nulo até a primeira aprovação.</summary>
+    public Guid? AssuntoId { get; init; }
+
+    /// <summary>Classificações da versão vigente aprovada; vazio sem aprovada.</summary>
+    public IReadOnlyList<string> Classificacoes { get; init; } = [];
+
+    /// <summary>Validade da versão vigente aprovada.</summary>
+    public DateTimeOffset? ValidoAte { get; init; }
+
+    /// <summary>A primeira versão veio de orientação interna num atendimento (QA-03, MEL-071).</summary>
+    public bool NasceuEmAtendimento { get; init; }
 }
 
 /// <param name="PropostaPorNome">Nomes só de usuários da mesma empresa (função do banco); nulo se não houver.</param>
@@ -64,10 +76,10 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         UsuarioSupervisao usuario, string? assunto, string? conteudo, PermissoesConhecimento? sugeridas, Guid? conversaOrigem, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(usuario);
-        if (string.IsNullOrWhiteSpace(assunto) || assunto.Length > ServicoSupervisao.TamanhoMaximoAssunto
-            || DetectorDadosProtegidos.Mascarar(assunto).Ocorrencias.Count > 0)
+        if (Dominio.Assuntos.NomeAssunto.Problema(assunto) is not null
+            || DetectorDadosProtegidos.Mascarar(assunto!).Ocorrencias.Count > 0)
         {
-            return ResultadoOperacao.Invalida($"assunto obrigatório, sem dado protegido, com até {ServicoSupervisao.TamanhoMaximoAssunto} caracteres");
+            return ResultadoOperacao.Invalida($"assunto obrigatório, sem dado protegido, sem vírgula nem caracteres invisíveis, com até {ServicoSupervisao.TamanhoMaximoAssunto} caracteres");
         }
 
         if (ServicoSupervisao.ValidarTextoHumano(conteudo) is { } invalido)
@@ -116,7 +128,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             {
                 item.Parameters.AddWithValue("i", itemId);
                 item.Parameters.AddWithValue("t", usuario.TenantId);
-                item.Parameters.AddWithValue("a", assunto.Trim());
+                item.Parameters.AddWithValue("a", assunto!.Trim());
                 await item.ExecuteNonQueryAsync(t).ConfigureAwait(false);
             }
 
@@ -763,12 +775,47 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
 
     private static async Task AtualizarItemAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid itemId, string status, int versaoVigente, Guid usuario, CancellationToken ct)
     {
-        await using var cmd = RepositorioNucleo.Cmd(c, tx, "update itens_conhecimento set status = @s, versao_vigente = @v, alterado_por = @u where id = @id");
+        // Catálogo (MEL-012): na aprovação, o assunto do item ganha identidade estável, no mesmo UPDATE do status (o
+        // banco só aceita o vínculo junto com "Aprovado", uma vez).
+        var assuntoId = status == "Aprovado" ? await AssuntoParaVincularAsync(c, tx, itemId, ct).ConfigureAwait(false) : null;
+        await using var cmd = RepositorioNucleo.Cmd(c, tx,
+            "update itens_conhecimento set status = @s, versao_vigente = @v, alterado_por = @u, assunto_id = coalesce(assunto_id, @a) where id = @id");
+        cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Uuid) { Value = (object?)assuntoId ?? DBNull.Value });
         cmd.Parameters.AddWithValue("s", status);
         cmd.Parameters.AddWithValue("v", versaoVigente);
         cmd.Parameters.AddWithValue("u", usuario);
         cmd.Parameters.AddWithValue("id", itemId);
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Id do catálogo para o assunto de um item ainda sem vínculo, cadastrando-o se preciso (função do banco, que exige
+    /// supervisor ou administrador comprovado). Sugestão, item pendente ou rejeitado nunca chega aqui. Nulo se já vinculado.
+    /// </summary>
+    private static async Task<Guid?> AssuntoParaVincularAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid itemId, CancellationToken ct)
+    {
+        string assunto;
+        await using (var ler = RepositorioNucleo.Cmd(c, tx, "select assunto from itens_conhecimento where id = @id and assunto_id is null"))
+        {
+            ler.Parameters.AddWithValue("id", itemId);
+            if (await ler.ExecuteScalarAsync(ct).ConfigureAwait(false) is not string a)
+            {
+                return null;
+            }
+
+            assunto = a;
+        }
+
+        // Nome antigo fora das regras atuais (vírgula, caractere invisível): aprova sem catálogo, como antes.
+        if (Dominio.Assuntos.NomeAssunto.Problema(assunto) is not null)
+        {
+            return null;
+        }
+
+        await using var garantir = RepositorioNucleo.Cmd(c, tx, "select garantir_assunto(tenant_atual(), @n, @k, 'aprovacao')");
+        garantir.Parameters.AddWithValue("n", assunto.Trim());
+        garantir.Parameters.AddWithValue("k", Dominio.Assuntos.NomeAssunto.Chave(assunto));
+        return (Guid?)await garantir.ExecuteScalarAsync(ct).ConfigureAwait(false);
     }
 
     private readonly record struct ItemTravado(
@@ -840,7 +887,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                case when vg.item_id is null then v1.escopo_ref else vg.escopo_ref end,
                case when vg.item_id is null then v1.escopo_numero else vg.escopo_numero end,
                (vg.valido_ate is not null and vg.valido_ate <= now()) as expirado,
-               v1.origem, v1.proposta_por, v1.escopo_tipo, v1.escopo_ref
+               v1.origem, v1.proposta_por, v1.escopo_tipo, v1.escopo_ref, i.assunto_id
           from itens_conhecimento i
           cross join lateral (select max(v.versao) as versao from versoes_conhecimento v where v.item_id = i.id) u
           join versoes_conhecimento v1 on v1.item_id = i.id and v1.versao = 1
@@ -905,6 +952,10 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
             {
                 AvisosUsoIa = ElegibilidadeConhecimento.AvisosDeUso(status, r.GetString(1), classificacoes, validoAte, aprovadaEm, r.GetString(11),
                     r.GetBoolean(14), politica, r.GetFieldValue<bool?>(10) == true),
+                AssuntoId = r.IsDBNull(19) ? null : r.GetGuid(19),
+                Classificacoes = classificacoes is null ? [] : [.. classificacoes.Select(x => x.ToString()).Order(StringComparer.Ordinal)],
+                ValidoAte = validoAte,
+                NasceuEmAtendimento = origemVisivel && r.GetString(15).StartsWith("orientacao_interna:", StringComparison.Ordinal),
             });
         }
 

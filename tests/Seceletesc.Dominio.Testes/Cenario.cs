@@ -36,6 +36,7 @@ internal static class Cenario
             AssuntosExigemHumano = b.ExigemHumano,
             ClassificacoesPermitidasRespostaAutomatica = b.Classificacoes,
             TextoAvisoTransferencia = b.Aviso,
+            EnviarAvisoTransferencia = b.EnviarAviso,
             DominiosPermitidos = b.Dominios,
             EmailsInstitucionais = b.Emails,
         };
@@ -91,6 +92,8 @@ internal static class Cenario
         public HashSet<Classificacao> Classificacoes { get; } = [Classificacao.Publico];
 
         public string Aviso { get; set; } = "Vou encaminhar sua mensagem para nossa equipe.";
+
+        public bool EnviarAviso { get; set; } = true;
 
         public HashSet<string> Dominios { get; } = [];
 
