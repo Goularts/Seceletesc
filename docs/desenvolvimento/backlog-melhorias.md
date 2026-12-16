@@ -164,6 +164,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-072 | Caixa global "Enviar aviso padrão ao encaminhar" | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-04 (2026-12-16) |
 | MEL-073 | Classificações explicadas em três grupos; conhecimento de cliente | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-05 (2026-12-16) |
 | MEL-074 | Validade máxima e individual com controles claros | POL | Aguardando homologação (lote 01) | P2 | P-LOTE01 QA-06 (2026-12-16) |
+| MEL-075 | Prazo máximo ampliado não devolve conhecimento ao uso sem reavaliação | CON | Planejada | P2 | decisão 80 (2026-12-16) |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -349,6 +350,12 @@ Campos comuns: a **evidência** é o código ou o commit; os **testes** são os 
 
 **MEL-074: validade clara (QA-06)**
 - Solicitação (P-LOTE01 QA-06): distinguir validade individual (seletor de data), limite máximo por classificação (unidade, explicação, valor vigente, efeito) e restrições obrigatórias; sem controles incrementais inadequados. Base: decisões 28 e 32 (não retroage na aprovação; o que passar do novo prazo sai de uso até reavaliação).
+
+**MEL-075: prazo máximo ampliado não reabre conhecimento (decisão 80)**
+- Solicitação (2026-12-16, retorno do QA Lote 01): conhecimento que deixou de ser utilizável por expiração, ou por passar do prazo máximo, não volta a uso só porque o prazo máximo foi ampliado ou removido; exige reavaliação e aprovação humana, com auditoria.
+- Hoje: a elegibilidade é recalculada a cada mensagem contra a política vigente; ampliar ou retirar o prazo devolve o item ao uso automaticamente. A tela de Políticas descreve esse comportamento (texto corrigido na revisão final do lote, guardião 2).
+- Correção pendente: marcar o item como fora de uso quando sair pelo prazo (registro persistente, com data e motivo), de modo que só uma nova aprovação o devolva; a lista de reavaliação mostra esses itens; teste de integração com ampliação e com remoção do prazo; texto da tela ajustado.
+- Não bloqueia o reteste visual do QA Lote 01. Não implementado: aguarda pedido do Victor para entrar num marco (sem ampliar o escopo do lote). Relacionado: MEL-074, decisões 28 e 32.
 
 ### Assuntos e tratamentos (QA-03)
 
@@ -952,6 +959,7 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
 - 2026-12-14 (P-AVAL): decisões 74 a 79 (U1 a U6); CF-7 resolvido; MEL-069 e MEL-070 criados; MEL-007, 010, 016, 024, 045 e 062 atualizados; regra de leitura da política em `governanca-conhecimento.md` (U3); MEL-067 (registros desatualizados) tratado.
 - 2026-12-16 (P-LOTE01, QA Lote 01): implementação imediata autorizada pelo Victor, sobre a pilha existente (#16 a #19), sem reorganizar o menu e sem iniciar outras ondas. Isso antecipa MEL-012, MEL-013 e MEL-015 (onda 4) e MEL-035 (onda 3), dispensando por instrução explícita a avaliação da onda 1 e a homologação prévia do QA-01 e do QA-02 (CF-5). MEL-071 a MEL-074 criados; complementos em MEL-012, 013, 015 e 035. Marco `feat/qa-lote01`.
 - 2026-12-16 (conclusão técnica do QA Lote 01): MEL-012, MEL-071, MEL-072, MEL-073 e MEL-074 passam a "Aguardando homologação"; MEL-013, MEL-015 e MEL-035 também, só na parte entregue no lote. Evidências: plano `qa-lote01.md`, seção 8; revisão final em `revisoes/2026-12-16-qa-lote01.md`; testes do portão, do painel e e2e no laboratório. Falta o uso real pelo Victor.
+- 2026-12-16 (decisão 80): o Victor decidiu que ampliar ou retirar o prazo máximo não devolve conhecimento ao uso sem reavaliação e aprovação humana. Registrado como MEL-075 (Planejada), sem implementação nem bloqueio do reteste. Merges da pilha (#16 a #20) ainda não autorizados; próximo passo: avaliação prática do Victor.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 

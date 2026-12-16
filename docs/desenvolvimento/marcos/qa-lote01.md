@@ -104,7 +104,7 @@ Nenhuma pendente. O pedido P-LOTE01 já define o que cabia ao Victor:
 
 A linha em `docs/business-rules/operacao-chatbot.md` sobre a caixa do aviso pede confirmação na edição.
 
-Pendência levada ao Victor no relatório, sem bloquear o marco (comportamento existente, que este lote não muda): aumentar a validade máxima de uma classificação, ou retirá-la, devolve ao uso, sem reavaliação humana, o conhecimento que estava fora só pelo prazo. Deve exigir reavaliação?
+Pendência levada ao Victor no relatório, sem bloquear o marco (comportamento existente, que este lote não muda): aumentar a validade máxima de uma classificação, ou retirá-la, devolve ao uso, sem reavaliação humana, o conhecimento que estava fora só pelo prazo. **Decidida em 2026-12-16 (decisão 80):** deve exigir reavaliação e aprovação humana, com auditoria. A correção fica no backlog (MEL-075), fora deste lote.
 
 ## 6. Plano e critérios de aceitação
 
@@ -144,4 +144,4 @@ Pendência levada ao Victor no relatório, sem bloquear o marco (comportamento e
 - Migração 0016 falhava no backfill sob RLS forçado (validação de chave estrangeira sem empresa na sessão): corrigido com o padrão da 0007 antes de aplicar em qualquer banco persistente.
 - Achados da revisão final (RT-018): seção do QA-03 com sugestões pendentes, esclarecimento sem reconferência do assunto, gatilho sem a transição da aprovação, entre outros; todos corrigidos antes do PR (0017 para o banco).
 - Limites que continuam: não há renomear assunto; o detector não reconhece nome de pessoa; a pertinência da classificação não é determinística (o validador é a barreira); decisões anteriores à migração não têm `assunto_id`; a correspondência nome × chave no vínculo é conferida no C#.
-- Pendência com o Victor (seção 5): ampliar ou retirar a validade máxima devolve ao uso, sem reavaliação, o item que estava fora só pelo prazo.
+- Decisão 80 (2026-12-16): ampliar ou retirar a validade máxima não pode devolver ao uso sem reavaliação; correção no backlog (MEL-075), fora deste lote.
