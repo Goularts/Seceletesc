@@ -59,3 +59,20 @@ Decisão possível em cada revisão: manter, ajustar (ex.: habilitar memória pe
 ### Revisões
 
 **2026-11-25 (F4.5), decisão do Victor: manter o Ruflo e integrá-lo de fato.** Diagnóstico: instalado no modo mínimo, sem hooks, sem memória persistente em uso (0 registros) e chamado só à mão; por isso não participou das últimas fases. Ajuste: portão de mudanças com hooks do Claude Code (SessionStart, UserPromptSubmit, PreToolUse, Stop) que usam a memória persistente do Ruflo como complemento do Git. Prova verificável: `node ferramentas/portao/prova.cjs` (11 verificações) e disparos reais registrados em `.claude-flow/data/portao.log`. Limitação medida: a busca semântica local do Ruflo é fraca para paráfrases distantes; o Git cobre por termos e pelo mapa de impacto. Detalhes: `docs/desenvolvimento/portao.md`.
+
+**2026-12-14 (MEL-067): atualização do registro, sem preencher de memória.** A tabela de registro parou na F4. Para M1, M1b, M1c, M2, F5, QA-01/02, mvp-ia e Políticas não há linhas preenchidas ao fim de cada tarefa, e elas não são reconstituídas aqui para não inventar números. A evidência desses marcos está no Git:
+- revisões com a disposição de cada achado: `docs/desenvolvimento/revisoes/` (2026-11-27-m1 a 2026-12-12-politicas-painel);
+- retrabalho com causa e correção do processo: `docs/desenvolvimento/retrabalho.md` (RT-001 a RT-016);
+- regressões com teste: `docs/desenvolvimento/regressoes.md` (33 linhas).
+
+Uso real do Ruflo desde a F4.5:
+- memória persistente sincronizada com o Git a cada sessão: decisões, invariantes, regressões, governança, pendências, retrabalho e melhorias;
+- consulta automática por pedido (hook `contexto.cjs`);
+- tarefas e memória dos marcos (namespace `marcos`).
+
+Os subagentes do Claude Code continuam fazendo as revisões; o Ruflo coordena e lembra.
+
+Limitação corrigida neste registro: a governança (seção 7) diz que a CLI 3.80.6 não conclui tarefas. Pelas ferramentas MCP (`task_complete`, `task_update`), a conclusão funcionou em 2026-12-14. As tarefas F5-E2 e F5-E3 foram concluídas com a evidência do PR #16. Os marcos F5, mvp-ia, Políticas e QA-01/02 ficaram "em andamento" (90 a 95%) até a homologação e o merge. O registro oficial continua sendo o Git.
+
+Decisão de piloto: nenhuma mudança. O Ruflo fica (decisão 33).
+

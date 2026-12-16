@@ -7,7 +7,7 @@ Mecanismo que roda **sozinho** em toda tarefa do Claude Code neste repositório,
 | Momento | Hook do Claude Code | Script | O que faz |
 |---|---|---|---|
 | Início da sessão | `SessionStart` | `ferramentas/portao/sincronizar.cjs` | copia decisões, invariantes e regressões do Git para a memória do Ruflo (só se os documentos mudaram) |
-| Cada pedido | `UserPromptSubmit` | `ferramentas/portao/contexto.cjs` | busca no Ruflo (semântica) e no Git (termos) as decisões, regras e regressões relacionadas e as injeta no contexto do agente |
+| Cada pedido | `UserPromptSubmit` | `ferramentas/portao/contexto.cjs` | busca no Ruflo (semântica) e no Git (termos) as decisões, regras, regressões e melhorias do backlog relacionadas e as injeta no contexto do agente |
 | Antes de editar um arquivo | `PreToolUse` (Edit, Write) | `ferramentas/portao/impacto.cjs` | mostra a área afetada, as regras, as regressões já corrigidas ali, os revisores obrigatórios e os testes principais (pelo `mapa-impacto.json`) |
 | Fim da tarefa | `Stop` | `ferramentas/portao/verificar.cjs` | **bloqueia** o encerramento se houver mudança em `src/` ou `tests/` sem testes aprovados sobre exatamente aquele código |
 | Testes de regressão | (manual ou pedido pelo bloqueio) | `ferramentas/portao/testar.cjs` | roda a solução inteira, grava o resultado amarrado à impressão digital do código e registra a execução no Ruflo |
@@ -28,8 +28,8 @@ Instala o Ruflo `3.80.6` no projeto (`node_modules/`, fora do Git) com todas as 
 
 ## Fontes
 
-- **Git (fonte de verdade):** `docs/project-context.md` (decisões e pendências), `docs/business-rules/invariants.md`, `docs/desenvolvimento/regressoes.md`, `docs/desenvolvimento/mapa-impacto.json`, `docs/desenvolvimento/revisoes/`, `docs/governanca-orquestracao.md`, `docs/desenvolvimento/retrabalho.md`, `docs/desenvolvimento/marcos/`.
-- **Ruflo (complemento):** memória persistente em `.swarm/memory.db` (fora do Git), namespaces `decisoes`, `invariantes`, `regressoes`, `governanca`, `pendencias`, `retrabalho` (cópias do Git), `execucoes` (resultados de testes) e `marcos` (ciclo de cada marco: planejado, concluído); tarefas do Ruflo (`ruflo task list`) para cada marco planejado. Usada para busca por significado e registro da coordenação.
+- **Git (fonte de verdade):** `docs/project-context.md` (decisões e pendências), `docs/business-rules/invariants.md`, `docs/desenvolvimento/regressoes.md`, `docs/desenvolvimento/mapa-impacto.json`, `docs/desenvolvimento/revisoes/`, `docs/governanca-orquestracao.md`, `docs/desenvolvimento/retrabalho.md`, `docs/desenvolvimento/marcos/`, `docs/desenvolvimento/backlog-melhorias.md` (índice `MEL-nnn`, conferido contra a linha `Melhorias:` dos planos).
+- **Ruflo (complemento):** memória persistente em `.swarm/memory.db` (fora do Git), namespaces `decisoes`, `invariantes`, `regressoes`, `governanca`, `pendencias`, `retrabalho`, `melhorias` (cópias do Git), `execucoes` (resultados de testes) e `marcos` (ciclo de cada marco: planejado, concluído); tarefas do Ruflo (`ruflo task list`) para cada marco planejado. Usada para busca por significado e registro da coordenação.
 - **Log local:** `.claude-flow/data/portao.log` (fora do Git): cada consulta (só hash e tamanho, nunca o texto), impacto, verificação e execução, com `origem` = `hook` quando disparado pelo Claude Code.
 
 ## O que o CI garante (independe de Ruflo e de ferramenta)

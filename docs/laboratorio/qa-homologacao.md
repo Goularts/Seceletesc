@@ -1,5 +1,7 @@
 # QA funcional e homologação da F5
 
+> Situação, prioridade e homologação de cada item ficam em `docs/desenvolvimento/backlog-melhorias.md` (desde 2026-12-13). Este arquivo guarda o detalhe técnico das observações do QA (atual, esperado, causa, solução) e os roteiros manuais. Correspondência: QA-01.1 = MEL-037, QA-01.2 = MEL-038, QA-02.1 a 02.3 = MEL-018, QA-02.4 e 02.5 = MEL-019, QA-01A = MEL-035, QA-01B = MEL-036, QA-02A.1 = MEL-020, QA-02A.2 e 02A.4 = MEL-022, QA-02A.3 = MEL-021, D-QA-1 = MEL-023.
+
 Registro consolidado das observações do QA do Laboratório (pedido do Victor, 2026-12-08). Cada observação diz:
 - de que **tipo** é: defeito, usabilidade ou regra de negócio;
 - o comportamento atual e o esperado;
@@ -19,6 +21,11 @@ Registro consolidado das observações do QA do Laboratório (pedido do Victor, 
 - **QA-07:** validação integrada e regressão.
 
 **Situação:** QA-01 e QA-02 implementados no PR #16, aguardando a homologação do Victor. Testes de navegador aprovados contra o laboratório em 2026-12-14 (migração 0014 aplicada sem recriar o banco). QA-03 em diante só depois da homologação dos dois.
+
+**Onda 0 (roteiro `roteiro-onda0.md`), 2026-12-15:**
+- R1, conversa real com a IA: **aprovado**. A aprovação é da experiência conversacional, não a certificação integral da segurança do motor;
+- R2 a R4 aguardam a avaliação;
+- situação no backlog: MEL-062.
 
 **Onde fica cada coisa:**
 - defeitos e usabilidade compatíveis com a F5 ficam no PR #16;
@@ -59,7 +66,7 @@ Diagnóstico e desenho em `qa-01a-01b-02a-desenho.md`. Nada implementado; cada u
 
 Não bloqueiam QA-01 nem QA-02.
 
-- **D-QA-1 (decidida em 2026-12-08: planejar com o QA-03, decisão 59): abrangência "um ID controle".** Hoje o conhecimento vale para a empresa toda, para um cliente num número ou para uma conversa. Um conhecimento que valha só para um número da empresa (por exemplo, a unidade de outra cidade) é **escopo novo**, e muda o que a IA pode usar. *Recomendação:* aprovar como evolução, planejada com o QA-03 (assuntos por número), com precedência explícita, na ordem conversa → cliente no número → número → empresa, e com teste de não ampliação.
+- **D-QA-1 (decidida em 2026-12-08: planejar com o QA-03, decisão 59): abrangência "um ID controle".** Hoje o conhecimento vale para a empresa toda, para um cliente num número ou para uma conversa. Um conhecimento que valha só para um número da empresa (por exemplo, a unidade de outra cidade) é **escopo novo**, e muda o que a IA pode usar. *Recomendação:* aprovar como evolução, planejada com o QA-03 (assuntos por número), com precedência explícita, na ordem conversa → cliente no número → número → empresa, e com teste de não ampliação. *(Ordem superada pelas decisões 62 e 63: cliente no ID controle → ID controle → global; "esta conversa" e "cliente no ID controle" viram uma opção só na tela.)*
 
 ## Como repetir os testes manualmente
 
@@ -87,6 +94,8 @@ Não bloqueiam QA-01 nem QA-02.
 **Roteiro C: recusas (o backend decide), como supervisor**
 1. Repita os passos 1 a 3 do roteiro B como **supervisor**: o aviso diz que só o administrador amplia. Ao aprovar, o backend recusa (403).
 2. Clique em **esta conversa** e aprove: aceito, porque é o escopo da origem.
+
+*Este roteiro reflete a tela atual. Quando o QA-02A (MEL-020) unificar "esta conversa" e "cliente no ID controle" (decisão 62), o passo 2 muda.*
 
 **Testes automáticos:**
 - integração: `QaF5Testes` (14 casos: 422, B1, B2, B3, apelido, nomes);

@@ -15,6 +15,7 @@ Regras completas em `docs/governanca-orquestracao.md`. Em resumo:
 - **Marco** (mudança em `src/`): branch `feat/...` ou `fix/...` e plano em `docs/desenvolvimento/marcos/<nome da branch sem prefixo>.md` (modelo: `MODELO.md`). As seções 1 a 7 (contexto, dependências, impactos e casos extremos, revisão preventiva, decisões humanas sem pendências, critérios de aceitação, agentes) vêm **antes** de editar `src/`. As seções 8 e 9 (evidências e retrabalho) vêm antes do PR.
 - Revisão preventiva proporcional ao risco (`Risco: alto | médio | baixo`) e revisão final, ambas registradas.
 - Retrabalho é registrado com a causa e a correção do processo em `docs/desenvolvimento/retrabalho.md`.
+- Pedido de evolução do produto é confrontado com o backlog `docs/desenvolvimento/backlog-melhorias.md` antes de implementar (G13). O plano do marco cita os itens na linha `Melhorias:` da seção 1, conferida pelo portão.
 - **Nunca sem autorização explícita do Victor:** merge de PR, conexão real com a Meta, ativação de envio, alteração em produção, credenciais reais, revogação de acessos, mudança nas invariantes.
 
 ## Portão de mudanças (obrigatório)

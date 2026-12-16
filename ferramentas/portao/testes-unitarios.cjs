@@ -71,6 +71,7 @@ Risco: alto
 
 ## 1. Contexto consultado
 Decisões 34 a 41.
+Melhorias: nenhuma
 ## 2. Dependências
 M1c.
 ## 3. Impactos e casos extremos
@@ -223,7 +224,7 @@ caso('governança: risco mínimo das áreas, proporcionalidade do risco baixo e 
   const medio = PLANO_OK.replace('Risco: alto', 'Risco: médio');
   assert.ok(governanca.validarPlano(medio, { fase: 'implementacao', minimo: 'alto' }).some((p) => p.includes('abaixo do mínimo')));
   assert.deepEqual(governanca.validarPlano(medio, { fase: 'implementacao', minimo: 'médio' }), []);
-  const baixo = '# x\nRisco: baixo\n## 1. Contexto consultado\ndecisão 6\n## 3. Impactos e casos extremos\nnenhum\n## 6. Plano e critérios de aceitação\n- [ ] renomear sem mudar comportamento\n';
+  const baixo = '# x\nRisco: baixo\n## 1. Contexto consultado\ndecisão 6\nMelhorias: nenhuma\n## 3. Impactos e casos extremos\nnenhum\n## 6. Plano e critérios de aceitação\n- [ ] renomear sem mudar comportamento\n';
   assert.deepEqual(governanca.validarPlano(baixo, { fase: 'implementacao' }), []);
   assert.ok(governanca.validarPlano(PLANO_OK.replace('- [x] equidade entre empresas', '- [x] '), { fase: 'implementacao' }).some((p) => p.includes('vazio')));
 });
@@ -248,6 +249,150 @@ caso('governança: pendências, regras e retrabalho são lidos do Git (fonte do 
   const r = contexto.buscarNoGit('qual a política de retenção, auditoria e LGPD dos dados', 10);
   assert.ok(r.some((i) => i.ns === 'pendencias'), JSON.stringify(r.map((i) => i.id)));
   assert.ok(fs.existsSync(path.join(c.RAIZ, 'docs', 'governanca-orquestracao.md')));
+});
+
+// MEL-066: rastreabilidade do plano com o backlog de melhorias. Índice fictício (não depende do conteúdo do backlog).
+const IDX = [
+  ['MEL-001', 'Planejada'], ['MEL-002', 'Aguardando decisão'], ['MEL-003', 'Superada (decisão 66)'], ['MEL-004', 'Bloqueada'],
+  ['MEL-005', 'Em implementação (parcial)'], ['MEL-006', 'Registrada'], ['MEL-007', 'Aguardando homologação'], ['MEL-008', 'Incorporada em MEL-001'],
+  ['MEL-009', 'Adiada'], ['MEL-010', 'Pronta'],
+].map(([id, s]) => ({ id, titulo: 't', tema: 'GOV', situacaoTexto: s, prioridade: 'P2', origem: 'o',
+  situacao: c.SITUACOES_MELHORIA.find((x) => s.toLowerCase().startsWith(x.toLowerCase())) || null }));
+const comMel = (linha) => PLANO_OK.replace('Melhorias: nenhuma', linha);
+const mel = (texto, fase = 'implementacao', indice = IDX) => governanca.conferirMelhorias(texto, { fase, indice });
+
+caso('melhorias: "nenhuma" e ids válidos passam; relacionados citados fora da linha não viram obrigação', () => {
+  assert.deepEqual(mel(PLANO_OK), []);
+  assert.deepEqual(mel(comMel('Melhorias: MEL-001, MEL-005 (parcial)')), []);
+  assert.deepEqual(mel(comMel('- **Melhorias:** MEL-001')), []);
+  // MEL-002 aguarda decisão, mas é só citado como relacionado (seção 2): não bloqueia.
+  assert.deepEqual(mel(comMel('Melhorias: MEL-001').replace('M1c.', 'M1c. Relacionada, fora deste marco: MEL-002.')), []);
+  assert.deepEqual(governanca.melhoriasDoPlano(comMel('Melhorias: MEL-001, MEL-005, MEL-001')), ['MEL-001', 'MEL-005']);
+  assert.deepEqual(governanca.melhoriasDoPlano(PLANO_OK), []);
+});
+
+caso('melhorias: linha ausente, vazia ou fora da seção 1 é problema', () => {
+  assert.ok(mel(PLANO_OK.replace('Melhorias: nenhuma\n', '')).some((p) => p.includes('sem a linha "Melhorias:')));
+  assert.ok(mel(comMel('Melhorias: a definir')).some((p) => p.includes('sem ids')));
+  const naSecao2 = PLANO_OK.replace('Melhorias: nenhuma\n', '').replace('M1c.', 'M1c.\nMelhorias: MEL-001');
+  assert.ok(mel(naSecao2).some((p) => p.includes('sem a linha "Melhorias:')));
+});
+
+caso('melhorias: referência inválida em qualquer parte do plano é problema', () => {
+  assert.ok(mel(comMel('Melhorias: MEL-999')).some((p) => p.includes('MEL-999 não existe')));
+  assert.ok(mel(PLANO_OK.replace('Fila, concorrência, pausa.', 'Ver MEL-123.')).some((p) => p.includes('MEL-123 não existe')));
+  assert.ok(mel(comMel('Melhorias: MEL-1')).some((p) => p.includes('MEL-1 não existe')));
+});
+
+caso('melhorias: situação incompatível com implementar bloqueia; desconhecida também', () => {
+  for (const [id, trecho] of [['MEL-002', 'decisão do Victor'], ['MEL-003', 'substituída'], ['MEL-004', 'fator externo'], ['MEL-008', 'absorvida'], ['MEL-009', 'adiada'], ['MEL-010', 'não é uma das situações']]) {
+    assert.ok(mel(comMel(`Melhorias: ${id}`)).some((p) => p.includes(id) && p.includes(trecho)), id);
+  }
+});
+
+caso('melhorias: na conclusão, item ainda Registrada ou Planejada é problema; implementada passa', () => {
+  assert.ok(mel(comMel('Melhorias: MEL-001'), 'conclusao').some((p) => p.includes('MEL-001 ainda está "Planejada"')));
+  assert.ok(mel(comMel('Melhorias: MEL-006'), 'conclusao').some((p) => p.includes('"Registrada"')));
+  assert.deepEqual(mel(comMel('Melhorias: MEL-005, MEL-007'), 'conclusao'), []);
+  // Na implementação, Planejada e Registrada passam (não há etapa obrigatória antes de começar).
+  assert.deepEqual(mel(comMel('Melhorias: MEL-001, MEL-006')), []);
+});
+
+caso('melhorias: sem backlog é problema (não libera por ausência); validarPlano aplica a conferência', () => {
+  assert.ok(mel(PLANO_OK, 'implementacao', []).some((p) => p.includes('backlog de melhorias')));
+  assert.ok(governanca.validarPlano(comMel('Melhorias: MEL-999'), { fase: 'implementacao', indiceMelhorias: IDX }).some((p) => p.includes('MEL-999')));
+  assert.deepEqual(governanca.validarPlano(comMel('Melhorias: MEL-001'), { fase: 'implementacao', indiceMelhorias: IDX }), []);
+});
+
+caso('melhorias: o backlog real é legível, com ids únicos e situações da seção 2', () => {
+  const idx = c.melhorias();
+  assert.ok(idx.length >= 68, String(idx.length));
+  assert.equal(new Set(idx.map((m) => m.id)).size, idx.length);
+  for (const m of idx) assert.ok(m.situacao, `${m.id}: situação "${m.situacaoTexto}" fora da seção 2`);
+  const r = contexto.buscarNoGit('vamos implementar o kanban dos atendimentos com colunas', 10);
+  assert.ok(r.some((i) => i.ns === 'melhorias'), JSON.stringify(r.map((i) => i.id)));
+});
+
+// MEL-067: branches empilhadas. validarBase é pura; os fatos simulam o que baseDaBranch coleta no Git.
+const LEGITIMA = {
+  candidata: 'feat/base', branch: 'feat/topo', existe: true, ancestral: true, integrada: false, igualAoHead: false,
+  srcNaBase: true, problemasPlanoBase: [], planoAtual: '# x\nBase: `feat/base` (PR #1)\n', alvo: null,
+};
+const vb = (extra) => governanca.validarBase({ ...LEGITIMA, ...extra });
+
+caso('base: branch convencional e ausência da configuração comparam com a master', () => {
+  const r = governanca.validarBase({ candidata: null, branch: 'feat/x' });
+  assert.equal(r.base, null);
+  assert.match(r.motivo, /sem base configurada/);
+});
+
+caso('base: branch empilhada legítima usa a base declarada (plano e destino do PR conferem)', () => {
+  assert.equal(vb().base, 'feat/base');
+  assert.equal(vb({ alvo: 'feat/base' }).base, 'feat/base');
+  assert.equal(vb({ alvo: 'origin/feat/base' }).base, 'feat/base');
+  assert.equal(governanca.baseDoPlano('# M\n\nBase: `feat/f5-laboratorio` (PR #16, sem merge).'), 'feat/f5-laboratorio');
+});
+
+caso('base: branch só de documentos (sem plano) com base legítima não vira marco', () => {
+  const r = vb({ planoAtual: null });
+  assert.equal(r.base, 'feat/base');
+  // Contra a base: só documentos. Contra a master: o src/ da base apareceria e exigiria plano.
+  assert.equal(governanca.exigePlano(['docs/desenvolvimento/backlog-melhorias.md', 'ferramentas/portao/comum.cjs']), false);
+  assert.equal(governanca.exigePlano(['docs/a.md', 'src/Seceletesc.Api/Program.cs']), true);
+});
+
+caso('base: inválida (nome, inexistente, a própria branch, a master) volta para a master', () => {
+  for (const extra of [{ candidata: 'qualquer' }, { candidata: 'feat/x;rm -rf' }, { existe: false }, { candidata: 'feat/topo' }, { candidata: 'master' }]) {
+    assert.equal(vb(extra).base, null, JSON.stringify(extra));
+  }
+});
+
+caso('base: não ancestral do HEAD volta para a master', () => {
+  const r = vb({ ancestral: false });
+  assert.equal(r.base, null);
+  assert.match(r.motivo, /não é ancestral/);
+});
+
+caso('base: manipulada para esconder alterações volta para a master', () => {
+  // Igual ao HEAD: o diff ficaria vazio.
+  assert.equal(vb({ igualAoHead: true }).base, null);
+  // Base com src/ sem plano válido (ex.: branch criada só para conter as mudanças): o código escaparia do portão.
+  const semPlano = vb({ problemasPlanoBase: ['plano do marco ausente'] });
+  assert.equal(semPlano.base, null);
+  assert.match(semPlano.motivo, /não está coberto/);
+  // Base só de documentos não precisa de plano.
+  assert.equal(vb({ srcNaBase: false, problemasPlanoBase: ['plano do marco ausente'] }).base, 'feat/base');
+  // O plano do marco declara outra base, ou nenhuma: a configuração local sozinha não vale.
+  assert.equal(vb({ planoAtual: '# x\nBase: `feat/outra`\n' }).base, null);
+  assert.equal(vb({ planoAtual: '# x\nRisco: alto\n' }).base, null);
+});
+
+caso('base: revisão da branch anterior não vale como revisão deste marco', () => {
+  const plano = PLANO_OK;
+  const ler = (p) => (p.endsWith('base.md') ? 'Revisão do marco base: seguranca, guardiao-regras' : 'Revisão do marco topo: seguranca, guardiao-regras');
+  const comBase = (registro) => plano.replace('docs/desenvolvimento/revisoes/teste.md', registro);
+  const opc = { fase: 'conclusao', revisores: ['seguranca'], marco: 'topo', existe: () => true, ler, alteradosNaBranch: ['docs/desenvolvimento/revisoes/base.md', 'docs/desenvolvimento/revisoes/topo.md'] };
+  assert.ok(governanca.validarPlano(comBase('docs/desenvolvimento/revisoes/base.md'), opc).some((p) => p.includes('citando "topo"')));
+  assert.deepEqual(governanca.validarPlano(comBase('docs/desenvolvimento/revisoes/topo.md'), opc), []);
+});
+
+caso('base: alteração do destino do PR é conferida', () => {
+  // Para a master: compara com a master (conservador).
+  assert.equal(vb({ alvo: 'master' }).base, null);
+  assert.match(vb({ alvo: 'master' }).motivo, /aponta para a master/);
+  // Para uma terceira branch: recusada.
+  assert.equal(vb({ alvo: 'feat/outra' }).base, null);
+  assert.equal(autorizacao.destinoDoPr('gh pr create --draft --base feat/f5-laboratorio --title x'), 'feat/f5-laboratorio');
+  assert.equal(autorizacao.destinoDoPr('gh pr create -B feat/a -d'), 'feat/a');
+  assert.equal(autorizacao.destinoDoPr('gh pr create --base=feat/b'), 'feat/b');
+  assert.equal(autorizacao.destinoDoPr('gh pr create --draft --title x'), 'master');
+  assert.equal(autorizacao.destinoDoPr('gh pr ready 5'), null);
+});
+
+caso('base: dependência já incorporada à master compara com a master', () => {
+  const r = vb({ integrada: true });
+  assert.equal(r.base, null);
+  assert.match(r.motivo, /já integrada/);
 });
 
 let falhas = 0;
