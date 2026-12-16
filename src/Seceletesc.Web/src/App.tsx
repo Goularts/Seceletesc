@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiSupervisao, obterAmbiente } from './api/supervisao';
 import type { Resultado } from './api/http';
-import type { Ambiente, SessaoUsuario } from './api/tipos';
+import type { Ambiente, CadastroEmpresa, SessaoUsuario } from './api/tipos';
 import { ContextoApp, useApp, type ValorApp } from './contexto';
 import { Faixa } from './componentes/Faixa';
 import { Toasts } from './componentes/Toasts';
@@ -19,6 +19,7 @@ import { Conhecimento } from './telas/Conhecimento';
 import { Politicas } from './telas/Politicas';
 import { Eventos } from './telas/Eventos';
 import { Configuracoes } from './telas/Configuracoes';
+import { Empresa, FormularioEmpresa } from './telas/Empresa';
 
 function useRota(): Rota {
   const [rota, setRota] = useState(() => lerRota(window.location.hash));
@@ -116,7 +117,12 @@ function Casca({ ambiente, aoTrocar, aoAdicionar, aoSair }: {
   const rota = useRota();
   const { estado, motivo } = useTempoReal();
   const perfis = listarPerfis();
-  const { perfil, sessao } = useApp();
+  const { perfil, sessao, api } = useApp();
+  // Cadastro da empresa (QA-01): lido uma vez por sessão e relido só depois de gravar.
+  const [cadastro, setCadastro] = useState<Resultado<CadastroEmpresa> | null>(null);
+  const lerCadastro = useCallback(() => { void api.empresa().then(setCadastro); }, [api]);
+  useEffect(() => { lerCadastro(); }, [lerCadastro]);
+  const perfilEmpresa = cadastro?.ok ? cadastro.dados.perfil : null;
 
   return (
     <div className="app">
@@ -126,7 +132,9 @@ function Casca({ ambiente, aoTrocar, aoAdicionar, aoSair }: {
         <div className="identidade" data-testid="identidade">
           <TextoExterno texto={perfil.nome} />
           <Selo cor="humano">{sessao.papel}</Selo>
-          <span className="rotulo">empresa</span> <span className="mono" title={sessao.empresa}>{sessao.empresa}</span>
+          <span className="rotulo">empresa</span>{' '}
+          {perfilEmpresa && <span className="nome-empresa"><TextoExterno texto={perfilEmpresa.nomeFantasia} /></span>}{' '}
+          <span className="mono" title={sessao.empresa}>{sessao.empresa}</span>
         </div>
         <div className={`conexao conexao-${estado}`} title={motivo ?? ''}>
           <span className="ponto" /> {NOME_CONEXAO[estado]}{motivo ? `: ${motivo}` : ''}
@@ -149,7 +157,16 @@ function Casca({ ambiente, aoTrocar, aoAdicionar, aoSair }: {
         ))}
       </nav>
       <main className="conteudo">
-        <Tela rota={rota} />
+        {cadastro?.ok && !cadastro.dados.perfil && rota.tela !== 'empresa' && (
+          <section className="bloco-empresa" aria-label="cadastro da empresa pendente" data-testid="cadastro-pendente">
+            <h2>Cadastro da empresa</h2>
+            {sessao.papel === 'Administrador'
+              ? <><p className="nota">Primeiro uso: complete o cadastro da empresa em uso. É feito uma vez; depois, edite em "Cadastro da empresa".</p>
+                  <FormularioEmpresa cadastro={cadastro.dados} aoGravar={lerCadastro} /></>
+              : <p className="nota">O administrador ainda não completou o cadastro desta empresa.</p>}
+          </section>
+        )}
+        {rota.tela === 'empresa' ? <Empresa cadastro={cadastro} aoGravar={lerCadastro} /> : <Tela rota={rota} />}
       </main>
       <Toasts />
     </div>

@@ -1,0 +1,502 @@
+import { useState, type ReactNode } from 'react';
+import type { AssuntoCatalogo, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo } from '../api/tipos';
+import { Mono, Painel, Selo, TextoExterno } from '../componentes/base';
+import { hrefRota } from '../util/rotas';
+import { dataHora } from '../util/texto';
+import {
+  CLASSIFICACAO_DETALHE, CONDICOES_CLASSIFICACAO, GRUPOS_CLASSIFICACAO, PRAZOS_PRONTOS, ROTULO_CAMPO, TEXTO_SITUACAO_ASSUNTO,
+  assuntosParecidos, chaveAssunto, definirTratamento, situacaoAssunto, textoPrazo, tratamentoDe, validadeMaximaPara,
+  type FormPolitica, type SituacaoAssunto, type TratamentoAssunto,
+} from '../util/politica';
+import { TEXTO_AVISO_USO } from './Conhecimento';
+
+/**
+ * Painéis da página Políticas (QA Lote 01). Tudo aqui altera só o rascunho da política: nada muda para a IA até o
+ * administrador publicar, e o backend valida a publicação. Os assuntos são os da política e do catálogo do backend
+ * (identificação estável); o conteúdo continua no Conhecimento, sem cópia nesta tela.
+ */
+
+// ------------------------------------------------------------------ caixa com ajuda (QA-04)
+
+export function CaixaComAjuda({ rotulo, ajuda, valor, aoMudar, desabilitado }: {
+  rotulo: string; ajuda: string; valor: boolean; aoMudar: (v: boolean) => void; desabilitado?: boolean;
+}) {
+  const [aberta, setAberta] = useState(false);
+  return (
+    <div className="caixa-ajuda">
+      <label className="inline">
+        <input type="checkbox" checked={valor} disabled={desabilitado} onChange={(e) => aoMudar(e.target.checked)} />
+        {rotulo}
+      </label>
+      <button type="button" className="botao-ajuda" aria-expanded={aberta} aria-label={`ajuda: ${rotulo}`} onClick={() => setAberta(!aberta)}>?</button>
+      {aberta && <p className="nota ajuda-texto">{ajuda}</p>}
+    </div>
+  );
+}
+
+function Ajuda({ rotulo, texto }: { rotulo: string; texto: string }) {
+  const [aberta, setAberta] = useState(false);
+  return (
+    <>
+      <button type="button" className="botao-ajuda" aria-expanded={aberta} aria-label={`ajuda: ${rotulo}`} onClick={() => setAberta(!aberta)}>?</button>
+      {aberta && <span className="nota ajuda-texto">{texto}</span>}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ assuntos como etiquetas (QA-02, QA-03)
+
+const NOME_TRATAMENTO: Record<TratamentoAssunto, string> = {
+  autonomo: 'A IA responde sozinha',
+  humano: 'Sempre exige humano',
+  fora: 'Fora das listas (vai para humano)',
+};
+
+const COR_SITUACAO: Record<SituacaoAssunto, 'ok' | 'atencao' | 'humano' | 'neutro'> = {
+  autorizado: 'ok', depende_autorizacao: 'atencao', exige_humano: 'humano', inutilizavel: 'neutro',
+};
+
+const NOME_ESCOPO: Record<string, string> = { Empresa: 'toda a empresa', Cliente: 'um cliente no ID controle', Atendimento: 'uma conversa', Proposta: 'proposta (fora de uso)' };
+
+/** Problema de formato do nome (o backend confere de novo ao publicar). */
+function problemaNome(nome: string): string | null {
+  const n = nome.trim();
+  if (!n) return 'informe o nome do assunto';
+  if (n.length > 100) return 'até 100 caracteres';
+  if (n.includes(',')) return 'sem vírgula: cada assunto é uma etiqueta';
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(n)) return 'sem quebras de linha nem caracteres invisíveis';
+  return null;
+}
+
+interface Universo {
+  catalogo: Map<string, AssuntoCatalogo>;
+  itens: Map<string, ResumoConhecimento[]>;
+}
+
+function idCurto(id: string): string {
+  return id.slice(0, 8);
+}
+
+export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar }: {
+  form: FormPolitica; catalogo: AssuntoCatalogo[]; conhecimentos: ResumoConhecimento[]; versoes: VersaoPoliticaResumo[];
+  aoMudar: (f: FormPolitica) => void;
+}) {
+  const [selecionados, setSelecionados] = useState<string[]>([]);
+  const [novo, setNovo] = useState('');
+  const [erroNovo, setErroNovo] = useState<string | null>(null);
+  const [confirmarRemocao, setConfirmarRemocao] = useState(false);
+
+  const u: Universo = {
+    catalogo: new Map(catalogo.map((a) => [chaveAssunto(a.nome), a])),
+    itens: conhecimentos.reduce((m, c) => {
+      const k = chaveAssunto(c.assunto);
+      m.set(k, [...(m.get(k) ?? []), c]);
+      return m;
+    }, new Map<string, ResumoConhecimento[]>()),
+  };
+  const unicos = (l: string[]) => {
+    const vistos = new Set<string>();
+    return l.map((x) => x.trim()).filter((x) => x && !vistos.has(chaveAssunto(x)) && vistos.add(chaveAssunto(x)));
+  };
+  const autonomos = unicos(form.assuntosAutonomos);
+  const humanos = unicos(form.assuntosExigemHumano);
+  const nasListas = new Set([...autonomos, ...humanos].map(chaveAssunto));
+  const doAtendimento = unicos(conhecimentos.filter((c) => c.nasceuEmAtendimento).map((c) => c.assunto));
+  const chavesAtendimento = new Set(doAtendimento.map(chaveAssunto));
+  // Só assuntos de conhecimento aprovado e vigente: sugestão pendente pode ter vindo de texto do cliente.
+  const outros = unicos(conhecimentos.filter((c) => c.status === 'Aprovado' && !c.expirado).map((c) => c.assunto))
+    .filter((a) => !nasListas.has(chaveAssunto(a)) && !chavesAtendimento.has(chaveAssunto(a)));
+  const parecidos = assuntosParecidos(form);
+
+  const ehSelecionado = (nome: string) => selecionados.some((x) => chaveAssunto(x) === chaveAssunto(nome));
+  const alternar = (nome: string) => {
+    setConfirmarRemocao(false);
+    setSelecionados(ehSelecionado(nome) ? selecionados.filter((x) => chaveAssunto(x) !== chaveAssunto(nome)) : [...selecionados, nome]);
+  };
+  const aplicar = (nomes: string[], t: TratamentoAssunto) => {
+    aoMudar(definirTratamento(form, nomes, t));
+    setConfirmarRemocao(false);
+  };
+  const adicionar = (t: TratamentoAssunto) => {
+    const p = problemaNome(novo);
+    if (p) { setErroNovo(p); return; }
+    const nome = novo.trim();
+    const existente = [...autonomos, ...humanos, ...doAtendimento, ...outros].find((x) => chaveAssunto(x) === chaveAssunto(nome));
+    if (existente) {
+      setErroNovo(`já existe como "${existente}": selecionado abaixo`);
+      setSelecionados([existente]);
+      return;
+    }
+    aoMudar(definirTratamento(form, [nome], t));
+    setNovo('');
+    setErroNovo(null);
+    setSelecionados([nome]);
+  };
+
+  const etiqueta = (nome: string, situacao?: SituacaoAssunto) => {
+    const cat = u.catalogo.get(chaveAssunto(nome));
+    return (
+      <button
+        key={chaveAssunto(nome)}
+        type="button"
+        className={`etiqueta${ehSelecionado(nome) ? ' etiqueta-selecionada' : ''}`}
+        aria-pressed={ehSelecionado(nome)}
+        onClick={() => alternar(nome)}
+      >
+        <TextoExterno texto={nome} />
+        {cat ? <span className="mono etiqueta-id" title={cat.id}>#{idCurto(cat.id)}</span> : <span className="etiqueta-id">novo, sem ID</span>}
+        {situacao && <Selo cor={COR_SITUACAO[situacao]}>{TEXTO_SITUACAO_ASSUNTO[situacao]}</Selo>}
+      </button>
+    );
+  };
+
+  const um = selecionados.length === 1 ? selecionados[0] : null;
+  const algumDoAtendimento = selecionados.some((x) => chavesAtendimento.has(chaveAssunto(x)));
+
+  return (
+    <Painel titulo="Assuntos">
+      <p className="nota">
+        Cada assunto é uma etiqueta com identificação própria. A IA só responde sozinha os da primeira lista, e ainda depende de conhecimento aprovado e do validador.
+        Assunto fora das listas vai para humano; "exige humano" prevalece. Clique para selecionar; com mais de um selecionado, aparecem as ações em lote.
+      </p>
+      <div className="assuntos-layout">
+        <div className="assuntos-listas">
+          <GrupoEtiquetas titulo={ROTULO_CAMPO.assuntosAutonomos} vazio="nenhum">{autonomos.map((a) => etiqueta(a))}</GrupoEtiquetas>
+          <GrupoEtiquetas titulo={ROTULO_CAMPO.assuntosExigemHumano} vazio="nenhum">{humanos.map((a) => etiqueta(a))}</GrupoEtiquetas>
+          <GrupoEtiquetas titulo="Assuntos que a IA responde sozinha cadastrados em atendimento" vazio="nenhum assunto nasceu de atendimento">
+            {doAtendimento.map((a) => etiqueta(a, situacaoAssunto(tratamentoDe(form, a), u.itens.get(chaveAssunto(a)) ?? [])))}
+          </GrupoEtiquetas>
+          {doAtendimento.length > 0 && (
+            <p className="nota">
+              Assuntos de conhecimento sugerido em atendimentos. Selecionar não autoriza nada: o tratamento só muda ao salvar no rascunho e publicar,
+              e o conhecimento continua valendo só no escopo em que foi aprovado.
+            </p>
+          )}
+          {outros.length > 0 && <GrupoEtiquetas titulo="Outros assuntos do conhecimento (fora das listas)" vazio="">{outros.map((a) => etiqueta(a))}</GrupoEtiquetas>}
+          <div className="novo-assunto">
+            <label className="campo-bloco">Novo assunto
+              <input value={novo} maxLength={100} onChange={(e) => { setNovo(e.target.value); setErroNovo(null); }} />
+            </label>
+            <div className="linha-botoes">
+              <button type="button" className="secundario" onClick={() => adicionar('autonomo')}>+ responde sozinha</button>
+              <button type="button" className="secundario" onClick={() => adicionar('humano')}>+ exige humano</button>
+            </div>
+            {erroNovo && <p className="aviso-recusa" role="alert">{erroNovo}</p>}
+          </div>
+          {parecidos.length > 0 && (
+            <p className="aviso-recusa" role="note">
+              Assuntos iguais no uso (sem maiúsculas e acentos): {parecidos.map((g) => g.join(' / ')).join('; ')}. Deixe só uma forma; o backend recusa a publicação com repetidos.
+            </p>
+          )}
+        </div>
+
+        {selecionados.length > 1 && (
+          <aside className="assunto-lateral" aria-label="ações em lote">
+            <h3>{selecionados.length} assuntos selecionados</h3>
+            <p className="nota"><TextoExterno texto={selecionados.join(', ')} /></p>
+            {algumDoAtendimento && <AvisoAutorizacao />}
+            <div className="linha-botoes">
+              <button type="button" onClick={() => aplicar(selecionados, 'autonomo')}>Responde sozinha</button>
+              <button type="button" onClick={() => aplicar(selecionados, 'humano')}>Exige humano</button>
+              <button type="button" className="secundario" onClick={() => setConfirmarRemocao(true)}>Remover</button>
+              <button type="button" className="secundario" onClick={() => { setSelecionados([]); setConfirmarRemocao(false); }}>Limpar seleção</button>
+            </div>
+            {confirmarRemocao && (
+              <ConfirmacaoRemocao
+                quantos={selecionados.length}
+                aoConfirmar={() => { aplicar(selecionados, 'fora'); setSelecionados([]); }}
+                aoCancelar={() => setConfirmarRemocao(false)}
+              />
+            )}
+            <p className="nota">As ações mudam só o rascunho; nada muda para a IA até publicar.</p>
+          </aside>
+        )}
+
+        {um && (
+          <DetalheAssunto
+            key={chaveAssunto(um)}
+            nome={um}
+            form={form}
+            catalogo={u.catalogo.get(chaveAssunto(um))}
+            itens={u.itens.get(chaveAssunto(um)) ?? []}
+            doAtendimento={chavesAtendimento.has(chaveAssunto(um))}
+            versoes={versoes}
+            aoSalvar={(t) => aplicar([um], t)}
+            aoRemover={() => { aplicar([um], 'fora'); }}
+            aoFechar={() => setSelecionados([])}
+          />
+        )}
+      </div>
+    </Painel>
+  );
+}
+
+function GrupoEtiquetas({ titulo, vazio, children }: { titulo: string; vazio: string; children: ReactNode[] }) {
+  return (
+    <section className="grupo-etiquetas" aria-label={titulo}>
+      <h3>{titulo}</h3>
+      {children.length > 0 ? <div className="etiquetas">{children}</div> : vazio && <p className="nota">{vazio}</p>}
+    </section>
+  );
+}
+
+function AvisoAutorizacao() {
+  return (
+    <p className="aviso-amplia" role="note">
+      Assunto criado num atendimento: autorizar faz o <strong>nome</strong> do assunto ir à IA em todas as conversas da empresa.
+      O conhecimento dele continua valendo só no escopo em que foi aprovado (não amplia o escopo).
+    </p>
+  );
+}
+
+function ConfirmacaoRemocao({ quantos, aoConfirmar, aoCancelar }: { quantos: number; aoConfirmar: () => void; aoCancelar: () => void }) {
+  return (
+    <div className="aviso-recusa" role="alertdialog" aria-label="confirmar remoção">
+      <p>
+        Remover {quantos === 1 ? 'o assunto' : `${quantos} assuntos`} das listas da política? Nada é apagado: o assunto continua no catálogo, o conhecimento
+        continua no Conhecimento e a remoção fica registrada na próxima versão publicada.
+      </p>
+      <div className="linha-botoes">
+        <button type="button" onClick={aoConfirmar}>Confirmar remoção</button>
+        <button type="button" className="secundario" onClick={aoCancelar}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+function tratamentoNaVersao(v: VersaoPoliticaResumo, nome: string): TratamentoAssunto {
+  const k = chaveAssunto(nome);
+  if (v.assuntosExigemHumano.some((x) => chaveAssunto(x) === k)) return 'humano';
+  if (v.assuntosAutonomos.some((x) => chaveAssunto(x) === k)) return 'autonomo';
+  return 'fora';
+}
+
+function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, aoSalvar, aoRemover, aoFechar }: {
+  nome: string; form: FormPolitica; catalogo: AssuntoCatalogo | undefined; itens: ResumoConhecimento[]; doAtendimento: boolean;
+  versoes: VersaoPoliticaResumo[]; aoSalvar: (t: TratamentoAssunto) => void; aoRemover: () => void; aoFechar: () => void;
+}) {
+  const atual = tratamentoDe(form, nome);
+  const [escolhido, setEscolhido] = useState<TratamentoAssunto>(atual);
+  const [confirmando, setConfirmando] = useState(false);
+  const situacao = situacaoAssunto(atual, itens);
+
+  // Histórico: só as versões em que o tratamento deste assunto mudou.
+  const historico: { versao: VersaoPoliticaResumo; t: TratamentoAssunto }[] = [];
+  for (const v of [...versoes].sort((a, b) => a.versao - b.versao)) {
+    const t = tratamentoNaVersao(v, nome);
+    if (historico.length === 0 ? t !== 'fora' : historico[historico.length - 1].t !== t) historico.push({ versao: v, t });
+  }
+
+  return (
+    <aside className="assunto-lateral" aria-label="assunto selecionado">
+      <header className="assunto-lateral-cabecalho">
+        <h3><TextoExterno texto={nome} /></h3>
+        <button type="button" className="secundario" onClick={aoFechar} aria-label="fechar">×</button>
+      </header>
+      <dl className="detalhes">
+        <dt>identificação</dt>
+        <dd>{catalogo ? <Mono>{catalogo.id}</Mono> : 'sem ID ainda: recebe identificação ao publicar a política ou aprovar um conhecimento'}</dd>
+        <dt>situação</dt>
+        <dd><Selo cor={COR_SITUACAO[situacao]}>{TEXTO_SITUACAO_ASSUNTO[situacao]}</Selo>{doAtendimento && <Selo cor="sinal">nasceu em atendimento</Selo>}</dd>
+        <dt>autonomia</dt>
+        <dd>{NOME_TRATAMENTO[atual]}{atual !== escolhido && <> → <strong>{NOME_TRATAMENTO[escolhido]}</strong> (não salvo)</>}</dd>
+        <dt>exige conhecimento aprovado</dt>
+        <dd>sim: a IA só responde com conhecimento aprovado, vigente e no escopo deste assunto, e o validador confere antes do envio</dd>
+        <dt>esclarecimento</dt>
+        <dd>{form.esclarecimentoPermitido ? 'permitido (configuração geral, até 2 seguidos)' : 'desligado (configuração geral)'}</dd>
+        <dt>encaminhamento</dt>
+        <dd>{atual === 'autonomo' ? 'quando falta conhecimento utilizável, autorização ou segurança' : 'sempre (o assunto não é respondido pela IA)'}</dd>
+        <dt>aviso ao cliente</dt>
+        <dd>{form.enviarAvisoTransferencia ? (form.textoAvisoTransferencia.trim() ? <TextoExterno texto={form.textoAvisoTransferencia} /> : 'nenhum (texto vazio)') : 'desligado: nenhum aviso sai'}</dd>
+      </dl>
+
+      <fieldset>
+        <legend>Tratamento</legend>
+        {(Object.keys(NOME_TRATAMENTO) as TratamentoAssunto[]).map((t) => (
+          <label key={t} className="inline">
+            <input type="radio" name="tratamento-assunto" checked={escolhido === t} onChange={() => setEscolhido(t)} />
+            {NOME_TRATAMENTO[t]}
+          </label>
+        ))}
+      </fieldset>
+      {escolhido === 'autonomo' && atual !== 'autonomo' && doAtendimento && <AvisoAutorizacao />}
+      <div className="linha-botoes">
+        <button type="button" disabled={escolhido === atual} onClick={() => aoSalvar(escolhido)}>Salvar</button>
+        <button type="button" className="secundario" disabled={atual === 'fora'} onClick={() => setConfirmando(true)}>Remover</button>
+      </div>
+      {confirmando && <ConfirmacaoRemocao quantos={1} aoConfirmar={() => { setConfirmando(false); setEscolhido('fora'); aoRemover(); }} aoCancelar={() => setConfirmando(false)} />}
+      <p className="nota">Salvar muda só o rascunho; nada muda para a IA até publicar.</p>
+
+      <h4>Conhecimento relacionado</h4>
+      {itens.length === 0 ? (
+        <p className="nota">Nenhum conhecimento deste assunto: a IA não terá o que responder e a conversa vai para humano. <a href={hrefRota('conhecimento')}>Cadastrar em Conhecimento</a>.</p>
+      ) : (
+        <table className="tabela compacta">
+          <thead><tr><th>item</th><th>situação</th><th>escopo</th><th>classificação</th><th>validade</th></tr></thead>
+          <tbody>
+            {itens.map((i) => (
+              <tr key={i.id}>
+                <td><a href={hrefRota('conhecimento', i.id)}>abrir</a></td>
+                <td>
+                  <Selo cor={i.status === 'Aprovado' && !i.expirado ? 'ok' : i.status === 'Rev' ? 'atencao' : 'neutro'}>{i.expirado ? 'vencido' : i.status === 'Rev' ? 'pendente' : i.status.toLowerCase()}</Selo>
+                  {(i.avisosUsoIa ?? []).filter((a) => Object.hasOwn(TEXTO_AVISO_USO, a)).map((a) => <span key={a} className="nota"> {TEXTO_AVISO_USO[a]};</span>)}
+                </td>
+                <td>{NOME_ESCOPO[i.escopoTipo ?? ''] ?? '—'}</td>
+                <td>{i.classificacoes?.length ? i.classificacoes.map((c) => CLASSIFICACAO_DETALHE[c]?.nome ?? c).join(', ') : '—'}</td>
+                <td className="mono">{i.validoAte ? dataHora(i.validoAte) : i.status === 'Aprovado' ? 'indefinida' : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <h4>Histórico na política</h4>
+      {historico.length === 0 ? <p className="nota">nunca esteve nas listas publicadas</p> : (
+        <ul className="historico-assunto">
+          {historico.map(({ versao: v, t }) => (
+            <li key={v.versao}><Mono>v{v.versao}</Mono> {dataHora(v.publicadaEm)}{v.publicadaPorNome && <> · <TextoExterno texto={v.publicadaPorNome} /></>}: {NOME_TRATAMENTO[t]}</li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}
+
+// ------------------------------------------------------------------ classificações (QA-05)
+
+export function PainelClassificacoes({ form, piso, mudar }: {
+  form: FormPolitica; piso: PisoPolitica | null; mudar: <K extends keyof FormPolitica>(k: K, v: FormPolitica[K]) => void;
+}) {
+  const proibidas = new Set<string>([...GRUPOS_CLASSIFICACAO.proibidas, ...(piso?.classificacoesNuncaAutomaticas ?? [])]);
+  const caixa = (c: string) => {
+    if (proibidas.has(c)) return null;
+    const d = CLASSIFICACAO_DETALHE[c];
+    return (
+      <div key={c} className="caixa-ajuda">
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={form.classificacoesPermitidas.includes(c)}
+            onChange={(e) => mudar('classificacoesPermitidas', e.target.checked ? [...form.classificacoesPermitidas, c] : form.classificacoesPermitidas.filter((x) => x !== c))}
+          />
+          {d.nome}
+        </label>
+        <Ajuda rotulo={d.nome} texto={d.ajuda} />
+        {CONDICOES_CLASSIFICACAO[c] && <p className="nota condicao">Condição: {CONDICOES_CLASSIFICACAO[c]}</p>}
+      </div>
+    );
+  };
+  return (
+    <Painel titulo="Classificações liberadas para resposta automática">
+      <p className="nota">
+        Marcada = autorizada, desde que todas as outras condições sejam atendidas: assunto que a IA responde sozinha, conhecimento aprovado e vigente, escopo da conversa e validação do envio.
+        Liberar não cria nem aprova conhecimento.
+      </p>
+      <h3>Podem ser liberadas</h3>
+      {GRUPOS_CLASSIFICACAO.autorizaveis.map(caixa)}
+      <h3>Com condições adicionais</h3>
+      {(['Negociacao', 'Excecao'] as const).map(caixa)}
+      <p className="nota">A IA não negocia, não concede exceção e não oferece nada: com NEG ou EXC, ela apenas informa a condição já aprovada para aquele cliente.</p>
+      {!proibidas.has('Cliente') && (
+        <fieldset className="bloco-cliente">
+          <legend>Conhecimento de cliente (CLI)</legend>
+          {caixa('Cliente')}
+          <label className="inline">
+            <input type="checkbox" checked={form.enviarConhecimentoClienteAoModelo} onChange={(e) => mudar('enviarConhecimentoClienteAoModelo', e.target.checked)} />
+            {ROTULO_CAMPO.enviarConhecimentoClienteAoModelo}
+          </label>
+          <p className="nota">
+            Existir não é estar autorizado: o conhecimento de cliente é cadastrado e aprovado no Conhecimento, independentemente destas caixas.
+            Elas só decidem se a IA pode usá-lo, e as duas precisam estar ligadas. Mesmo assim, vale só para o mesmo cliente no mesmo número (decisão 39), nunca para outros.
+          </p>
+        </fieldset>
+      )}
+      <h3>Nunca enviadas automaticamente</h3>
+      <ul className="proibidas">
+        {[...proibidas].map((c) => (
+          <li key={c}>
+            <span aria-hidden="true">🔒</span> {CLASSIFICACAO_DETALHE[c]?.nome ?? c}
+            <span className="nota"> — políticas fundamentais: nem o administrador libera.</span>
+          </li>
+        ))}
+      </ul>
+    </Painel>
+  );
+}
+
+// ------------------------------------------------------------------ validade (QA-06)
+
+const TODAS = ['Publico', 'Temporario', 'Cliente', 'Negociacao', 'Excecao', 'Interno', 'Restrito'];
+
+export function PainelValidade({ form, mudar }: { form: FormPolitica; mudar: <K extends keyof FormPolitica>(k: K, v: FormPolitica[K]) => void }) {
+  const [outros, setOutros] = useState<Set<string>>(() => new Set(TODAS.filter((c) => {
+    const d = form.validadeMaximaDias[c];
+    return d !== undefined && !PRAZOS_PRONTOS.some((p) => p.dias === d);
+  })));
+  const definir = (c: string, dias: number | undefined) => {
+    const v = { ...form.validadeMaximaDias };
+    if (dias === undefined) delete v[c];
+    else v[c] = dias;
+    mudar('validadeMaximaDias', v);
+  };
+  return (
+    <Painel titulo="Validade do conhecimento">
+      <p className="nota">
+        São três coisas diferentes. <strong>Validade do item:</strong> a data escolhida no calendário ao aprovar cada conhecimento (tela Conhecimento).{' '}
+        <strong>Prazo máximo:</strong> abaixo, por classificação, limita até quando essa data pode ir.{' '}
+        <strong>Restrições obrigatórias:</strong> fora de Público, todo conhecimento precisa de validade, e conhecimento vencido nunca é usado.
+      </p>
+      <table className="tabela compacta">
+        <thead><tr><th>classificação</th><th>prazo máximo</th><th>efeito</th></tr></thead>
+        <tbody>
+          {TODAS.map((c) => {
+            const dias = form.validadeMaximaDias[c];
+            const outro = outros.has(c);
+            const valorSelect = outro ? 'outro' : dias === undefined ? '' : String(dias);
+            const limite = validadeMaximaPara([c], form.validadeMaximaDias);
+            return (
+              <tr key={c}>
+                <td>{CLASSIFICACAO_DETALHE[c]?.nome ?? c}</td>
+                <td>
+                  <select
+                    aria-label={`prazo máximo: ${CLASSIFICACAO_DETALHE[c]?.nome ?? c}`}
+                    value={valorSelect}
+                    onChange={(e) => {
+                      const s = new Set(outros);
+                      if (e.target.value === 'outro') {
+                        s.add(c);
+                        setOutros(s);
+                        return;
+                      }
+                      s.delete(c);
+                      setOutros(s);
+                      definir(c, e.target.value === '' ? undefined : Number(e.target.value));
+                    }}
+                  >
+                    <option value="">sem limite próprio</option>
+                    {PRAZOS_PRONTOS.map((p) => <option key={p.dias} value={String(p.dias)}>{p.rotulo}</option>)}
+                    <option value="outro">outro (em dias)…</option>
+                  </select>
+                  {outro && (
+                    <input
+                      type="number" min={1} max={3650} step={1} className="dias" aria-label={`dias: ${CLASSIFICACAO_DETALHE[c]?.nome ?? c}`}
+                      value={dias ?? ''}
+                      onChange={(e) => definir(c, e.target.value === '' ? undefined : Number(e.target.value))}
+                    />
+                  )}
+                </td>
+                <td className="nota">
+                  {limite
+                    ? `atual: ${textoPrazo(dias)}. Um item aprovado hoje pode valer até ${limite.toLocaleDateString('pt-BR')}; o que passar disso sai de uso até reavaliação.`
+                    : c === 'Publico'
+                      ? 'atual: sem limite. Pode ter validade indefinida, sempre sujeita a revisão e revogação.'
+                      : 'atual: sem limite próprio. A data do item continua obrigatória.'}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Painel>
+  );
+}

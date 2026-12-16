@@ -247,3 +247,27 @@ label.inline { flex-direction: row !important; align-items: center; gap: 5px; fo
 .aviso-amplia { color: #ffe0a3; background: #2a2109; border: 1px solid #7d6420; border-radius: 4px; padding: 6px 8px; margin: 6px 0; font-size: 12.5px; }
 .linha-amplia td { background: #2a2109; }
 .resumo-publicacao { display: flex; flex-direction: column; gap: 6px; }
+
+/* QA Lote 01: assuntos como etiquetas, painel lateral, ajudas */
+.assuntos-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 420px); gap: 12px; align-items: start; }
+.assuntos-listas { min-width: 0; }
+.grupo-etiquetas h3, .assunto-lateral h3, .painel h3 { font-size: 13px; margin: 10px 0 6px; color: var(--texto-fraco); }
+.etiquetas { display: flex; flex-wrap: wrap; gap: 6px; }
+.etiqueta { display: inline-flex; gap: 6px; align-items: center; background: transparent; border: 1px solid var(--borda-forte); border-radius: 14px; padding: 3px 10px; }
+.etiqueta-selecionada { border-color: var(--humano); background: #0a1a2c; }
+.etiqueta-id { font-size: 10px; color: var(--texto-fraco); }
+.assunto-lateral { border: 1px solid var(--borda-forte); border-radius: 6px; padding: 10px; position: sticky; top: 8px; max-height: 80vh; overflow: auto; }
+.assunto-lateral-cabecalho { display: flex; justify-content: space-between; align-items: center; }
+.assunto-lateral h4 { margin: 12px 0 4px; font-size: 12px; }
+.historico-assunto { margin: 0; padding-left: 16px; font-size: 12px; }
+.novo-assunto { margin-top: 10px; }
+.caixa-ajuda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
+.botao-ajuda { padding: 0 6px; font-size: 11px; border-radius: 50%; background: transparent; border: 1px solid var(--borda-forte); }
+.ajuda-texto { flex-basis: 100%; margin: 2px 0 4px 22px; }
+.condicao { flex-basis: 100%; margin: 0 0 4px 22px; }
+.bloco-cliente { margin: 8px 0; }
+.proibidas { list-style: none; padding-left: 0; margin: 4px 0; }
+.dias { width: 90px; margin-left: 6px; }
+.bloco-empresa { border: 1px solid var(--atencao); border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; background: #1a1406; }
+.nome-empresa { font-weight: 600; }
+@media (max-width: 1100px) { .assuntos-layout { grid-template-columns: 1fr; } .assunto-lateral { position: static; } }

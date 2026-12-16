@@ -7,6 +7,7 @@ import {
 import { Carregado, Mono, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
 import { hrefRota } from '../util/rotas';
 import { curto, dataHora, ehGuid } from '../util/texto';
+import { lerFormulario, validadeMaximaPara } from '../util/politica';
 
 /**
  * Conhecimento (QA-02): o que a secretária sabe, organizado por assunto. Cada item é uma "configuração" com conteúdo,
@@ -263,6 +264,10 @@ function SeletorAbrangencia({ valor, aoMudar, conversas, origem }: {
 function FormularioPermissoes({ valor, aoMudar, conversas, origem }: {
   valor: PermissoesConhecimento; aoMudar: (p: PermissoesConhecimento) => void; conversas: ResumoConversa[]; origem?: ResumoConversa | null;
 }) {
+  // QA-06: o prazo máximo da política vigente (todos os papéis leem, decisão 73) limita o calendário; o backend confere de novo.
+  const { api } = useApp();
+  const politica = useRecurso(useCallback(() => api.politica(), [api]));
+  const maxima = politica.dados ? validadeMaximaPara(valor.classificacoes, lerFormulario(politica.dados.conteudo ?? {}).validadeMaximaDias) : null;
   return (
     <fieldset className="permissoes">
       <legend>Permissões</legend>
@@ -280,8 +285,18 @@ function FormularioPermissoes({ valor, aoMudar, conversas, origem }: {
       </div>
       <SeletorAbrangencia valor={valor} aoMudar={aoMudar} conversas={conversas} origem={origem} />
       <label>Válido até (obrigatório fora de PUB)
-        <input type="datetime-local" value={paraCampoData(valor.validoAte)} onChange={(e) => aoMudar({ ...valor, validoAte: e.target.value ? new Date(e.target.value).toISOString() : null })} />
+        <input
+          type="datetime-local"
+          value={paraCampoData(valor.validoAte)}
+          max={maxima ? paraCampoData(maxima.toISOString()) : undefined}
+          onChange={(e) => aoMudar({ ...valor, validoAte: e.target.value ? new Date(e.target.value).toISOString() : null })}
+        />
       </label>
+      <p className="nota">
+        {maxima
+          ? `Máximo permitido pela política para estas classificações: ${dataHora(maxima.toISOString())}. Depois da data escolhida, o item deixa de ser usado.`
+          : 'Sem prazo máximo próprio na política para estas classificações. Depois da data escolhida, o item deixa de ser usado.'}
+      </p>
     </fieldset>
   );
 }

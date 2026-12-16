@@ -1,9 +1,9 @@
 import { chamar, type OpcoesChamada, type Resultado } from './http';
 import { ehGuid, ehIdExecucao } from '../util/texto';
 import type {
-  Ambiente, Cenario, DetalheConhecimento, DetalheConversa, Execucao, Indicadores, LimitesDisparo,
+  Ambiente, AssuntoCatalogo, CadastroEmpresa, Cenario, DetalheConhecimento, DetalheConversa, Execucao, Indicadores, LimitesDisparo,
   LinhaDoTempo, MedicoesMotor, SituacaoMotor, MensagemNaoEnviada, ModoMotor, NumeroLab, OcorrenciaWhatsApp, PedidoDisparo, PedidoFalha,
-  PermissoesConhecimento, PisoPolitica, PoliticaPublicada, ResultadoAcao, ResumoConhecimento, ResumoConversa, SessaoCliente, SessaoUsuario,
+  PermissoesConhecimento, PisoPolitica, PoliticaPublicada, ResultadoAcao, ResumoConhecimento, ResumoConversa, SessaoCliente, SessaoUsuario, VersaoPoliticaResumo,
 } from './tipos';
 
 
@@ -134,5 +134,16 @@ export class ApiSupervisao {
   /** Nova versão sobre a que o administrador viu; 409 com versaoAtual = a política mudou nesse meio-tempo. */
   publicarPolitica(versaoEsperada: number, conteudo: Record<string, unknown>) {
     return this.#chamar<ResultadoAcao>('/supervisao/politica', { metodo: 'PUT', corpo: { versaoEsperada, conteudo } });
+  }
+  /** Versões publicadas (histórico do tratamento dos assuntos); só administrador. */
+  versoesPolitica() { return this.#chamar<VersaoPoliticaResumo[]>('/supervisao/politica/versoes'); }
+  /** Catálogo de assuntos com identificação estável; só administrador. */
+  assuntos() { return this.#chamar<AssuntoCatalogo[]>('/supervisao/assuntos'); }
+
+  // ------------------------------------------------------------------ cadastro da empresa (QA-01)
+  empresa() { return this.#chamar<CadastroEmpresa>('/supervisao/empresa'); }
+  /** Nova versão sobre a que o administrador viu (0 = primeira); 409 = mudou nesse meio-tempo. */
+  gravarEmpresa(versaoEsperada: number, nomeFantasia: string, fusoHorario: string) {
+    return this.#chamar<ResultadoAcao>('/supervisao/empresa', { metodo: 'PUT', corpo: { versaoEsperada, nomeFantasia, fusoHorario } });
   }
 }

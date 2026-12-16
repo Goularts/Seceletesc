@@ -10,6 +10,7 @@ export const TELAS = [
   { id: 'politicas', nome: 'Políticas', soAdministrador: true },
   { id: 'eventos', nome: 'Eventos e logs' },
   { id: 'configuracoes', nome: 'Configurações' },
+  { id: 'empresa', nome: 'Cadastro da empresa' },
 ] as const;
 
 export type IdTela = (typeof TELAS)[number]['id'];

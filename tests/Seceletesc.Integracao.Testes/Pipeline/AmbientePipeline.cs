@@ -168,6 +168,7 @@ internal sealed class AmbientePipeline : IAsyncDisposable
             AssuntosExigemHumano = b.ExigemHumano,
             ClassificacoesPermitidasRespostaAutomatica = b.Classificacoes,
             TextoAvisoTransferencia = b.Aviso,
+            EnviarAvisoTransferencia = b.EnviarAviso,
             EmailsInstitucionais = b.Emails,
         };
 
@@ -467,6 +468,8 @@ internal sealed class PoliticaTenantBuilder
     public HashSet<Classificacao> Classificacoes { get; } = [Classificacao.Publico];
 
     public string Aviso { get; set; } = "Vou encaminhar sua mensagem para nossa equipe.";
+
+    public bool EnviarAviso { get; set; } = true;
 
     public bool SemPolitica { get; set; }
 

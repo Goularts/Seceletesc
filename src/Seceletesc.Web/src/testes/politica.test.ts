@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PADRAO_EXIBICAO, assuntosParecidos, camposAlterados, errosFormato, lerFormulario, montarConteudo, normalizar, rebasear, resumir, termosJaPadrao,
+  PADRAO_EXIBICAO, assuntosParecidos, camposAlterados, chaveAssunto, definirTratamento, errosFormato, lerFormulario, montarConteudo, normalizar, rebasear, resumir,
+  situacaoAssunto, termosJaPadrao, tratamentoDe, validadeMaximaPara,
 } from '../util/politica';
 
 const VIGENTE = {
@@ -145,5 +146,51 @@ describe('política: conflito de versão', () => {
 
   it('termo adicional que já é padrão é apontado', () => {
     expect(termosJaPadrao({ ...PADRAO_EXIBICAO, termosCompromisso: ['garantido', 'imediato'] }, ['garantido', 'amanha'])).toEqual(['garantido']);
+  });
+});
+
+describe('QA Lote 01: funções puras', () => {
+  it('aviso de encaminhamento: ausente = ligado; desligar muda o que o cliente recebe sem ampliar', () => {
+    const a = lerFormulario({});
+    expect(a.enviarAvisoTransferencia).toBe(true);
+    const r = resumir(a, { ...a, enviarAvisoTransferencia: false });
+    expect(r.diferencas).toEqual([expect.objectContaining({ campo: 'enviarAvisoTransferencia', amplia: false, mudaCliente: true })]);
+    expect(lerFormulario({ enviarAvisoTransferencia: false }).enviarAvisoTransferencia).toBe(false);
+  });
+
+  it('tratamento do assunto: exige humano prevalece; mudar em lote não duplica e compara sem acento', () => {
+    const f = { ...lerFormulario({}), assuntosAutonomos: ['Horário', 'precos'], assuntosExigemHumano: ['desconto'] };
+    expect(tratamentoDe(f, 'horario')).toBe('autonomo');
+    expect(tratamentoDe(f, 'DESCONTO')).toBe('humano');
+    expect(tratamentoDe(f, 'outro')).toBe('fora');
+    const g = definirTratamento(f, ['horario', 'desconto'], 'humano');
+    expect(g.assuntosAutonomos).toEqual(['precos']);
+    expect(g.assuntosExigemHumano).toEqual(['horario', 'desconto']);
+    expect(definirTratamento(g, ['horario', 'desconto'], 'fora').assuntosExigemHumano).toEqual([]);
+  });
+
+  it('chave do assunto ignora largura total e invisíveis, como o backend', () => {
+    expect(chaveAssunto('Ｈｏｒáｒｉｏ')).toBe('horario');
+    expect(chaveAssunto('hora​rio')).toBe('horario');
+  });
+
+  it('situação do assunto (QA-03): sem item aprovado utilizável não é utilizável; exige humano prevalece', () => {
+    const aprovado = { status: 'Aprovado', avisosUsoIa: ['assunto_nao_autonomo'] };
+    expect(situacaoAssunto('autonomo', [aprovado])).toBe('autorizado');
+    expect(situacaoAssunto('fora', [aprovado])).toBe('depende_autorizacao');
+    expect(situacaoAssunto('humano', [aprovado])).toBe('exige_humano');
+    expect(situacaoAssunto('autonomo', [{ status: 'Rev' }])).toBe('inutilizavel');
+    expect(situacaoAssunto('autonomo', [{ status: 'Aprovado', expirado: true }])).toBe('inutilizavel');
+    expect(situacaoAssunto('autonomo', [{ status: 'Aprovado', avisosUsoIa: ['validade_acima_da_politica'] }])).toBe('inutilizavel');
+  });
+
+  it('validade máxima: o menor prazo das classificações; sem prazo próprio = sem limite', () => {
+    const agora = new Date('2026-12-16T00:00:00Z');
+    expect(validadeMaximaPara(['Temporario', 'Cliente'], { Temporario: 30, Cliente: 7 }, agora)!.toISOString()).toBe('2026-12-23T00:00:00.000Z');
+    expect(validadeMaximaPara(['Publico'], { Temporario: 30 }, agora)).toBeNull();
+  });
+
+  it('nome de assunto com vírgula é erro de formato', () => {
+    expect(errosFormato({ ...lerFormulario({}), assuntosAutonomos: ['horario, precos'] })).toContain('nome de assunto com vírgula (cada assunto é uma etiqueta)');
   });
 });

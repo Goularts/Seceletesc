@@ -47,6 +47,9 @@ public static class EndpointsWhatsApp
         builder.Services.AddSingleton(sp => new CifradorDadosProtegidos(sp.GetRequiredService<IConfiguration>()["DadosProtegidos:ChavePublicaPem"]
             ?? throw new InvalidOperationException("DadosProtegidos:ChavePublicaPem não configurada: mensagens não são registradas sem cifrar dados protegidos.")));
         builder.Services.AddSingleton<Dominio.Contratos.IMotorIA, MotorIaIndisponivel>();
+        // Todos os fusos do cadastro da empresa precisam existir neste sistema: senão o processo não sobe (MEL-035),
+        // em vez de trocar o fuso de uma empresa pelo padrão em silêncio.
+        Dominio.Tenants.FusosHorarios.ConferirTodos();
         builder.Services.AddSingleton(sp => new ProcessadorMensagemRecebida(
             sp.GetRequiredKeyedService<NpgsqlDataSource>(ChaveDataSourceApp), sp.GetRequiredService<Dominio.Contratos.IMotorIA>(),
             sp.GetRequiredService<CifradorDadosProtegidos>(), sp.GetRequiredService<TimeProvider>(), opcoes.ProcessamentoHabilitado));

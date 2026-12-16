@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../contexto';
 import type { Resultado } from '../api/http';
-import type { PisoPolitica } from '../api/tipos';
+import type { AssuntoCatalogo, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo } from '../api/tipos';
 import { Mono, Painel, Recusa, Selo, TextoExterno } from '../componentes/base';
 import {
-  CLASSIFICACOES_LIBERAVEIS, CLASSIFICACOES_TODAS, NOME_CLASSIFICACAO, ROTULO_CAMPO, assuntosParecidos, chaveAssunto,
-  errosFormato, lerFormulario, linhasParaLista, montarConteudo, rebasear, resumir, termosJaPadrao, type CampoPolitica, type FormPolitica,
+  ROTULO_CAMPO, errosFormato, lerFormulario, linhasParaLista, montarConteudo, rebasear, resumir, termosJaPadrao,
+  type CampoPolitica, type FormPolitica,
 } from '../util/politica';
+import { CaixaComAjuda, PainelAssuntos, PainelClassificacoes, PainelValidade } from './PoliticasPaineis';
 
 /**
  * Política da empresa (marco politicas-painel). Só o administrador a gerencia (governanca-conhecimento, seção 3a);
@@ -47,7 +48,9 @@ function EditorPolitica() {
   const [falha, setFalha] = useState<Resultado<unknown> | null>(null);
   const [form, setForm] = useState<FormPolitica | null>(null);
   const [piso, setPiso] = useState<PisoPolitica | null>(null);
-  const [assuntosConhecimento, setAssuntosConhecimento] = useState<string[]>([]);
+  const [conhecimentos, setConhecimentos] = useState<ResumoConhecimento[]>([]);
+  const [catalogo, setCatalogo] = useState<AssuntoCatalogo[]>([]);
+  const [versoes, setVersoes] = useState<VersaoPoliticaResumo[]>([]);
   const [confirmando, setConfirmando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [retorno, setRetorno] = useState<Retorno | null>(null);
@@ -75,10 +78,9 @@ function EditorPolitica() {
       }
     });
     void api.pisoPolitica().then((r) => { if (vivo.current && r.ok) setPiso(r.dados); });
-    void api.conhecimentos().then((r) => {
-      // Só assuntos de conhecimento aprovado e vigente: sugestão pendente pode ter vindo de texto do cliente.
-      if (vivo.current && r.ok) setAssuntosConhecimento([...new Set(r.dados.filter((c) => c.status === 'Aprovado' && !c.expirado).map((c) => c.assunto))].sort());
-    });
+    void api.conhecimentos().then((r) => { if (vivo.current && r.ok) setConhecimentos(r.dados); });
+    void api.assuntos().then((r) => { if (vivo.current && r.ok) setCatalogo(r.dados); });
+    void api.versoesPolitica().then((r) => { if (vivo.current && r.ok) setVersoes(r.dados); });
     return () => { vivo.current = false; };
   }, [api, carregar]);
 
@@ -96,6 +98,9 @@ function EditorPolitica() {
           setCarga(c);
           setForm(c.inicial);
           setRetorno({ tipo: 'ok', versao: r.dados.versao });
+          // A publicação cadastra os assuntos novos no catálogo e cria uma versão no histórico.
+          void api.assuntos().then((x) => { if (vivo.current && x.ok) setCatalogo(x.dados); });
+          void api.versoesPolitica().then((x) => { if (vivo.current && x.ok) setVersoes(x.dados); });
         } else {
           setRetorno({ tipo: 'releitura', res: c, publicada: r.dados.versao });
         }
@@ -128,11 +133,13 @@ function EditorPolitica() {
     setConfirmando(false);
     if (retorno?.tipo !== 'conflito') setRetorno(null);
   };
+  const mudarVarios = (f: FormPolitica) => {
+    setForm(f);
+    setConfirmando(false);
+    if (retorno?.tipo !== 'conflito') setRetorno(null);
+  };
   const resumo = resumir(carga.inicial, form);
   const erros = errosFormato(form);
-  const parecidos = assuntosParecidos(form);
-  const sugestoes = assuntosConhecimento.filter((a) =>
-    ![...form.assuntosAutonomos, ...form.assuntosExigemHumano].some((x) => chaveAssunto(x) === chaveAssunto(a)));
   const primeira = carga.versao === 0;
   const podePublicar = erros.length === 0 && (primeira || resumo.diferencas.length > 0);
 
@@ -146,93 +153,51 @@ function EditorPolitica() {
         {primeira && <p className="aviso-recusa" role="note">A empresa ainda não tem política: hoje toda mensagem vai para atendimento humano.</p>}
       </Painel>
 
-      <Painel titulo="Assuntos">
-        <p className="nota">A IA só responde sozinha os assuntos da primeira lista. Assunto que não está em nenhuma das duas vai para humano. "Exige humano" prevalece sobre "responde sozinha". Responder sozinha ainda depende de conhecimento aprovado e do validador.</p>
-        <CampoLista rotulo={ROTULO_CAMPO.assuntosAutonomos} valor={form.assuntosAutonomos} aoMudar={(v) => mudar('assuntosAutonomos', v)} />
-        <CampoLista rotulo={ROTULO_CAMPO.assuntosExigemHumano} valor={form.assuntosExigemHumano} aoMudar={(v) => mudar('assuntosExigemHumano', v)} />
-        {sugestoes.length > 0 && (
-          <div className="linha-botoes">
-            <span className="nota">Assuntos do conhecimento fora das listas:</span>
-            {sugestoes.map((a) => (
-              <button key={a} type="button" className="secundario" onClick={() => mudar('assuntosAutonomos', [...form.assuntosAutonomos, a])}>
-                + <TextoExterno texto={a} />
-              </button>
-            ))}
-          </div>
-        )}
-        {parecidos.length > 0 && (
-          <p className="aviso-recusa" role="note">
-            Assuntos iguais no uso (sem maiúsculas e acentos): {parecidos.map((g) => g.join(' / ')).join('; ')}. Deixe só uma forma; se estiver nas duas listas, "exige humano" prevalece.
-          </p>
-        )}
-      </Painel>
+      <PainelAssuntos
+        form={form}
+        catalogo={catalogo}
+        conhecimentos={conhecimentos}
+        versoes={versoes}
+        aoMudar={(f) => mudarVarios(f)}
+      />
 
       <Painel titulo="Tipos de resposta e aviso">
-        <label className="inline">
-          <input type="checkbox" checked={form.respostaSocialPermitida} onChange={(e) => mudar('respostaSocialPermitida', e.target.checked)} />
-          {ROTULO_CAMPO.respostaSocialPermitida}
-        </label>
-        <label className="inline">
-          <input type="checkbox" checked={form.esclarecimentoPermitido} onChange={(e) => mudar('esclarecimentoPermitido', e.target.checked)} />
-          {ROTULO_CAMPO.esclarecimentoPermitido}
-        </label>
-        <p className="nota">Desligar só restringe. Sem esclarecimento, o pedido ambíguo vai para humano. O limite de 2 esclarecimentos seguidos é fixo.</p>
-        <label className="campo-bloco">{ROTULO_CAMPO.textoAvisoTransferencia}
-          <textarea rows={2} maxLength={4096} value={form.textoAvisoTransferencia} onChange={(e) => mudar('textoAvisoTransferencia', e.target.value)} />
-        </label>
-        <p className="nota">É o único texto que o cliente recebe ao ser encaminhado (a IA não escreve encaminhamento). Vazio = sem aviso. Passa pela mesma validação do envio: sem prazo, promessa, valor ou dado protegido.</p>
-      </Painel>
-
-      <Painel titulo="Classificações e conhecimento de cliente">
-        <div className="classificacoes">
-          {CLASSIFICACOES_TODAS.map((c) => {
-            // O piso do backend prevalece; a lista fixa é só reserva se o endpoint não responder.
-            const nunca = !(CLASSIFICACOES_LIBERAVEIS as readonly string[]).includes(c) || (piso?.classificacoesNuncaAutomaticas.includes(c) ?? false);
-            return (
-              <label key={c} className="inline" title={nunca ? 'nunca vai para resposta automática (políticas fundamentais)' : undefined}>
-                <input
-                  type="checkbox"
-                  disabled={nunca}
-                  checked={!nunca && form.classificacoesPermitidas.includes(c)}
-                  onChange={(e) => mudar('classificacoesPermitidas', e.target.checked
-                    ? [...form.classificacoesPermitidas, c]
-                    : form.classificacoesPermitidas.filter((x) => x !== c))}
-                />
-                {NOME_CLASSIFICACAO[c]}{nunca && ' (nunca)'}
-              </label>
-            );
-          })}
-        </div>
+        <p className="nota">Cada tipo é validado pelo backend antes do envio. Desligar só restringe.</p>
+        <CaixaComAjuda
+          rotulo={ROTULO_CAMPO.respostaSocialPermitida}
+          ajuda="Saudação e agradecimento sem fonte. Não pode afirmar nada sobre a empresa nem trazer número, prazo, compromisso ou link."
+          valor={form.respostaSocialPermitida}
+          aoMudar={(v) => mudar('respostaSocialPermitida', v)}
+        />
+        <CaixaComAjuda
+          rotulo={ROTULO_CAMPO.esclarecimentoPermitido}
+          ajuda="A IA só pergunta, no máximo 2 vezes seguidas por pedido (depois, encaminha). Nunca pede dado protegido. Desligado: o pedido ambíguo vai para humano."
+          valor={form.esclarecimentoPermitido}
+          aoMudar={(v) => mudar('esclarecimentoPermitido', v)}
+        />
         <p className="nota">
-          Liberar uma classificação só deixa a IA usar como fonte o conhecimento já aprovado dela. A IA não negocia, não concede exceção e não oferece nada:
-          com NEG ou EXC, ela apenas informa a condição já aprovada para aquele cliente, e valores e termos continuam exigindo fonte. INT e RES nunca vão ao cliente automaticamente.
+          <strong>Resposta informativa</strong> (sempre disponível): só com conhecimento aprovado, vigente e no escopo, de assunto que a IA responde sozinha.{' '}
+          <strong>Encaminhamento</strong> (sempre disponível): sem informação, autorização ou segurança, a conversa vai para humano e o painel sinaliza.
         </p>
-        <label className="inline">
-          <input type="checkbox" checked={form.enviarConhecimentoClienteAoModelo} onChange={(e) => mudar('enviarConhecimentoClienteAoModelo', e.target.checked)} />
-          {ROTULO_CAMPO.enviarConhecimentoClienteAoModelo}
+        <CaixaComAjuda
+          rotulo={`${ROTULO_CAMPO.enviarAvisoTransferencia}.`}
+          ajuda="Ligado: o cliente recebe só o texto aprovado abaixo, validado antes do envio. Desligado: nenhum aviso sai, mas o encaminhamento e a sinalização no painel continuam iguais."
+          valor={form.enviarAvisoTransferencia}
+          aoMudar={(v) => mudar('enviarAvisoTransferencia', v)}
+        />
+        <label className="campo-bloco">{ROTULO_CAMPO.textoAvisoTransferencia}
+          <textarea rows={2} maxLength={4096} value={form.textoAvisoTransferencia} disabled={!form.enviarAvisoTransferencia} onChange={(e) => mudar('textoAvisoTransferencia', e.target.value)} />
         </label>
-        <p className="nota">O conhecimento CLI só é usado com as duas opções: a classificação CLI liberada e esta ligada. Mesmo assim, vale só para o mesmo cliente no mesmo número (decisão 39), nunca para outros.</p>
+        <p className="nota">
+          {form.enviarAvisoTransferencia
+            ? 'É o único texto que o cliente recebe ao ser encaminhado (a IA não escreve encaminhamento). Vazio = sem aviso. Passa pela mesma validação do envio: sem prazo, promessa, valor ou dado protegido.'
+            : 'Aviso desligado: o texto fica guardado, mas não é enviado.'}
+        </p>
       </Painel>
 
-      <Painel titulo="Validade máxima do conhecimento (dias)">
-        <p className="nota">Em branco = sem prazo próprio (fora de PUB, a validade continua obrigatória). Reduzir um prazo tira de uso, até a reavaliação humana, o conhecimento aprovado que passar dele.</p>
-        <div className="grade-validade">
-          {CLASSIFICACOES_TODAS.map((c) => (
-            <label key={c} className="campo-bloco">{NOME_CLASSIFICACAO[c]}
-              <input
-                type="number" min={1} max={3650} step={1}
-                value={form.validadeMaximaDias[c] ?? ''}
-                onChange={(e) => {
-                  const v = { ...form.validadeMaximaDias };
-                  if (e.target.value === '') delete v[c];
-                  else v[c] = Number(e.target.value);
-                  mudar('validadeMaximaDias', v);
-                }}
-              />
-            </label>
-          ))}
-        </div>
-      </Painel>
+      <PainelClassificacoes form={form} piso={piso} mudar={mudar} />
+
+      <PainelValidade form={form} mudar={mudar} />
 
       <Painel titulo="Termos, contatos e links">
         <details>

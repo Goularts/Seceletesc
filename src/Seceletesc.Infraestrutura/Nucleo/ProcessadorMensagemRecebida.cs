@@ -4,6 +4,7 @@ using Seceletesc.Dominio.Contratos;
 using Seceletesc.Dominio.DadosProtegidos;
 using Seceletesc.Dominio.Envio;
 using Seceletesc.Dominio.Respostas;
+using Seceletesc.Dominio.Tenants;
 using Seceletesc.Infraestrutura.Banco;
 using Seceletesc.Infraestrutura.Criptografia;
 
@@ -50,7 +51,10 @@ public sealed class ProcessadorMensagemRecebida(
     TimeSpan? idadeMaximaNaFila = null,
     string fusoHorario = ProcessadorMensagemRecebida.FusoPadrao)
 {
-    /// <summary>Fuso da data informada ao motor (decisão 69) enquanto o perfil da empresa não tem o próprio (QA-01A).</summary>
+    /// <summary>
+    /// Fuso da data informada ao motor (decisão 69) quando a empresa ainda não tem cadastro (QA Lote 01, MEL-035).
+    /// Com cadastro, vale o fuso do perfil vigente, lido na mesma transação que monta o contexto.
+    /// </summary>
     public const string FusoPadrao = "America/Sao_Paulo";
 
     /// <summary>Um motor só para todas as empresas (testes, laboratório).</summary>
@@ -247,7 +251,11 @@ public sealed class ProcessadorMensagemRecebida(
             var conhecimentos = elegiveis
                 .Select((f, i) => new ConhecimentoContexto(f.ItemId, f.Versao, f.Assunto, f.Conteudo) { Referencia = "F" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) })
                 .ToList();
-            var temporal = new ContextoTemporal(TimeZoneInfo.ConvertTime(agora, _fuso), fusoHorario);
+            // Fuso do cadastro da empresa (lista fechada, conferida na inicialização e no banco); sem cadastro, o do processo.
+            var fusoEmpresa = await RepositorioNucleo.FusoDaEmpresaAsync(c, tx, t).ConfigureAwait(false);
+            var temporal = fusoEmpresa is null
+                ? new ContextoTemporal(TimeZoneInfo.ConvertTime(agora, _fuso), fusoHorario)
+                : new ContextoTemporal(TimeZoneInfo.ConvertTime(agora, FusosHorarios.Resolver(fusoEmpresa)), fusoEmpresa);
             var esclarecimentos = await RepositorioNucleo.ContarEsclarecimentosAsync(c, tx, conversa.Id, conversa.VersaoEstado, t).ConfigureAwait(false);
             var contexto = new ContextoModelo(historico, conhecimentos, [.. politica.AssuntosAutonomos], item.Value.TextoMascarado)
             {
@@ -368,7 +376,8 @@ public sealed class ProcessadorMensagemRecebida(
             await RepositorioNucleo.InserirDecisaoAsync(c, tx, decisaoId, tenantId, conversa.Id, conversa.VersaoEstado, "resposta",
                 resultado.Aprovado, resultado.Motivo?.ToString(), resultado.Detalhe, politica.Versao, preparo.Entregues!, citadas,
                 resultado.Aprovado ? rascunho!.Texto : null, t,
-                rascunho?.Tipo.ToString().ToLowerInvariant(), rascunho?.Intencao).ConfigureAwait(false);
+                rascunho?.Tipo.ToString().ToLowerInvariant(), rascunho?.Intencao,
+                ChaveDoAssuntoNaPolitica(rascunho?.AssuntoDeclarado, politica)).ConfigureAwait(false);
             await RepositorioNucleo.InserirExecucaoMotorAsync(c, tx, tenantId, conversa.Id, mensagemId, decisaoId,
                 resposta.Metadados, resposta.Falha, duracaoMotorMs, t).ConfigureAwait(false);
 
@@ -668,6 +677,15 @@ public sealed class ProcessadorMensagemRecebida(
         }
 
         var aviso = ValidadorEnvio.ValidarAvisoTransferencia(conversa, transicao.NovaVersao, politica);
+
+        // A empresa desligou o aviso (MEL-072): a transferência e a sinalização seguem; sem decisão bloqueada (não é falha).
+        if (aviso.Motivo == MotivoBloqueio.AvisoDesligado)
+        {
+            await RepositorioNucleo.InserirEventoAsync(c, tx, conversa.TenantId, conversa.Id, "aviso_transferencia_desligado",
+                new { versao = transicao.NovaVersao, politica = politica.Versao }, ct).ConfigureAwait(false);
+            return;
+        }
+
         var decisaoId = Guid.NewGuid();
         await RepositorioNucleo.InserirDecisaoAsync(c, tx, decisaoId, conversa.TenantId, conversa.Id, conversa.VersaoEstado, "aviso_transferencia",
             aviso.Aprovado, aviso.Motivo?.ToString(), aviso.Detalhe, politica.Versao, [], [],
@@ -677,6 +695,22 @@ public sealed class ProcessadorMensagemRecebida(
             await RepositorioNucleo.InserirOutboxAsync(c, tx, conversa.TenantId, conversa.Id, decisaoId, politica.TextoAvisoTransferencia,
                 relogio.GetUtcNow() + politica.ValidadeMensagemAutomatica, ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Chave do assunto declarado pela IA, só quando ele está numa das listas da política usada nesta validação
+    /// (MEL-015). Serve para gravar o assunto do catálogo na decisão; o texto livre do modelo nunca é gravado e nenhum
+    /// assunto é criado a partir dele.
+    /// </summary>
+    internal static string? ChaveDoAssuntoNaPolitica(string? declarado, Dominio.Politicas.PoliticaTenant politica)
+    {
+        if (string.IsNullOrWhiteSpace(declarado))
+        {
+            return null;
+        }
+
+        var chave = Dominio.Assuntos.NomeAssunto.Chave(declarado);
+        return politica.AssuntosAutonomos.Concat(politica.AssuntosExigemHumano).Any(a => Dominio.Assuntos.NomeAssunto.Chave(a) == chave) ? chave : null;
     }
 
     /// <summary>

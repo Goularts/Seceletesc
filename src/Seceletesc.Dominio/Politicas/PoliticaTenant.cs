@@ -39,6 +39,12 @@ public sealed record PoliticaTenant
     public string TextoAvisoTransferencia { get; init; } = string.Empty;
 
     /// <summary>
+    /// Enviar o aviso padrão ao encaminhar (QA Lote 01, MEL-072). Desligado, o aviso não sai, mas o encaminhamento e
+    /// a sinalização continuam. Ligado por padrão (comportamento anterior); só restringe.
+    /// </summary>
+    public bool EnviarAvisoTransferencia { get; init; } = true;
+
+    /// <summary>
     /// Termos de compromisso sem número ("aprovado", "garantido", "amanhã"): exigem fonte que os contenha.
     /// Piso (invariante 25): a lista padrão sempre vale; a política só acrescenta termos.
     /// </summary>
