@@ -421,15 +421,25 @@ function paraCampoData(iso: string | null): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function FormularioNova({ assuntos, conversas, aoSugerir }: { assuntos: string[]; conversas: ResumoConversa[]; aoSugerir: () => void }) {
+/**
+ * Formulário de sugestão de conhecimento (o único caminho para criar um item; entra em revisão). O agrupamento (QA-20)
+ * só o preenche com o assunto e a abrangência iniciais; o conteúdo é sempre escrito pelo humano.
+ */
+export function FormularioNova({ assuntos, conversas, aoSugerir, inicial, aoCriado, titulo = 'Nova configuração (entra em revisão)' }: {
+  assuntos: string[]; conversas: ResumoConversa[]; aoSugerir: () => void;
+  inicial?: { assunto: string; perm: PermissoesConhecimento }; aoCriado?: (id: string) => void; titulo?: string;
+}) {
   const { api } = useApp();
-  const [assunto, setAssunto] = useState('');
+  const [assunto, setAssunto] = useState(inicial?.assunto ?? '');
   const [conteudo, setConteudo] = useState('');
-  const [perm, setPerm] = useState<PermissoesConhecimento>({ classificacoes: ['Publico'], escopoTipo: 'Empresa', escopoRef: null, validoAte: null, escopoNumero: null });
+  const [perm, setPerm] = useState<PermissoesConhecimento>(inicial?.perm ?? { classificacoes: ['Publico'], escopoTipo: 'Empresa', escopoRef: null, validoAte: null, escopoNumero: null });
   const sugerir = useAcao(useCallback(() => api.sugerir(assunto, conteudo, perm), [api, assunto, conteudo, perm]), aoSugerir);
   return (
-    <Painel titulo="Nova configuração (entra em revisão)">
-      <form className="formulario" onSubmit={(e) => { e.preventDefault(); void sugerir.rodar(); }}>
+    <Painel titulo={titulo}>
+      <form className="formulario" onSubmit={(e) => {
+        e.preventDefault();
+        void sugerir.rodar().then((r) => { if (r.ok && aoCriado && (r.dados as { id?: string | null } | null)?.id) aoCriado((r.dados as { id: string }).id); });
+      }}>
         <label>Assunto
           <input value={assunto} maxLength={100} list="assuntos-existentes" onChange={(e) => setAssunto(e.target.value)} />
           <datalist id="assuntos-existentes">{assuntos.map((a) => <option key={a} value={a} />)}</datalist>
@@ -437,7 +447,8 @@ function FormularioNova({ assuntos, conversas, aoSugerir }: { assuntos: string[]
         <label>Conteúdo<textarea rows={4} value={conteudo} maxLength={4000} onChange={(e) => setConteudo(e.target.value)} /></label>
         <FormularioPermissoes valor={perm} aoMudar={setPerm} conversas={conversas} />
         <p className="nota">Nada é usado sem aprovação humana; a configuração fica em revisão. Saber um assunto não autoriza a IA a responder sobre ele: isso é da política de assuntos.</p>
-        <button type="submit" disabled={sugerir.ocupado}>Criar configuração</button>
+        {!perm.escopoTipo && <p className="nota">Escolha a quem se aplica este conhecimento.</p>}
+        <button type="submit" disabled={sugerir.ocupado || !perm.escopoTipo}>Criar configuração</button>
         <ResultadoAcao res={sugerir.res} okTexto="configuração registrada pelo backend (em revisão)" />
       </form>
     </Painel>

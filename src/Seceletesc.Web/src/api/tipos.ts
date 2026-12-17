@@ -380,3 +380,34 @@ export interface VersaoPoliticaResumo {
   assuntosAutonomos: string[];
   assuntosExigemHumano: string[];
 }
+
+// ------------------------------------------------------------------ agrupamento de solicitações (QA-20, MEL-082)
+
+export interface GrupoSolicitacao {
+  id: string;
+  numeroEmpresa: string;
+  /** Grupo de uma conversa: a resposta depende de dados do próprio cliente; nunca juntado a outros. */
+  especifico: boolean;
+  rotulo: string;
+  descricao: string | null;
+  assuntoSugerido: string | null;
+  origem: 'modelo' | 'humano' | string;
+  situacao: 'provisorio' | 'confirmado' | string;
+  solicitacoes: number;
+  itemConhecimentoId: string | null;
+  criadoEm: string;
+  ultimaEm: string | null;
+}
+
+export interface SolicitacaoAgrupada { mensagemId: string; conversaId: string; texto: string; ocorridaEm: string }
+
+export interface DetalheGrupoSolicitacao { grupo: GrupoSolicitacao; solicitacoes: SolicitacaoAgrupada[] }
+
+export interface PainelAgrupamento { grupos: GrupoSolicitacao[]; pendentes: number; falhas: number; disponivel: boolean }
+
+export interface ResultadoAgrupamento {
+  situacao: 'concluido' | 'continua' | 'ocupado' | 'fila_ia' | 'teto' | 'indisponivel' | string;
+  classificadas: number;
+  falhas: number;
+  restantes: number;
+}

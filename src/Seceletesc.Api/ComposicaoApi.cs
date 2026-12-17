@@ -34,6 +34,12 @@ public static class ComposicaoApi
         builder.AdicionarWhatsApp();
         builder.Services.AddSingleton(sp => new ServicoConhecimento(
             sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource), sp.GetRequiredService<TimeProvider>()));
+        // Agrupamento de solicitações (QA-20): a API não tem motor aprovado, então o classificador é o indisponível.
+        // O laboratório troca pelo do motor configurado (Motor:Provedor); nunca há substituto automático.
+        builder.Services.AddSingleton<Dominio.Contratos.IClassificadorSolicitacao, ClassificadorIndisponivel>();
+        builder.Services.AddSingleton(sp => new ServicoAgrupamento(
+            sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource),
+            sp.GetRequiredService<Dominio.Contratos.IClassificadorSolicitacao>(), sp.GetRequiredService<TimeProvider>()));
 
         // Atrás de um proxy que termina o TLS, só os proxies listados podem informar o esquema original (HTTPS).
         var proxies = builder.Configuration.GetValue<string>("Seguranca:ProxiesConfiaveis");

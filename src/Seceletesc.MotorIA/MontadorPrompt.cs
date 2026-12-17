@@ -83,13 +83,13 @@ public static partial class MontadorPrompt
     /// <summary>Esquema do JSON pedido (o mesmo do leitor).</summary>
     public static string Esquema() => EsquemaRascunho.JsonSchema();
 
-    private static void Bloco(StringBuilder sb, string nome, string conteudo) =>
+    internal static void Bloco(StringBuilder sb, string nome, string conteudo) =>
         sb.Append("<<<").Append(nome).Append(">>>\n").Append(conteudo).Append("\n<<<FIM ").Append(nome).Append(">>>\n\n");
 
     /// <summary>Tira os marcadores de bloco do texto vindo da conversa (o cliente não abre nem fecha blocos).</summary>
     /// <remarks>Caracteres invisíveis (categoria Cf) saem antes, para um marcador não ser imitado com eles (revisão
     /// final, seguranca 7); qualquer sequência de 2 ou mais sinais de menor ou maior vira aspas angulares.</remarks>
-    private static string Limpar(string texto)
+    internal static string Limpar(string texto)
     {
         var sb = new StringBuilder(texto.Length);
         foreach (var c in texto)
@@ -106,5 +106,5 @@ public static partial class MontadorPrompt
     [System.Text.RegularExpressions.GeneratedRegex("<{2,}|>{2,}", System.Text.RegularExpressions.RegexOptions.None, 200)]
     private static partial System.Text.RegularExpressions.Regex Marcador();
 
-    private static string Cortar(string texto) => texto.Length <= TamanhoMaximoMensagem ? texto : texto[..TamanhoMaximoMensagem] + "…";
+    internal static string Cortar(string texto) => texto.Length <= TamanhoMaximoMensagem ? texto : texto[..TamanhoMaximoMensagem] + "…";
 }

@@ -7,6 +7,7 @@ export const TELAS = [
   { id: 'disparador', nome: 'Disparador' },
   { id: 'supervisao', nome: 'Supervisão' },
   { id: 'conhecimento', nome: 'Conhecimento' },
+  { id: 'agrupamento', nome: 'Solicitações agrupadas', soGestao: true },
   { id: 'politicas', nome: 'Políticas', soAdministrador: true },
   { id: 'eventos', nome: 'Eventos e logs' },
   { id: 'configuracoes', nome: 'Configurações' },
@@ -17,7 +18,8 @@ export type IdTela = (typeof TELAS)[number]['id'];
 
 /** Abas do menu para o papel (vindo do backend). A rota continua acessível; a tela e o backend conferem o papel. */
 export function telasDoPapel(papel: string) {
-  return TELAS.filter((t) => !('soAdministrador' in t) || papel === 'Administrador');
+  return TELAS.filter((t) => (!('soAdministrador' in t) || papel === 'Administrador')
+    && (!('soGestao' in t) || papel === 'Supervisor' || papel === 'Administrador'));
 }
 
 export interface Rota {

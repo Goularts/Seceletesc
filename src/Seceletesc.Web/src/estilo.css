@@ -433,3 +433,12 @@ button:not(.secundario):not(.link):not(.botao-ajuda):not(.etiqueta):not(.aba) { 
   .grade-conhecimento { grid-template-columns: 1fr; }
   .conhecimento-lateral { position: static; max-height: none; overflow: visible; }
 }
+
+/* QA-20: solicitações agrupadas */
+.barra-agrupar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.barra-agrupar .nota { flex-basis: 100%; margin: 0; }
+.detalhe-grupo { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 8px; }
+.detalhe-grupo dt { color: var(--texto-suave, #666); }
+.detalhe-grupo dd { margin: 0; }
+.lista-solicitacoes { list-style: none; padding: 0; margin: 0 0 8px; }
+.lista-solicitacoes li { padding: 6px 0; border-bottom: 1px solid var(--borda, #ddd); }
