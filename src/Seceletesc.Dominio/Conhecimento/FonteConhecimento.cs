@@ -34,6 +34,17 @@ public enum StatusConhecimento
     Revogado,
 }
 
+/// <summary>
+/// Natureza do item (QA Lote 05, decisão 81 a). Só <see cref="Fato"/> é fonte. <see cref="Desconhecida"/> (valor padrão)
+/// nunca é tratada como fato: falha fechada se alguma leitura esquecer de informar a natureza.
+/// </summary>
+public enum NaturezaConhecimento
+{
+    Desconhecida,
+    Fato,
+    OrientacaoResposta,
+}
+
 public enum TipoEscopo
 {
     Empresa,
@@ -71,6 +82,15 @@ public sealed record FonteConhecimento(
     DateTimeOffset? AprovadaEm = null)
 {
     public ChaveFonte Chave => new(ItemId, Versao);
+
+    /// <summary>Obrigatória em toda construção (sem padrão útil): só fato é fonte (revisão preventiva do lote 05, arquiteto A1).</summary>
+    public required NaturezaConhecimento Natureza { get; init; }
+
+    /// <summary>Conhecimento a que a orientação pertence; nulo nos fatos.</summary>
+    public Guid? ItemPaiId { get; init; }
+
+    /// <summary>Finalidade da orientação de resposta (perguntar, explicar, encaminhar, outra). Nula num fato.</summary>
+    public string? Finalidade { get; init; }
 }
 
 /// <summary>Identifica uma versão específica de um item de conhecimento.</summary>

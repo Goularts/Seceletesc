@@ -442,3 +442,23 @@ button:not(.secundario):not(.link):not(.botao-ajuda):not(.etiqueta):not(.aba) { 
 .detalhe-grupo dd { margin: 0; }
 .lista-solicitacoes { list-style: none; padding: 0; margin: 0 0 8px; }
 .lista-solicitacoes li { padding: 6px 0; border-bottom: 1px solid var(--borda, #ddd); }
+
+/* QA Lote 05: estado em três dimensões, orientações de resposta e assuntos agrupados */
+.selos-estado { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.lista-orientacoes { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.4rem; }
+.orientacao { display: grid; grid-template-columns: auto 1fr; gap: 0.4rem; border: 1px solid var(--borda, #2a3a4f); border-radius: 6px; padding: 0.4rem 0.5rem; }
+.orientacao.selecionada { border-color: var(--humano); background: #0a1a2c; }
+.orientacao-corpo { all: unset; cursor: pointer; display: grid; gap: 0.2rem; }
+.orientacao-corpo:focus-visible { outline: 2px solid var(--humano); }
+.orientacao-texto { white-space: pre-wrap; }
+.orientacao-detalhe { grid-column: 1 / -1; border-top: 1px dashed var(--borda, #2a3a4f); padding-top: 0.4rem; }
+.nova-orientacao { display: grid; gap: 0.4rem; margin-top: 0.75rem; }
+.grupos-assunto { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
+.grupos-assunto > li { border: 1px solid var(--borda, #2a3a4f); border-radius: 6px; }
+.grupos-assunto > li.aberto { border-color: var(--humano); }
+.grupo-cabecalho { all: unset; cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; padding: 0.5rem; width: 100%; box-sizing: border-box; }
+.grupo-cabecalho:focus-visible { outline: 2px solid var(--humano); }
+.grupo-detalhe { padding: 0 0.75rem 0.75rem; }
+.ajustes-agrupamento { margin-top: 1rem; }
+
+.rolagem-x { overflow-x: auto; }

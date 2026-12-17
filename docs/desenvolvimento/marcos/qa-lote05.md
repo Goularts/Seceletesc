@@ -194,6 +194,15 @@ Relacionadas, fora da linha: MEL-012 (catálogo de assuntos), MEL-013 (configura
   - a tabela principal não lista orientações soltas;
   - aviso na aprovação: "orientação não é fato: não escreva preço, prazo, horário ou condição".
 
+**Desvios do plano na implementação** (registrados na revisão final):
+- `Avaliar` e `AvisosDeUso` continuam dois métodos; a coerência é garantida pelo teste de equivalência, não por uma função única.
+- Solicitações consideradas no agrupamento: últimos 90 dias, até 3.000 mensagens (o plano dizia 2.000).
+- Equivalência vale para a empresa toda, só na apresentação; as solicitações continuam contadas por ID controle.
+- "Regra geral × exceção" não é reconhecida pelo dicionário: os registros mostram escopo e classificação próprios, e a pessoa separa.
+- Validade da orientação **igual** à do conhecimento, mais estrita que "menor ou igual".
+- Nas etiquetas das Políticas, o nome é sempre o original, porque é ele que a autorização grava; o título legível fica no Conhecimento e no agrupamento.
+- Estado do grupo com registros divergentes: "situações diferentes", em vez do mais restrito.
+
 **Riscos e casos extremos.**
 - Pai revogado, expirado, fora do escopo ou com escopo, classificação ou validade diferentes da orientação: a orientação deixa de ser usada até nova aprovação, com a permissão da classificação nova (guardião A2).
 - Orientação de cliente: o escopo herdado mantém o isolamento (decisão 39).
@@ -277,12 +286,12 @@ Nenhuma amplia autonomia. A regra nova entra em `docs/business-rules/` com o tex
 Ordem de implementação recomendada pelo arquiteto.
 
 - [x] A0. Regra das orientações de resposta em `governanca-conhecimento.md` (texto da decisão 81 a, com a exceção da revogação pelo supervisor na tabela 3a) e em `operacao-chatbot.md` §3 (não é fonte, revalidada no envio, motivo `NaoFactual`, distinção da orientação interna), antes de editar `src/`.
-- [ ] A1. QA-22 no Domínio:
+- [x] A1. QA-22 no Domínio:
   - verificações comuns de `Avaliar` e `AvisosDeUso`, com teste de equivalência;
   - `EstadoOperacional.DoItem` e `DoAssunto`, com testes da tabela do pedido (aprovado × autorizado, aguardando, exige humano; rejeitado; expirado; INT, RES e NEG sem categoria não aparecem como "aguardando"; em revisão; orientação não conta);
   - rota do estado dos assuntos só com itens visíveis, com teste do atendente.
-- [ ] A2. QA-23 no Domínio: `AgrupadorAssuntos` com testes de equivalência, não equivalência, plural, sinônimos, abreviações, sufixos do e2e (13 dígitos e 8 letras), nomes e siglas preservados (B12, HbA1c, convênios), escopos e IDs controle diferentes, colisões, ajustes (união, ciclos, órfãos, último vale) e reprodutibilidade.
-- [ ] A3. Migração 0020 e gatilhos:
+- [x] A2. QA-23 no Domínio: `AgrupadorAssuntos` com testes de equivalência, não equivalência, plural, sinônimos, abreviações, sufixos do e2e (13 dígitos e 8 letras), nomes e siglas preservados (B12, HbA1c, convênios), escopos e IDs controle diferentes, colisões, ajustes (união, ciclos, órfãos, último vale) e reprodutibilidade.
+- [x] A3. Migração 0020 e gatilhos:
   - natureza, pai e finalidade;
   - herança (escopo, classificações, validade);
   - assunto copiado;
@@ -292,11 +301,11 @@ Ordem de implementação recomendada pelo arquiteto.
   - `ajustes_agrupamento` com RLS por papel, só acréscimo e revogação, sem cruzar ID controle.
 
   Testes de integração diretos no banco: supervisor não aprova orientação PUB de pai CLI; supervisor não revoga fato nem orientação RES; orientação não cadastra assunto.
-- [ ] A4. Blindagem das leituras: `Natureza` em `FonteConhecimento`, `NaoFactual`, `AvaliarOrientacao`, filtros SQL e teste de arquitetura das consultas. Teste: o validador recusa uma orientação citada, mesmo com chave forjada.
-- [ ] A5. Serviços e rotas.
+- [x] A4. Blindagem das leituras: `Natureza` em `FonteConhecimento`, `NaoFactual`, `AvaliarOrientacao`, filtros SQL e teste de arquitetura das consultas. Teste: o validador recusa uma orientação citada, mesmo com chave forjada.
+- [x] A5. Serviços e rotas.
   - Orientações: sugerir, editar, aprovar com permissões copiadas, rejeitar, revogar e revogar em lote, com as recusas de conteúdo. Testes de várias orientações num conhecimento; aprovação conforme a classificação; atendente só sugere; pai invisível; versão e auditoria preservadas; pai revogado ou expirado; outra empresa.
   - Agrupamento: rotas novas, papel no serviço, rotas de gravação do lote 04 desmapeadas, classificador indisponível nos dois ramos do laboratório. Testes de isolamento entre empresas, atendente recusado, nada muda em conhecimento ou assuntos, e mesmo resultado com o classificador do Ollama registrado ou não.
-- [ ] A6. Contexto, montador (`secretaria-v5`) e validador.
+- [x] A6. Contexto, montador (`secretaria-v5`) e validador.
   - Só orientações aplicáveis no contexto, dentro do item da fonte.
   - Chaves registradas na decisão e reavaliadas no envio.
   - Cópia literal bloqueada.
@@ -306,14 +315,14 @@ Ordem de implementação recomendada pelo arquiteto.
     - orientação gravada direto no banco mandando pedir CPF ou prometer prazo, bloqueada no envio;
     - orientação não libera assunto, dado nem compromisso;
     - a orientação interna continua criando um fato em revisão.
-- [ ] A7. Telas.
+- [x] A7. Telas.
   - Módulo único de estado e selos nas Políticas e no Conhecimento, com título legível e o nome original quando coincide.
   - QA-24 (conteúdo e detalhes recolhíveis).
   - QA-25 (orientações, seleção múltipla e revogação em lote confirmada).
   - Agrupamento por assunto (grupos, registros, variações, quantidade, conhecimentos visíveis, escopos e situações, origem, justificativa, equivalência, associação, separação, revogação, criar conhecimento pelo fluxo existente).
   - Testes do painel.
-- [ ] A8. QA-26: `docs/desenvolvimento/qa/qa-lote05-handoff.md`, com os oito itens do pedido, caminhos conferidos no repositório e sem conversas, telefones ou segredos (decisão 72).
-- [ ] A9. Validação integrada 1 a 12 no navegador contra o laboratório real (banco preservado, `preparar` para a 0020 depois da revisão final), roteiro do agrupamento repetido com o algoritmo, regressão do e2e e portão aprovado.
+- [x] A8. QA-26: `docs/desenvolvimento/qa/qa-lote05-handoff.md`, com os oito itens do pedido, caminhos conferidos no repositório e sem conversas, telefones ou segredos (decisão 72).
+- [x] A9. Validação integrada 1 a 12 no navegador contra o laboratório real (banco preservado, `preparar` para a 0020 depois da revisão final), roteiro do agrupamento repetido com o algoritmo, regressão do e2e e portão aprovado.
 
 ## 7. Agentes
 
@@ -323,8 +332,31 @@ Ordem de implementação recomendada pelo arquiteto.
 
 ## 8. Evidências
 
-(antes do PR)
+- Portão (`testar.cjs`) sobre o código final: domínio 521, arquitetura 16 e integração 855, sem falhas. Painel: 152 testes, tipos e lint sem erros.
+- Revisão final: `docs/desenvolvimento/revisoes/2026-12-17-qa-lote05.md`.
+- Laboratório: `0020` aplicada com `preparar`, sem recriar o banco.
+- Navegador contra o laboratório real (motor Ollama): a regressão completa deu 37 aprovados, 7 pulados e 1 falha. A falha era corrida do teste `qa-lote03` (atribuir antes de a IA encaminhar, recusado com 409); corrigido, ele passou na repetição isolada. Os pulados são 6 que exigem o motor simulado ou a geração de evidências e o QA-20 do lote 04, substituído pela decisão 81 b.
+- Validação integrada:
+
+| # | Validação | Evidência |
+|---|---|---|
+| 1 | aprovado e não autorizado coerente nas duas telas | e2e `qa-lote05`, capturas 01a e 01b |
+| 2 | mudança refletida nas duas telas | e2e, captura 02a |
+| 3 | agrupamento reproduzível sem Ollama | e2e e testes do domínio |
+| 4 | distintos não se juntam | e2e, captura 03a |
+| 5 | nada de outra empresa ou escopo | e2e e integração |
+| 6 | conteúdo separado dos metadados | e2e, captura 06a |
+| 7 | várias orientações | e2e, captura 07a |
+| 8 | versões e auditoria | e2e, capturas 08a e 08b |
+| 9 | orientação não altera autonomia | e2e, captura 09a, e integração |
+| 10 | só conteúdo aprovado, vigente e aplicável | testes de integração (não no navegador) |
+| 11 | validador bloqueia | testes de integração (não no navegador) |
+| 12 | handoff | `docs/desenvolvimento/qa/qa-lote05-handoff.md` |
+
+As validações 10 e 11 não foram exercitadas no navegador porque exigiriam publicar política no laboratório durante o QA. As capturas ficam em `.local/laboratorio/evidencias/qa-lote05` (fora do Git).
 
 ## 9. Problemas e retrabalho
 
-(antes do PR)
+- RT-021: achados da revisão final e da validação pelo navegador que a preventiva deveria ter coberto. Tudo corrigido antes do PR.
+- O e2e cria conhecimentos de teste na Clínica Aurora ("Teste e2e: …"). Nada foi apagado.
+- Corrigidos testes antigos: `qa-lote02` (o `#id` saiu da tabela, QA-24) e `qa-lote03` (corrida com a IA).

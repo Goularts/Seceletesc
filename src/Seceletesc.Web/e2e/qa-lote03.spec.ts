@@ -108,7 +108,7 @@ test.describe('QA Lote 03', () => {
     await passo2.getByRole('link', { name: 'abrir no Conhecimento' }).click();
     const det = page.locator('.detalhe-conhecimento');
     await expect(det.getByRole('heading', { level: 2 }).first()).toContainText(/em uso|aprovado/, { timeout: 15_000 });
-    await det.getByText(/versão\(ões\)/).click();
+    await det.getByTestId('detalhes-item').locator('summary').click(); // lote 05 (QA-24): histórico em "Detalhes"
     await expect(det).toContainText('aprovação da v1');
     await foto(page, '14c-conhecimento-fonte-canonica');
   });
@@ -130,11 +130,14 @@ test.describe('QA Lote 03', () => {
     const itemId = href!.split('/').pop()!;
     // Atribui ao atendente para ele poder orientar (o backend confere a atribuição).
     await page.getByLabel('Atribuir a (id do usuário)').fill(atendente.id);
-    // Espera a resposta da atribuição (antes: 800 ms fixos, intermitente com o Ollama ocupado).
-    await Promise.all([
-      page.waitForResponse((r) => r.request().method() === 'POST' && /\/atribuir/.test(r.url()) && r.ok()),
-      page.getByRole('button', { name: 'Atribuir', exact: true }).click(),
-    ]);
+    // Enquanto a IA ainda processa, o backend recusa a atribuição (409): repete até a conversa sair da IA.
+    await expect(async () => {
+      const [r] = await Promise.all([
+        page.waitForResponse((x) => x.request().method() === 'POST' && /\/atribuir/.test(x.url()), { timeout: 5_000 }),
+        page.getByRole('button', { name: 'Atribuir', exact: true }).click(),
+      ]);
+      expect(r.ok()).toBe(true);
+    }).toPass({ timeout: 40_000, intervals: [1_500] });
 
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: test.info().project.use.baseURL, viewport: { width: 1600, height: 1000 } });
     const p2 = await ctx.newPage();

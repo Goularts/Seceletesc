@@ -97,16 +97,15 @@ public static class HostLaboratorio
             builder.Services.AddSingleton(sp => new MotorIA.MotorOllama(opcoes, sp.GetRequiredService<TimeProvider>()));
             builder.Services.AddSingleton<IVerificadorMotor>(sp => sp.GetRequiredService<MotorIA.MotorOllama>());
             builder.Services.AddSingleton(sp => new MotorMedido(sp.GetRequiredService<MotorIA.MotorOllama>(), sp.GetRequiredService<TimeProvider>()));
-            // Agrupamento (QA-20): a mesma instância do Ollama, fora do MotorMedido (as métricas são das respostas).
-            builder.Services.AddSingleton<IClassificadorSolicitacao>(sp => sp.GetRequiredService<MotorIA.MotorOllama>());
         }
         else
         {
             builder.Services.AddSingleton<IVerificadorMotor>(sp => new VerificadorFixo(MotorLaboratorio.Metadados, sp.GetRequiredService<TimeProvider>()));
             builder.Services.AddSingleton(sp => new MotorMedido(new MotorLaboratorio(), sp.GetRequiredService<TimeProvider>()));
-            builder.Services.AddSingleton<IClassificadorSolicitacao, ClassificadorLaboratorio>();
         }
 
+        // Agrupamento (decisão 81 b, lote 05): só algorítmico, com ou sem o Ollama. O classificador do lote 04 fica o
+        // indisponível registrado pela API nos dois ramos; nenhum modelo muda a estrutura dos grupos.
         builder.Services.AddSingleton<IMotorIA>(sp => sp.GetRequiredService<MotorMedido>());
         builder.Services.AddSingleton(sp => new SituacaoMotorCache(sp.GetRequiredService<IVerificadorMotor>(), sp.GetRequiredService<TimeProvider>()));
 

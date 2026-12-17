@@ -30,6 +30,10 @@ function servidor(papel: string, opcoes: { politica?: Resposta; puts?: Resposta[
     chamadas.push({ url, metodo, corpo: init?.body ? JSON.parse(init.body as string) : undefined });
     if (url === '/laboratorio/ambiente') return json(200, { laboratorio: true, motor: 'simulado', transporte: 'sem rede', aviso: 'dados inventados' });
     if (url === '/supervisao/laboratorio/sessao') return json(200, { usuario: USUARIO, empresa: EMPRESA, papel, limitacoes: [] });
+    if (url === '/supervisao/politica/assuntos-estado') return json(200, [
+      { assunto: 'horario', titulo: 'Horário', chave: 'horario', estado: { conhecimento: 'aprovado', autonomia: 'ia_autorizada', uso: 'em_uso', motivos: [] } },
+      { assunto: 'Prazo de retorno', titulo: 'Prazo de retorno', chave: 'prazo de retorno', estado: { conhecimento: 'aprovado', autonomia: 'aguardando_autorizacao', uso: 'nao_usado', motivos: ['assunto_nao_autonomo'] } },
+    ]);
     if (url === '/supervisao/politica/piso') return json(200, { classificacoesNuncaAutomaticas: ['Interno', 'Restrito'], termosCompromissoPadrao: ['garantido', 'amanha'], sufixosPublicos: ['com.br', 'github.io'], infraestruturaCompartilhada: ['amazonaws.com'] });
     if (url === '/supervisao/politica' && metodo === 'GET') {
       // Depois do 409, a versão nova traz uma mudança de outro administrador.
@@ -213,7 +217,7 @@ describe('Políticas', () => {
     const secao = await screen.findByRole('region', { name: 'Assuntos que a IA responde sozinha cadastrados em atendimento' });
     const prazo = within(secao).getByRole('button', { name: /Prazo de retorno/ });
     expect(prazo).toHaveTextContent(`#${ID_PRAZO.slice(0, 8)}`);
-    expect(prazo).toHaveTextContent('depende de autorização');
+    expect(prazo).toHaveTextContent('Aguardando autorização da IA');
     await u.click(prazo);
     const lateral = screen.getByRole('complementary', { name: 'assunto selecionado' });
     expect(within(lateral).getByRole('link', { name: 'abrir' })).toHaveAttribute('href', `#/conhecimento/${ITEM_PRAZO}`);

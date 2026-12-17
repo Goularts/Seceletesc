@@ -15,6 +15,15 @@ public sealed record PedidoPolitica(int VersaoEsperada, JsonElement Conteudo);
 
 public sealed record PedidoMotivo(string? Motivo);
 
+/// <summary>Orientação de resposta (QA-25): finalidade e texto. Escopo, classificações e validade vêm do conhecimento.</summary>
+public sealed record PedidoOrientacao(string? Finalidade, string? Texto);
+
+public sealed record PedidoEdicaoOrientacao(int VersaoBase, string? Texto);
+
+public sealed record PedidoAprovacaoOrientacao(int VersaoProposta);
+
+public sealed record PedidoRevogacaoOrientacoes(IReadOnlyList<Guid>? Orientacoes, string? Motivo);
+
 /// <summary>Cadastro da empresa (MEL-035): nome fantasia e fuso, com a versão que o administrador viu (0 = primeira).</summary>
 public sealed record PedidoCadastroEmpresa(int VersaoEsperada, string? NomeFantasia, string? FusoHorario);
 
@@ -152,6 +161,29 @@ public static class EndpointsSupervisao
         g.MapPost("/conhecimento/{id:guid}/revogar", async (HttpContext h, ServicoConhecimento s, Guid id, PedidoMotivo p, CancellationToken ct) =>
             Responder(await s.RevogarAsync(Usuario(h), id, p.Motivo, ct)));
 
+        // Orientações de resposta por conhecimento (QA-25, decisão 81 a).
+        g.MapGet("/conhecimento/{id:guid}/orientacoes", async (HttpContext h, ServicoConhecimento s, Guid id, CancellationToken ct) =>
+            await s.ListarOrientacoesAsync(Usuario(h), id, ct) is { } l ? Results.Ok(l) : Results.NotFound());
+
+        g.MapPost("/conhecimento/{id:guid}/orientacoes", async (HttpContext h, ServicoConhecimento s, Guid id, PedidoOrientacao p, CancellationToken ct) =>
+            Responder(await s.SugerirOrientacaoAsync(Usuario(h), id, p.Finalidade, p.Texto, ct), StatusCodes.Status201Created));
+
+        g.MapPost("/orientacoes/{id:guid}/editar", async (HttpContext h, ServicoConhecimento s, Guid id, PedidoEdicaoOrientacao p, CancellationToken ct) =>
+            Responder(await s.EditarOrientacaoAsync(Usuario(h), id, p.VersaoBase, p.Texto, ct)));
+
+        g.MapPost("/orientacoes/{id:guid}/aprovar", async (HttpContext h, ServicoConhecimento s, Guid id, PedidoAprovacaoOrientacao p, CancellationToken ct) =>
+            Responder(await s.AprovarOrientacaoAsync(Usuario(h), id, p.VersaoProposta, ct)));
+
+        g.MapPost("/orientacoes/{id:guid}/rejeitar", async (HttpContext h, ServicoConhecimento s, Guid id, PedidoMotivo p, CancellationToken ct) =>
+            Responder(await s.RejeitarOrientacaoAsync(Usuario(h), id, p.Motivo, ct)));
+
+        g.MapPost("/orientacoes/revogar", async (HttpContext h, ServicoConhecimento s, PedidoRevogacaoOrientacoes p, CancellationToken ct) =>
+            Responder(await s.RevogarOrientacoesAsync(Usuario(h), p.Orientacoes ?? [], p.Motivo, ct)));
+
+        // Estado dos assuntos (QA-22): mesmo cálculo da página de Conhecimento, só com o que quem consulta pode ver.
+        g.MapGet("/politica/assuntos-estado", async (HttpContext h, ServicoAgrupamentoAssuntos s, CancellationToken ct) =>
+            Results.Ok(await s.EstadoDosAssuntosAsync(Usuario(h), ct)));
+
         g.MapGet("/politica", async (HttpContext h, ServicoSupervisao s, CancellationToken ct) =>
             await s.ObterPoliticaAsync(Usuario(h), ct) is { } p ? Results.Ok(p) : Results.NotFound());
 
@@ -185,7 +217,7 @@ public static class EndpointsSupervisao
         g.MapPut("/empresa", async (HttpContext h, ServicoCadastro s, PedidoCadastroEmpresa p, CancellationToken ct) =>
             Responder(await s.GravarAsync(Usuario(h), p.VersaoEsperada, p.NomeFantasia, p.FusoHorario, ct)));
 
-        // Agrupamento de solicitações (QA-20): rotas próprias, só supervisor e administrador.
+        // Agrupamento contextual de assuntos (QA-23): rotas próprias, só supervisor e administrador.
         EndpointsAgrupamento.MapAgrupamento(g);
     }
 

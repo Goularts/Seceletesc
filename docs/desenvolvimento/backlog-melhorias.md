@@ -172,11 +172,11 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-080 | Termos, e-mails, CEPs e domínios como etiquetas, com validação por natureza | POL | Aguardando homologação (lote 04, `feat/qa-lote04`) | P2 | P-LOTE04 QA-17 (2026-12-16) |
 | MEL-081 | Conhecimento em tabela consolidada (situação × uso pela IA, filtros, ordenação, paginação) e painel lateral fixo | CON | Aguardando homologação (lote 04, `feat/qa-lote04`) | P2 | P-LOTE04 QA-19 e QA-21 (2026-12-16) |
 | MEL-082 | Agrupamento de solicitações semelhantes pelo significado, com revisão humana | CON | Aguardando homologação (parcial: classificação pelo Ollama superada pela decisão 81 b; requisitos seguem no MEL-084) | P2 | P-LOTE04 QA-20 (2026-12-16) |
-| MEL-083 | Estado operacional único entre Políticas e Conhecimento (conhecimento, autonomia, uso efetivo) | CON | Em implementação (lote 05, `feat/qa-lote05`) | P1 | P-LOTE05 QA-22 (2026-12-17) |
-| MEL-084 | Agrupamento determinístico de solicitações e assuntos, com título legível e ajustes humanos | ASS | Em implementação (lote 05, `feat/qa-lote05`) | P2 | P-LOTE05 QA-23 (2026-12-17), decisão 81 b e c |
-| MEL-085 | Detalhe do Conhecimento: conteúdo e orientações × detalhes administrativos | CON | Em implementação (lote 05, `feat/qa-lote05`) | P2 | P-LOTE05 QA-24 (2026-12-17) |
-| MEL-086 | Orientações de resposta incrementais por conhecimento | CON | Em implementação (lote 05, `feat/qa-lote05`) | P2 | P-LOTE05 QA-25 (2026-12-17), decisão 81 a |
-| MEL-087 | Pacote de transferência técnica por lote (handoff para outro agente) | GOV | Em implementação (lote 05, `feat/qa-lote05`) | P2 | P-LOTE05 QA-26 (2026-12-17) |
+| MEL-083 | Estado operacional único entre Políticas e Conhecimento (conhecimento, autonomia, uso efetivo) | CON | Aguardando homologação (lote 05) | P1 | P-LOTE05 QA-22 (2026-12-17) |
+| MEL-084 | Agrupamento determinístico de solicitações e assuntos, com título legível e ajustes humanos | ASS | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-23 (2026-12-17), decisão 81 b e c |
+| MEL-085 | Detalhe do Conhecimento: conteúdo e orientações × detalhes administrativos | CON | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-24 (2026-12-17) |
+| MEL-086 | Orientações de resposta incrementais por conhecimento | CON | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-25 (2026-12-17), decisão 81 a |
+| MEL-087 | Pacote de transferência técnica por lote (handoff para outro agente) | GOV | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-26 (2026-12-17) |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -711,7 +711,7 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 
 ### Segurança e permissões
 
-Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas no `project-context.md` e nas decisões 26, 30 e 38. Ficam aqui só para entrar na priorização, sem repetir o texto. Fora isso, a MEL-047 carrega também os riscos de crescimento dos registros: `execucoes_motor`, apelidos e tipo de resposta. Desde o lote 04 (MEL-082), também os grupos e as classificações de solicitações (`grupos_solicitacao`, `classificacoes_solicitacao`): dado derivado da conversa, visível só para supervisor e administrador; a exclusão futura de mensagens precisa levar essas linhas junto.
+Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas no `project-context.md` e nas decisões 26, 30 e 38. Ficam aqui só para entrar na priorização, sem repetir o texto. Fora isso, a MEL-047 carrega também os riscos de crescimento dos registros: `execucoes_motor`, apelidos e tipo de resposta. Desde o lote 04 (MEL-082), também os grupos e as classificações de solicitações (`grupos_solicitacao`, `classificacoes_solicitacao`): dado derivado da conversa, visível só para supervisor e administrador; a exclusão futura de mensagens precisa levar essas linhas junto. Desde o lote 05, também os `ajustes_agrupamento`, e os grupos do lote 04 continuam guardados sem uso.
 
 **MEL-069: gestão de usuários e papéis**
 - Solicitação (P-AVAL §2, decisão 75): cadastro, vínculo à empresa, papéis, ativação e desativação, permissões conforme as regras, auditoria e revogação de acesso.
@@ -1063,6 +1063,10 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
 - 2026-12-17 (conclusão técnica do QA Lote 04): MEL-080, MEL-081 e MEL-082 passam a "Aguardando homologação"; o MEL-009 recebe o complemento dos prazos (QA-18). Evidências: plano `qa-lote04.md`, seção 8; revisão final em `revisoes/2026-12-17-qa-lote04.md`; regressão REG-038; validação do agrupamento em `docs/laboratorio/qa-lote04-agrupamento.md`. A nota de retenção dos grupos entrou no MEL-047.
 - 2026-12-17 (P-LOTE05, QA Lote 05): QA-22 a QA-26 novos (MEL-083 a MEL-087), sem duplicidade no backlog. O QA-23 substitui a estrutura de grupos do MEL-082, e o Ollama sai do agrupamento (decisão 81 b). O QA-25 sobrepõe em parte o MEL-013.
 - 2026-12-17 (P-LOTE05 QA-23): pendência de 2026-12-16 (MEL-012, QA-09) respondida: os assuntos de teste com sufixo não são limpos nem renomeados; o título legível vem do MEL-084. No laboratório: 13 (6 "Sábados …", 4 "Prazo de retorno …", 3 "Teste e2e: …" de nome fixo, que o catálogo não duplica).
+- 2026-12-17 (conclusão técnica do QA Lote 05): MEL-083 a MEL-087 passam a "Aguardando homologação". Evidências: plano `qa-lote05.md`, seção 8; revisão final em `revisoes/2026-12-17-qa-lote05.md`; handoff em `docs/desenvolvimento/qa/qa-lote05-handoff.md`. Ficam anotados, sem implementação:
+  - MEL-082: remover o código do agrupamento do lote 04 (`ServicoAgrupamento`, classificador do Ollama) depois da homologação, sem apagar os dados;
+  - MEL-084: ler o painel do agrupamento numa transação só e reconhecer "regra geral × exceção";
+  - MEL-086: trocar a busca por texto do teste de natureza por verificação mais forte.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 

@@ -277,6 +277,66 @@ export interface ResumoConhecimento {
   validoAte?: string | null;
   /** A sugestão nasceu de uma orientação interna num atendimento. */
   nasceuEmAtendimento?: boolean;
+  /** "fato" ou "orientacao_resposta" (decisão 81 a). */
+  natureza?: string;
+  /** Orientações de resposta aprovadas deste conhecimento (QA-25). */
+  orientacoesAprovadas?: number;
+  /** Estado operacional em três dimensões, calculado só pelo backend (QA-22). */
+  estado?: EstadoOperacional | null;
+  /** Título legível do assunto (QA-23), sem sufixos artificiais; o nome original continua em `assunto`. */
+  assuntoTitulo?: string | null;
+}
+
+/** QA-22: conhecimento, autonomia e uso, separados. Códigos estáveis; texto e cor ficam na tela. */
+export interface EstadoOperacional {
+  conhecimento: 'em_revisao' | 'aprovado' | 'rejeitado' | 'revogado' | 'expirado' | 'sem_conhecimento' | string;
+  autonomia: 'ia_autorizada' | 'aguardando_autorizacao' | 'exige_humano' | 'fora_dos_autorizados' | string;
+  uso: 'em_uso' | 'nao_usado' | 'so_consulta_humana' | string;
+  motivos: string[];
+}
+
+export interface EstadoAssunto { assunto: string; titulo: string; chave: string; estado: EstadoOperacional }
+
+/** QA-25: orientação de resposta de um conhecimento. */
+export interface OrientacaoResposta {
+  id: string;
+  itemId: string;
+  finalidade: 'perguntar' | 'explicar' | 'encaminhar' | 'outra' | string;
+  texto: string;
+  status: string;
+  versaoVigente: number;
+  ultimaVersao: number;
+  temEdicaoPendente: boolean;
+  situacao: 'em_uso' | 'suspensa' | 'em_revisao' | 'rejeitada' | 'revogada' | string;
+  motivos: string[];
+  propostaPorNome: string | null;
+  aprovadaPorNome: string | null;
+  aprovadaEm: string | null;
+  criadaEm: string;
+}
+
+/** QA-23: agrupamento determinístico (só apresentação). */
+export interface RegistroConhecimentoGrupo {
+  id: string; assuntoOriginal: string; titulo: string; status: string; estado: EstadoOperacional | null;
+  escopoTipo: string | null; escopoNumero: string | null; classificacoes: string[]; validoAte: string | null; versao: number;
+  associado: boolean; separado: boolean;
+}
+
+export interface SolicitacaoGrupo { mensagemId: string; conversaId: string; numeroEmpresa: string | null; texto: string; recebidaEm: string; associada: boolean }
+
+export interface GrupoAssunto {
+  chave: string; titulo: string; conceitos: string[]; variacoes: string[]; conhecimentos: RegistroConhecimentoGrupo[];
+  assuntosNaPolitica: string[]; quantidadeSolicitacoes: number; solicitacoesRecentes: SolicitacaoGrupo[];
+  solicitacoesPorNumero: Record<string, number>; origem: 'algoritmo' | 'ajuste_humano' | string; justificativa: string; estado: EstadoOperacional;
+}
+
+export interface AjusteAgrupamento {
+  id: string; tipo: 'equivalencia' | 'associacao' | 'separacao' | string; chaveOrigem: string | null; chaveDestino: string | null;
+  alvoTipo: string | null; alvoId: string | null; criadoPorNome: string | null; criadoEm: string; semEfeito: boolean;
+}
+
+export interface PainelAgrupamentoAssuntos {
+  versao: string; grupos: GrupoAssunto[]; solicitacoesSemAssunto: number; solicitacoesConsideradas: number; ajustes: AjusteAgrupamento[];
 }
 
 export interface VersaoConhecimento {
@@ -381,35 +441,4 @@ export interface VersaoPoliticaResumo {
   publicadaPorNome: string | null;
   assuntosAutonomos: string[];
   assuntosExigemHumano: string[];
-}
-
-// ------------------------------------------------------------------ agrupamento de solicitações (QA-20, MEL-082)
-
-export interface GrupoSolicitacao {
-  id: string;
-  numeroEmpresa: string;
-  /** Grupo de uma conversa: a resposta depende de dados do próprio cliente; nunca juntado a outros. */
-  especifico: boolean;
-  rotulo: string;
-  descricao: string | null;
-  assuntoSugerido: string | null;
-  origem: 'modelo' | 'humano' | string;
-  situacao: 'provisorio' | 'confirmado' | string;
-  solicitacoes: number;
-  itemConhecimentoId: string | null;
-  criadoEm: string;
-  ultimaEm: string | null;
-}
-
-export interface SolicitacaoAgrupada { mensagemId: string; conversaId: string; texto: string; ocorridaEm: string }
-
-export interface DetalheGrupoSolicitacao { grupo: GrupoSolicitacao; solicitacoes: SolicitacaoAgrupada[] }
-
-export interface PainelAgrupamento { grupos: GrupoSolicitacao[]; pendentes: number; falhas: number; disponivel: boolean }
-
-export interface ResultadoAgrupamento {
-  situacao: 'concluido' | 'continua' | 'ocupado' | 'fila_ia' | 'teto' | 'indisponivel' | string;
-  classificadas: number;
-  falhas: number;
-  restantes: number;
 }

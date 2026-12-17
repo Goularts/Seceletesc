@@ -7,7 +7,7 @@ export const TELAS = [
   { id: 'disparador', nome: 'Disparador' },
   { id: 'supervisao', nome: 'Supervisão' },
   { id: 'conhecimento', nome: 'Conhecimento' },
-  { id: 'agrupamento', nome: 'Solicitações agrupadas', soGestao: true },
+  { id: 'agrupamento', nome: 'Assuntos agrupados', soGestao: true },
   { id: 'politicas', nome: 'Políticas', soAdministrador: true },
   { id: 'eventos', nome: 'Eventos e logs' },
   { id: 'configuracoes', nome: 'Configurações' },

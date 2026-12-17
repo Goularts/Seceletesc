@@ -37,6 +37,24 @@ public sealed record ResumoConhecimento(
 
     /// <summary>A primeira versão veio de orientação interna num atendimento (QA-03, MEL-071).</summary>
     public bool NasceuEmAtendimento { get; init; }
+
+    /// <summary>"fato" ou "orientacao_resposta" (decisão 81 a).</summary>
+    public string Natureza { get; init; } = "fato";
+
+    /// <summary>Na orientação de resposta, o conhecimento a que ela pertence.</summary>
+    public Guid? ItemPaiId { get; init; }
+
+    /// <summary>Na orientação de resposta: perguntar, explicar, encaminhar ou outra.</summary>
+    public string? Finalidade { get; init; }
+
+    /// <summary>Orientações de resposta aprovadas deste conhecimento (QA-25).</summary>
+    public int OrientacoesAprovadas { get; init; }
+
+    /// <summary>Estado operacional em três dimensões (QA-22), calculado só no domínio.</summary>
+    public EstadoOperacional? Estado { get; init; }
+
+    /// <summary>Título legível do assunto (QA-23): sem sufixos artificiais; o nome original continua em <see cref="Assunto"/>.</summary>
+    public string? AssuntoTitulo { get; init; }
 }
 
 /// <param name="PropostaPorNome">Nomes só de usuários da mesma empresa (função do banco); nulo se não houver.</param>
@@ -58,7 +76,7 @@ public sealed record DetalheConhecimento(ResumoConhecimento Item, IReadOnlyList<
 /// humano autorizado. Só a versão aprovada e vigente chega ao agente. Tudo é registrado no histórico.
 /// O banco confere de novo o papel de quem aprova e revoga (migração 0004).
 /// </summary>
-public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, TimeProvider relogio)
+public sealed partial class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, TimeProvider relogio)
 {
     /// <summary>Classificações de maior risco: só o administrador aprova.</summary>
     public static readonly IReadOnlySet<Classificacao> AltoRisco = new HashSet<Classificacao>
@@ -150,7 +168,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         ArgumentNullException.ThrowIfNull(usuario);
         return _executor.ExecutarAutenticadoAsync<IReadOnlyList<ResumoConhecimento>>(usuario.TenantId, usuario.Credencial, async (c, tx, t) =>
         {
-            await using var cmd = RepositorioNucleo.Cmd(c, tx, SelectResumo + " where (@s::text is null or i.status = @s::text) and " + FiltroVisibilidade
+            await using var cmd = RepositorioNucleo.Cmd(c, tx, SelectResumo + " where (@s::text is null or i.status = @s::text) and i.natureza = 'fato' and " + FiltroVisivel
                 + " order by i.criado_em desc limit @limite");
             cmd.Parameters.AddWithValue("s", (object?)status ?? DBNull.Value);
             // A lista de reavaliação filtra antes de limitar (revisão da F4.5, G5): nenhum item antigo fica escondido.
@@ -168,7 +186,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         return _executor.ExecutarAutenticadoAsync(usuario.TenantId, usuario.Credencial, async (c, tx, t) =>
         {
             ResumoConhecimento? resumo;
-            await using (var cmd = RepositorioNucleo.Cmd(c, tx, SelectResumo + " where i.id = @id and " + FiltroVisibilidade))
+            await using (var cmd = RepositorioNucleo.Cmd(c, tx, SelectResumo + " where i.id = @id and " + FiltroVisivel))
             {
                 cmd.Parameters.AddWithValue("id", itemId);
                 AdicionarParametrosVisibilidade(cmd, usuario);
@@ -640,6 +658,14 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                         select 1 from versoes_conhecimento x where x.item_id = i.id and x.versao = 1 and x.proposta_por = @u)))))
         """;
 
+    /// <summary>
+    /// Visibilidade com o conhecimento de origem: uma orientação de resposta só aparece a quem vê o conhecimento a que
+    /// ela pertence (revisão preventiva do lote 05, segurança M3), mesmo antes de ter versão aprovada.
+    /// </summary>
+    private static readonly string FiltroVisivel = FiltroVisibilidade
+        + " and (i.item_pai_id is null or exists (select 1 from itens_conhecimento p where p.id = i.item_pai_id and p.natureza = 'fato' and "
+        + FiltroVisibilidade.Replace("i.id", "p.id", StringComparison.Ordinal).Replace("i.status", "p.status", StringComparison.Ordinal) + "))";
+
     private static void AdicionarParametrosVisibilidade(NpgsqlCommand cmd, UsuarioSupervisao usuario)
     {
         cmd.Parameters.AddWithValue("papel", usuario.Papel.ToString());
@@ -794,8 +820,23 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
     /// </summary>
     private static async Task<Guid?> AssuntoParaVincularAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid itemId, CancellationToken ct)
     {
+        // Orientação de resposta: o assunto do catálogo é o do conhecimento a que ela pertence, nunca um cadastro novo
+        // (revisão preventiva do lote 05, segurança H5). O banco confere de novo.
+        await using (var orientacao = RepositorioNucleo.Cmd(c, tx, """
+            select p.assunto_id from itens_conhecimento i join itens_conhecimento p on p.id = i.item_pai_id
+             where i.id = @id and i.assunto_id is null and i.natureza = 'orientacao_resposta'
+            """))
+        {
+            orientacao.Parameters.AddWithValue("id", itemId);
+            await using var r = await orientacao.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                return r.IsDBNull(0) ? null : r.GetGuid(0);
+            }
+        }
+
         string assunto;
-        await using (var ler = RepositorioNucleo.Cmd(c, tx, "select assunto from itens_conhecimento where id = @id and assunto_id is null"))
+        await using (var ler = RepositorioNucleo.Cmd(c, tx, "select assunto from itens_conhecimento where id = @id and assunto_id is null and natureza = 'fato'"))
         {
             ler.Parameters.AddWithValue("id", itemId);
             if (await ler.ExecuteScalarAsync(ct).ConfigureAwait(false) is not string a)
@@ -823,12 +864,17 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
         bool UltimaRejeitada, bool VigenteAltoRisco, string OrigemEscopoTipo, Guid? OrigemEscopoRef, string? EscopoNumeroUltima, string? OrigemEscopoNumero);
 
     /// <summary>FOR UPDATE no item: aprovar, editar, rejeitar e revogar o mesmo item acontecem um de cada vez.</summary>
-    private static async Task<ItemTravado?> LerItemComTravaAsync(NpgsqlConnection c, NpgsqlTransaction tx, UsuarioSupervisao usuario, Guid itemId, CancellationToken ct)
+    /// <param name="natureza">
+    /// Natureza exigida (decisão 81 a): as operações do conhecimento factual não alcançam orientações, e as das orientações
+    /// não alcançam fatos. Item de outra natureza "não existe" para a operação.
+    /// </param>
+    private static async Task<ItemTravado?> LerItemComTravaAsync(NpgsqlConnection c, NpgsqlTransaction tx, UsuarioSupervisao usuario, Guid itemId, CancellationToken ct, string natureza = "fato")
     {
         // Só se opera sobre o que se vê (revisão pós-F3, S6): item fora da visibilidade do papel "não existe".
-        await using (var visivel = RepositorioNucleo.Cmd(c, tx, "select 1 from itens_conhecimento i where i.id = @id and " + FiltroVisibilidade))
+        await using (var visivel = RepositorioNucleo.Cmd(c, tx, "select 1 from itens_conhecimento i where i.id = @id and i.natureza = @natureza and " + FiltroVisivel))
         {
             visivel.Parameters.AddWithValue("id", itemId);
+            visivel.Parameters.AddWithValue("natureza", natureza);
             AdicionarParametrosVisibilidade(visivel, usuario);
             if (await visivel.ExecuteScalarAsync(ct).ConfigureAwait(false) is null)
             {
@@ -863,10 +909,11 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
               from itens_conhecimento i
               join versoes_conhecimento o on o.item_id = i.id and o.versao = 1
               join versoes_conhecimento v on v.item_id = i.id
-             where i.id = @id
+             where i.id = @id and i.natureza = @natureza
              order by v.versao desc limit 1
             """);
         cmd.Parameters.AddWithValue("id", itemId);
+        cmd.Parameters.AddWithValue("natureza", natureza);
         await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (!await r.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -887,7 +934,9 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                case when vg.item_id is null then v1.escopo_ref else vg.escopo_ref end,
                case when vg.item_id is null then v1.escopo_numero else vg.escopo_numero end,
                (vg.valido_ate is not null and vg.valido_ate <= now()) as expirado,
-               v1.origem, v1.proposta_por, v1.escopo_tipo, v1.escopo_ref, i.assunto_id
+               v1.origem, v1.proposta_por, v1.escopo_tipo, v1.escopo_ref, i.assunto_id,
+               i.natureza, i.item_pai_id, i.finalidade,
+               (select count(*)::int from itens_conhecimento o where o.item_pai_id = i.id and o.natureza = 'orientacao_resposta' and o.status = 'Aprovado')
           from itens_conhecimento i
           cross join lateral (select max(v.versao) as versao from versoes_conhecimento v where v.item_id = i.id) u
           join versoes_conhecimento v1 on v1.item_id = i.id and v1.versao = 1
@@ -897,7 +946,7 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
     /// <summary>Itens aprovados cuja validade passa do prazo da política informada (para registrar a reavaliação).</summary>
     internal static async Task<List<Guid>> ItensParaReavaliarAsync(NpgsqlConnection c, NpgsqlTransaction tx, PoliticaTenant politica, CancellationToken ct)
     {
-        await using var cmd = RepositorioNucleo.Cmd(c, tx, SelectResumo + " where i.status = 'Aprovado'");
+        await using var cmd = RepositorioNucleo.Cmd(c, tx, SelectResumo + " where i.status = 'Aprovado' and i.natureza = 'fato'");
         return (await LerResumosAsync(cmd, politica, ct).ConfigureAwait(false)).Where(i => i.PrecisaReavaliacao).Select(i => i.Id).ToList();
     }
 
@@ -945,13 +994,20 @@ public sealed class ServicoConhecimento(NpgsqlDataSource dataSourceSupervisao, T
                 && (r.GetFieldValue<bool?>(10) == true || ElegibilidadeConhecimento.ExcedeValidadeDaPolitica(classificacoes, validoAte, aprovadaEm, politica));
             var propostaPor = r.IsDBNull(16) ? (Guid?)null : r.GetGuid(16);
             var origemVisivel = usuario is null || usuario.PodeGerirAtendimento || propostaPor == usuario.Id;
+            var avisos = ElegibilidadeConhecimento.AvisosDeUso(status, r.GetString(1), classificacoes, validoAte, aprovadaEm, r.GetString(11),
+                r.GetBoolean(14), politica, r.GetFieldValue<bool?>(10) == true);
             lista.Add(new ResumoConhecimento(r.GetGuid(0), r.GetString(1), status, vigente, ultima,
                 status == "Aprovado" && ultima > vigente && !r.GetBoolean(6), r.GetFieldValue<DateTimeOffset>(5), reavaliar,
                 r.GetString(11), r.IsDBNull(12) ? null : r.GetGuid(12), r.IsDBNull(13) ? null : r.GetString(13), r.GetBoolean(14),
                 origemVisivel ? ConversaDaOrigem(r.GetString(15), r.GetString(17), r.IsDBNull(18) ? null : r.GetGuid(18)) : null)
             {
-                AvisosUsoIa = ElegibilidadeConhecimento.AvisosDeUso(status, r.GetString(1), classificacoes, validoAte, aprovadaEm, r.GetString(11),
-                    r.GetBoolean(14), politica, r.GetFieldValue<bool?>(10) == true),
+                AvisosUsoIa = avisos,
+                Natureza = r.GetString(20),
+                ItemPaiId = r.IsDBNull(21) ? null : r.GetGuid(21),
+                Finalidade = r.IsDBNull(22) ? null : r.GetString(22),
+                OrientacoesAprovadas = r.GetInt32(23),
+                Estado = EstadoOperacional.DoItem(status, r.GetString(1), classificacoes, r.GetBoolean(14), reavaliar, avisos, politica),
+                AssuntoTitulo = Dominio.Assuntos.AgrupadorAssuntos.Titulo(r.GetString(1)),
                 AssuntoId = r.IsDBNull(19) ? null : r.GetGuid(19),
                 Classificacoes = classificacoes is null ? [] : [.. classificacoes.Select(x => x.ToString()).Order(StringComparer.Ordinal)],
                 ValidoAte = validoAte,

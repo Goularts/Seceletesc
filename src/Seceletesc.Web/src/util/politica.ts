@@ -398,29 +398,7 @@ export function definirTratamento(f: FormPolitica, nomes: readonly string[], t: 
   return { ...f, assuntosAutonomos: autonomos, assuntosExigemHumano: humanos };
 }
 
-/**
- * Situação de uso de um assunto para a seção "cadastrados em atendimento" (QA-03): calculada a partir do tratamento
- * no rascunho e dos avisos do backend sobre os itens. Só informa; quem decide é o backend.
- */
-export type SituacaoAssunto = 'autorizado' | 'depende_autorizacao' | 'exige_humano' | 'inutilizavel';
-
-export const TEXTO_SITUACAO_ASSUNTO: Record<SituacaoAssunto, string> = {
-  autorizado: 'autorizado',
-  depende_autorizacao: 'depende de autorização',
-  exige_humano: 'requer humano',
-  inutilizavel: 'não utilizável',
-};
-
-/** Avisos do item que não dependem do tratamento do assunto (validade, escopo, classificação...). */
-const AVISOS_DO_ASSUNTO = new Set(['assunto_nao_autonomo', 'assunto_exige_humano']);
-
-export function situacaoAssunto(t: TratamentoAssunto, itens: readonly { status: string; avisosUsoIa?: string[]; expirado?: boolean }[]): SituacaoAssunto {
-  if (t === 'humano') return 'exige_humano';
-  const aprovadosUsaveis = itens.filter((i) => i.status === 'Aprovado' && !i.expirado
-    && (i.avisosUsoIa ?? []).every((a) => AVISOS_DO_ASSUNTO.has(a)));
-  if (aprovadosUsaveis.length === 0) return 'inutilizavel';
-  return t === 'autonomo' ? 'autorizado' : 'depende_autorizacao';
-}
+// A situação de uso de cada assunto vem do backend (QA Lote 05, QA-22: /supervisao/politica/assuntos-estado).
 
 // ------------------------------------------------------------------ QA Lote 04: listas como etiquetas (QA-17)
 
