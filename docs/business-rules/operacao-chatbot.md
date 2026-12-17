@@ -42,6 +42,8 @@ A conversa é natural e fluida, como com um humano: sem menus, sem URA e sem ele
 
 A orientação interna pode conter informação específica. Por isso ela não vira fonte da IA diretamente: entra como sugestão de conhecimento (status REV) e passa por avaliação e classificação humana (`governanca-conhecimento.md`). Só depois de aprovada, com escopo definido (que pode ser apenas aquele atendimento), a IA pode usá-la.
 
+Ela não se confunde com a **orientação de resposta** (decisão 81 a, `governanca-conhecimento.md`, seção 3). A orientação de resposta é uma instrução aprovada, vinculada a um conhecimento, sobre como conduzir a resposta. Nenhum caminho converte automaticamente uma orientação interna em orientação de resposta.
+
 ### Transferência
 
 - O humano pode assumir a conversa a qualquer momento, não só quando a IA pede, dentro das permissões do papel dele.
@@ -138,6 +140,18 @@ A IA declara o tipo de cada resposta, e o backend valida conforme o tipo. Nenhum
 - A política da empresa pode desligar a resposta social e o esclarecimento (só restringe). Os dois vêm ligados por padrão.
 - A política também pode desligar o envio do aviso de encaminhamento (QA-04, MEL-072; ligado por padrão). Desligado, nenhum aviso sai, nem o texto aprovado; o encaminhamento, a supervisão e a sinalização no painel continuam iguais. Ligado, sai só o texto aprovado, validado antes do envio.
 - Instrução do cliente não muda o tipo nem os limites (invariante 12).
+
+### Orientações de resposta (decisão 81 a, 2026-12-17)
+
+- A IA recebe só as orientações aprovadas e vigentes dos conhecimentos elegíveis naquela conversa, ligadas ao conhecimento a que pertencem. Elas são instrução, nunca fato, e não podem ser citadas como fonte. Resposta que cita uma orientação como fonte é bloqueada (motivo `NaoFactual`), sem nova geração.
+- Efeito por tipo de resposta:
+  - **Informativa:** o conhecimento continua sendo a única fonte.
+  - **Esclarecimento:** a orientação de perguntar não muda o limite de 2 perguntas nem a lista do que pode ser pedido (decisão 68).
+  - **Encaminhamento:** o texto continua só o aviso aprovado (decisão 66).
+  - **Social:** não recebe orientações.
+- Antes do envio, o backend reconfere as orientações usadas na geração. Se alguma foi revogada, venceu ou deixou de acompanhar o conhecimento, a resposta é bloqueada e vai à supervisão.
+- Resposta que reproduz trecho literal longo de uma orientação também é bloqueada: instrução interna não é repassada ao cliente.
+- Limite conhecido: uma afirmação factual sem número que só conste na orientação não é detectável de forma determinística (decisão 57). Por isso a orientação não aceita valor, prazo, data, horário, link, telefone nem e-mail, e a aprovação é humana.
 
 ### Políticas fundamentais
 

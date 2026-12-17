@@ -188,7 +188,8 @@ internal static class RepositorioNucleo
     private const string SelectFonte = """
         select v.item_id, v.versao, v.tenant_id, i.assunto, v.conteudo, i.status, v.classificacoes,
                v.escopo_tipo, v.escopo_ref, v.valido_ate, v.origem,
-               (v.versao = i.versao_vigente and v.aprovada_por is not null) as vigente, v.aprovada_em, v.escopo_numero
+               (v.versao = i.versao_vigente and v.aprovada_por is not null) as vigente, v.aprovada_em, v.escopo_numero,
+               i.natureza, i.item_pai_id, i.finalidade
           from versoes_conhecimento v join itens_conhecimento i on i.id = v.item_id
         """;
 
@@ -200,6 +201,7 @@ internal static class RepositorioNucleo
     {
         await using var cmd = Cmd(c, tx, SelectFonte + """
              where v.versao = i.versao_vigente and i.status = 'Aprovado' and v.aprovada_por is not null
+               and i.natureza = 'fato'
                and (v.escopo_tipo = 'Empresa'
                     or (v.escopo_tipo = 'Cliente' and v.escopo_ref = @cliente and v.escopo_numero = @numero)
                     or (v.escopo_tipo = 'Atendimento' and v.escopo_ref = @conversa))
@@ -209,6 +211,39 @@ internal static class RepositorioNucleo
         cmd.Parameters.AddWithValue("conversa", conversa.Id);
         cmd.Parameters.Add(new NpgsqlParameter("numero", NpgsqlDbType.Text) { Value = (object?)conversa.NumeroEmpresa ?? DBNull.Value });
         return await LerFontesAsync(cmd, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Orientações de resposta (decisão 81 a) aprovadas e vigentes dos conhecimentos indicados, em ordem estável. Só
+    /// candidatas: o domínio (<see cref="ElegibilidadeConhecimento.AvaliarOrientacao"/>) decide diante do pai elegível.
+    /// </summary>
+    public static async Task<List<FonteConhecimento>> ListarOrientacoesCandidatasAsync(NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyCollection<Guid> pais, CancellationToken ct)
+    {
+        if (pais.Count == 0)
+        {
+            return [];
+        }
+
+        await using var cmd = Cmd(c, tx, SelectFonte + """
+             where v.versao = i.versao_vigente and i.status = 'Aprovado' and v.aprovada_por is not null
+               and i.natureza = 'orientacao_resposta' and i.item_pai_id = any(@pais)
+             order by i.item_pai_id, i.criado_em, i.id
+            """);
+        cmd.Parameters.Add(new NpgsqlParameter("pais", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = pais.ToArray() });
+        return await LerFontesAsync(cmd, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Versão vigente aprovada, no banco, dos itens indicados (para conferir o conhecimento de uma orientação).</summary>
+    public static async Task<Dictionary<Guid, FonteConhecimento>> ObterVigentesAsync(NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyCollection<Guid> itens, CancellationToken ct)
+    {
+        if (itens.Count == 0)
+        {
+            return [];
+        }
+
+        await using var cmd = Cmd(c, tx, SelectFonte + " where v.item_id = any(@itens) and v.versao = i.versao_vigente");
+        cmd.Parameters.Add(new NpgsqlParameter("itens", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = itens.ToArray() });
+        return (await LerFontesAsync(cmd, ct).ConfigureAwait(false)).ToDictionary(f => f.ItemId);
     }
 
     /// <summary>Estado atual, no banco, das versões citadas (nunca de cache).</summary>
@@ -290,14 +325,16 @@ internal static class RepositorioNucleo
     public static async Task InserirDecisaoAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, Guid id, Guid tenantId, Guid conversaId, long versaoEstado, string tipo, bool aprovada,
         string? motivo, string? detalhe, int? politicaVersao, IEnumerable<ChaveFonte> entregues, IEnumerable<ChaveFonte> citadas,
-        string? textoAprovado, CancellationToken ct, string? tipoResposta = null, string? intencao = null, string? chaveAssunto = null)
+        string? textoAprovado, CancellationToken ct, string? tipoResposta = null, string? intencao = null, string? chaveAssunto = null,
+        IEnumerable<ChaveFonte>? orientacoes = null)
     {
         // assunto_id: só leitura no catálogo pela chave (MEL-015); sem correspondência, fica nulo ("sem registro").
         await using var cmd = Cmd(c, tx, """
-            insert into decisoes_envio (id, tenant_id, conversa_id, versao_estado, tipo, resultado, motivo, detalhe, politica_versao, itens_entregues, fontes_citadas, texto_sha256, tipo_resposta, intencao, assunto_id)
+            insert into decisoes_envio (id, tenant_id, conversa_id, versao_estado, tipo, resultado, motivo, detalhe, politica_versao, itens_entregues, fontes_citadas, texto_sha256, tipo_resposta, intencao, assunto_id, orientacoes_entregues)
             values (@id, @t, @c, @v, @tipo, @res, @mot, @det, @pv, @ent::jsonb, @cit::jsonb, @hash, @tr, @int,
-                    (select a.id from assuntos a where a.tenant_id = @t and a.chave = @ca))
+                    (select a.id from assuntos a where a.tenant_id = @t and a.chave = @ca), @ori::jsonb)
             """);
+        cmd.Parameters.AddWithValue("ori", ChavesJson(orientacoes ?? []));
         cmd.Parameters.Add(new NpgsqlParameter("ca", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)chaveAssunto ?? DBNull.Value });
         cmd.Parameters.AddWithValue("tr", (object?)tipoResposta ?? DBNull.Value);
         cmd.Parameters.AddWithValue("int", (object?)intencao ?? DBNull.Value);
@@ -462,7 +499,17 @@ internal static class RepositorioNucleo
                 r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9),
                 r.GetString(10),
                 r.GetBoolean(11),
-                r.IsDBNull(12) ? null : r.GetFieldValue<DateTimeOffset>(12)));
+                r.IsDBNull(12) ? null : r.GetFieldValue<DateTimeOffset>(12))
+            {
+                Natureza = r.GetString(14) switch
+                {
+                    "fato" => NaturezaConhecimento.Fato,
+                    "orientacao_resposta" => NaturezaConhecimento.OrientacaoResposta,
+                    _ => NaturezaConhecimento.Desconhecida,
+                },
+                ItemPaiId = r.IsDBNull(15) ? null : r.GetGuid(15),
+                Finalidade = r.IsDBNull(16) ? null : r.GetString(16),
+            });
         }
 
         return fontes;

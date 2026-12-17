@@ -685,7 +685,7 @@ public sealed class ServicoAgrupamento(NpgsqlDataSource dataSource, IClassificad
         ArgumentNullException.ThrowIfNull(usuario);
         return _executor.ExecutarAutenticadoAsync(usuario.TenantId, usuario.Credencial, async (c, tx, t) =>
         {
-            await using (var item = new NpgsqlCommand("select 1 from itens_conhecimento where id = @i", c, tx))
+            await using (var item = new NpgsqlCommand("select 1 from itens_conhecimento where id = @i and natureza = 'fato'", c, tx))
             {
                 item.Parameters.AddWithValue("i", itemId);
                 if (await item.ExecuteScalarAsync(t).ConfigureAwait(false) is null)

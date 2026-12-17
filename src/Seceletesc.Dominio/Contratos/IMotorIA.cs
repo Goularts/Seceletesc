@@ -16,6 +16,13 @@ public sealed record ConhecimentoContexto(Guid ItemId, int Versao, string Assunt
 }
 
 /// <summary>
+/// Orientação de resposta aprovada (decisão 81 a) de um conhecimento entregue nesta chamada. Vai ao modelo como
+/// instrução de forma, dentro do item a que pertence (<see cref="ReferenciaFonte"/>), nunca como fato nem como fonte
+/// citável. O texto já passou pelas recusas de conteúdo (<see cref="Conhecimento.RegrasOrientacao"/>).
+/// </summary>
+public sealed record OrientacaoContexto(string ReferenciaFonte, string Finalidade, string Texto);
+
+/// <summary>
 /// Data e hora locais informadas pelo backend (decisão 69). São a única fonte de "hoje", "amanhã", dia da semana e
 /// números de data aceitos numa resposta informativa.
 /// </summary>
@@ -62,6 +69,9 @@ public sealed record ContextoModelo(
     public bool EsclarecimentoPermitido { get; init; }
 
     public int EsclarecimentosFeitos { get; init; }
+
+    /// <summary>Orientações de resposta dos conhecimentos entregues (no máximo 5 por item e 15 no total).</summary>
+    public IReadOnlyList<OrientacaoContexto> Orientacoes { get; init; } = [];
 }
 
 /// <summary>Falhas técnicas do motor: distintas de um pedido que exige humano (pedido do Victor, 2026-12-10).</summary>

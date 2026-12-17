@@ -27,7 +27,7 @@ var tenant = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
 var agora = new DateTimeOffset(2026, 12, 11, 13, 0, 0, TimeSpan.Zero); // sexta-feira, 10h em São Paulo
 var temporal = new ContextoTemporal(agora.ToOffset(TimeSpan.FromHours(-3)), "America/Sao_Paulo");
 FonteConhecimento F(string assunto, string conteudo) =>
-    new(Guid.NewGuid(), 1, tenant, assunto, conteudo, StatusConhecimento.Aprovado, new HashSet<Classificacao> { Classificacao.Publico }, EscopoConhecimento.Empresa, null, "avaliacao");
+    new(Guid.NewGuid(), 1, tenant, assunto, conteudo, StatusConhecimento.Aprovado, new HashSet<Classificacao> { Classificacao.Publico }, EscopoConhecimento.Empresa, null, "avaliacao") { Natureza = NaturezaConhecimento.Fato };
 var fontes = new[]
 {
     F("horario", "Atendemos de segunda a sexta, das 8h às 18h, e aos sábados, das 8h às 12h. Não abrimos aos domingos nem feriados."),

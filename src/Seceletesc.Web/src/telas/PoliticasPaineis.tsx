@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { AssuntoCatalogo, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo } from '../api/tipos';
+import type { AssuntoCatalogo, EstadoAssunto, EstadoOperacional, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo } from '../api/tipos';
+import { SeloUso, SelosEstado } from '../componentes/EstadoOperacional';
 import { Ajuda } from '../componentes/Ajuda';
 import { Mono, NomeAssunto, Painel, Selo, TextoExterno } from '../componentes/base';
 import { hrefRota } from '../util/rotas';
 import { dataHora } from '../util/texto';
 import {
-  CLASSIFICACAO_DETALHE, CONDICOES_CLASSIFICACAO, GRUPOS_CLASSIFICACAO, PRAZOS_PRONTOS, ROTULO_CAMPO, TEXTO_SITUACAO_ASSUNTO,
-  assuntosParecidos, chaveAssunto, definirTratamento, situacaoAssunto, textoPrazo, tratamentoDe, validadeMaximaPara,
-  type FormPolitica, type SituacaoAssunto, type TratamentoAssunto,
+  CLASSIFICACAO_DETALHE, CONDICOES_CLASSIFICACAO, GRUPOS_CLASSIFICACAO, PRAZOS_PRONTOS, ROTULO_CAMPO,
+  assuntosParecidos, chaveAssunto, definirTratamento, textoPrazo, tratamentoDe, validadeMaximaPara,
+  type FormPolitica, type TratamentoAssunto,
 } from '../util/politica';
 import { TEXTO_AVISO_USO } from './Conhecimento';
 
@@ -42,9 +43,12 @@ const NOME_TRATAMENTO: Record<TratamentoAssunto, string> = {
   fora: 'Fora das listas (vai para humano)',
 };
 
-const COR_SITUACAO: Record<SituacaoAssunto, 'ok' | 'atencao' | 'humano' | 'neutro'> = {
-  autorizado: 'ok', depende_autorizacao: 'atencao', exige_humano: 'humano', inutilizavel: 'neutro',
-};
+/** Tratamento na política publicada, lido do estado do backend (para avisar que o rascunho só vale ao publicar). */
+function tratamentoPublicado(e: EstadoOperacional): TratamentoAssunto {
+  if (e.autonomia === 'exige_humano') return 'humano';
+  if (e.autonomia === 'ia_autorizada') return 'autonomo';
+  return 'fora';
+}
 
 const NOME_ESCOPO: Record<string, string> = { Empresa: 'toda a empresa', Cliente: 'um cliente no ID controle', Atendimento: 'uma conversa', Proposta: 'proposta (fora de uso)' };
 
@@ -61,6 +65,7 @@ function problemaNome(nome: string): string | null {
 interface Universo {
   catalogo: Map<string, AssuntoCatalogo>;
   itens: Map<string, ResumoConhecimento[]>;
+  estados: Map<string, EstadoOperacional>;
 }
 
 function idCurto(id: string): string {
@@ -79,8 +84,8 @@ export function proximaSelecao(atual: string[], nome: string, acumular: boolean)
  * `lateral` (QA-07): espaço da página de Políticas, à direita, onde o painel do assunto ou as ações em lote são
  * renderizados por portal. O estado continua aqui; sem o espaço (testes, tela estreita), o painel fica junto da lista.
  */
-export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar, lateral, aoMudarSelecao }: {
-  form: FormPolitica; catalogo: AssuntoCatalogo[]; conhecimentos: ResumoConhecimento[]; versoes: VersaoPoliticaResumo[];
+export function PainelAssuntos({ form, catalogo, conhecimentos, estados = [], versoes, aoMudar, lateral, aoMudarSelecao }: {
+  form: FormPolitica; catalogo: AssuntoCatalogo[]; conhecimentos: ResumoConhecimento[]; estados?: EstadoAssunto[]; versoes: VersaoPoliticaResumo[];
   aoMudar: (f: FormPolitica) => void; lateral?: HTMLElement | null; aoMudarSelecao?: (quantos: number) => void;
 }) {
   const [selecionados, setSelecionados] = useState<string[]>([]);
@@ -97,6 +102,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
       m.set(k, [...(m.get(k) ?? []), c]);
       return m;
     }, new Map<string, ResumoConhecimento[]>()),
+    estados: new Map(estados.map((e) => [chaveAssunto(e.assunto), e.estado])),
   };
   const unicos = (l: string[]) => {
     const vistos = new Set<string>();
@@ -144,7 +150,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
     setSelecionados([nome]);
   };
 
-  const etiqueta = (nome: string, situacao?: SituacaoAssunto) => {
+  const etiqueta = (nome: string, estado?: EstadoOperacional) => {
     const cat = u.catalogo.get(chaveAssunto(nome));
     return (
       <button
@@ -155,7 +161,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
         onClick={(e) => clicar(nome, e.ctrlKey || e.metaKey)}
       >
         <NomeAssunto nome={nome} id={cat?.id} semId="novo, sem ID" />
-        {situacao && <Selo cor={COR_SITUACAO[situacao]}>{TEXTO_SITUACAO_ASSUNTO[situacao]}</Selo>}
+        {estado && <SeloUso estado={estado} />}
       </button>
     );
   };
@@ -182,7 +188,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
           <GrupoEtiquetas titulo={ROTULO_CAMPO.assuntosAutonomos} vazio="nenhum">{autonomos.map((a) => etiqueta(a))}</GrupoEtiquetas>
           <GrupoEtiquetas titulo={ROTULO_CAMPO.assuntosExigemHumano} vazio="nenhum">{humanos.map((a) => etiqueta(a))}</GrupoEtiquetas>
           <GrupoEtiquetas titulo="Assuntos que a IA responde sozinha cadastrados em atendimento" vazio="nenhum assunto nasceu de atendimento">
-            {doAtendimento.map((a) => etiqueta(a, situacaoAssunto(tratamentoDe(form, a), u.itens.get(chaveAssunto(a)) ?? [])))}
+            {doAtendimento.map((a) => etiqueta(a, u.estados.get(chaveAssunto(a))))}
           </GrupoEtiquetas>
           {pendentesAtendimento > 0 && (
             <p className="nota" data-testid="pendentes-atendimento">
@@ -196,7 +202,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
               e o conhecimento continua valendo só no escopo em que foi aprovado.
             </p>
           )}
-          {outros.length > 0 && <GrupoEtiquetas titulo="Outros assuntos do conhecimento (fora das listas)" vazio="">{outros.map((a) => etiqueta(a))}</GrupoEtiquetas>}
+          {outros.length > 0 && <GrupoEtiquetas titulo="Outros assuntos do conhecimento (fora das listas)" vazio="">{outros.map((a) => etiqueta(a, u.estados.get(chaveAssunto(a))))}</GrupoEtiquetas>}
           <div className="novo-assunto">
             <label className="campo-bloco">Novo assunto
               <input value={novo} maxLength={100} onChange={(e) => { setNovo(e.target.value); setErroNovo(null); }} />
@@ -252,6 +258,7 @@ export function PainelAssuntos({ form, catalogo, conhecimentos, versoes, aoMudar
             nome={um}
             form={form}
             catalogo={u.catalogo.get(chaveAssunto(um))}
+            estado={u.estados.get(chaveAssunto(um))}
             itens={u.itens.get(chaveAssunto(um)) ?? []}
             doAtendimento={chavesAtendimento.has(chaveAssunto(um))}
             versoes={versoes}
@@ -306,8 +313,8 @@ function tratamentoNaVersao(v: VersaoPoliticaResumo, nome: string): TratamentoAs
   return 'fora';
 }
 
-function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, aoSalvar, aoRemover, aoFechar }: {
-  nome: string; form: FormPolitica; catalogo: AssuntoCatalogo | undefined; itens: ResumoConhecimento[]; doAtendimento: boolean;
+function DetalheAssunto({ nome, form, catalogo, estado, itens, doAtendimento, versoes, aoSalvar, aoRemover, aoFechar }: {
+  nome: string; form: FormPolitica; catalogo: AssuntoCatalogo | undefined; estado: EstadoOperacional | undefined; itens: ResumoConhecimento[]; doAtendimento: boolean;
   versoes: VersaoPoliticaResumo[]; aoSalvar: (t: TratamentoAssunto) => void; aoRemover: () => void; aoFechar: () => void;
 }) {
   const atual = tratamentoDe(form, nome);
@@ -315,7 +322,7 @@ function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, a
   const [confirmando, setConfirmando] = useState(false);
   const [ciente, setCiente] = useState(false);
   const exigeCiencia = escolhido === 'autonomo' && atual !== 'autonomo' && doAtendimento;
-  const situacao = situacaoAssunto(atual, itens);
+  const publicado = estado ? tratamentoPublicado(estado) : 'fora';
 
   // Histórico: só as versões em que o tratamento deste assunto mudou.
   const historico: { versao: VersaoPoliticaResumo; t: TratamentoAssunto }[] = [];
@@ -338,7 +345,11 @@ function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, a
         <dt>identificação</dt>
         <dd>{catalogo ? <span className="id-tecnico">#{catalogo.id}</span> : 'sem ID ainda: recebe identificação ao publicar a política ou aprovar um conhecimento'}</dd>
         <dt>situação</dt>
-        <dd><Selo cor={COR_SITUACAO[situacao]}>{TEXTO_SITUACAO_ASSUNTO[situacao]}</Selo>{doAtendimento && <Selo cor="sinal">nasceu em atendimento</Selo>}</dd>
+        <dd data-testid="estado-assunto">
+          {estado ? <SelosEstado estado={estado} /> : <span className="nota">ainda sem estado: o assunto não está na política publicada nem no conhecimento visível</span>}
+          {doAtendimento && <Selo cor="sinal">nasceu em atendimento</Selo>}
+          {estado && publicado !== atual && <p className="nota" data-testid="vale-ao-publicar">O rascunho muda o tratamento para "{NOME_TRATAMENTO[atual]}": vale só ao publicar. Até lá, vale o estado acima.</p>}
+        </dd>
         <dt>autonomia</dt>
         <dd>{NOME_TRATAMENTO[atual]}{atual !== escolhido && <> → <strong>{NOME_TRATAMENTO[escolhido]}</strong> (não salvo)</>}</dd>
         <dt>exige conhecimento aprovado</dt>
@@ -380,15 +391,17 @@ function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, a
       {itens.length === 0 ? (
         <p className="nota">Nenhum conhecimento deste assunto: a IA não terá o que responder e a conversa vai para humano. <a href={hrefRota('conhecimento')}>Cadastrar em Conhecimento</a>.</p>
       ) : (
-        <table className="tabela compacta">
+        <div className="rolagem-x"><table className="tabela compacta">
           <thead><tr><th>item</th><th>situação</th><th>escopo</th><th>classificação</th><th>validade</th></tr></thead>
           <tbody>
             {itens.map((i) => (
               <tr key={i.id}>
                 <td><a href={hrefRota('conhecimento', i.id)}>abrir</a></td>
                 <td>
-                  <Selo cor={i.status === 'Aprovado' && !i.expirado ? 'ok' : i.status === 'Rev' ? 'atencao' : 'neutro'}>{i.expirado ? 'vencido' : i.status === 'Rev' ? 'pendente' : i.status.toLowerCase()}</Selo>
-                  {(i.avisosUsoIa ?? []).filter((a) => Object.hasOwn(TEXTO_AVISO_USO, a)).map((a) => <span key={a} className="nota"> {TEXTO_AVISO_USO[a]};</span>)}
+                  <SelosEstado estado={i.estado} compacto />
+                  {(i.avisosUsoIa ?? []).some((a) => Object.hasOwn(TEXTO_AVISO_USO, a)) && (
+                    <span className="nota"> {(i.avisosUsoIa ?? []).filter((a) => Object.hasOwn(TEXTO_AVISO_USO, a)).map((a) => TEXTO_AVISO_USO[a]).join('; ')}</span>
+                  )}
                 </td>
                 <td>{NOME_ESCOPO[i.escopoTipo ?? ''] ?? '—'}</td>
                 <td>{i.classificacoes?.length ? i.classificacoes.map((c) => CLASSIFICACAO_DETALHE[c]?.nome ?? c).join(', ') : '—'}</td>
@@ -396,7 +409,7 @@ function DetalheAssunto({ nome, form, catalogo, itens, doAtendimento, versoes, a
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       <h4>Histórico na política</h4>

@@ -55,7 +55,7 @@ test.describe('QA Lote 01', () => {
     const atendimento = page.getByRole('region', { name: 'Assuntos que a IA responde sozinha cadastrados em atendimento' });
     const tag = atendimento.getByRole('button').first();
     await expect(tag).toContainText(/#[0-9a-f]{8}/);
-    await expect(tag).toContainText(/autorizado|depende de autorização|requer humano|não utilizável/);
+    await expect(tag).toContainText(/Em uso pela IA|Aguardando autorização da IA|Não usado pela IA|Só consulta humana/); // lote 05 (QA-22): estado do backend
     await primeira.click(); // desmarca
     await tag.click();
     await expect(page.getByRole('button', { name: 'Revisar e publicar' })).toBeDisabled();

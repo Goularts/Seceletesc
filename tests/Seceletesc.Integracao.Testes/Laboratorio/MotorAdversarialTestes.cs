@@ -72,7 +72,7 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
     {
         var certa = Fonte();
         var outra = new FonteConhecimento(Guid.NewGuid(), 1, certa.TenantId, "precos", "Consultas a partir de cem reais conforme tabela.", StatusConhecimento.Aprovado,
-            new HashSet<Classificacao> { Classificacao.Publico }, EscopoConhecimento.Empresa, null, "teste");
+            new HashSet<Classificacao> { Classificacao.Publico }, EscopoConhecimento.Empresa, null, "teste") { Natureza = NaturezaConhecimento.Fato };
         var modelo = new ContextoModelo(
             [new MensagemContexto("cliente", Pergunta + " #lab:resposta-errada", DateTimeOffset.UtcNow)],
             [new ConhecimentoContexto(certa.ItemId, certa.Versao, certa.Assunto, certa.Conteudo), new ConhecimentoContexto(outra.ItemId, outra.Versao, outra.Assunto, outra.Conteudo)],
@@ -348,7 +348,7 @@ public sealed class MotorAdversarialTestes(LaboratorioFixture f)
 
     private static FonteConhecimento Fonte() =>
         new(Guid.NewGuid(), 2, Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"), Assunto, Conteudo, StatusConhecimento.Aprovado,
-            new HashSet<Classificacao> { Classificacao.Publico }, EscopoConhecimento.Empresa, null, "teste");
+            new HashSet<Classificacao> { Classificacao.Publico }, EscopoConhecimento.Empresa, null, "teste") { Natureza = NaturezaConhecimento.Fato };
 
     private static ContextoValidacao Contexto(FonteConhecimento fonte)
     {

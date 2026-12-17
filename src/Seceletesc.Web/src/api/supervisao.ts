@@ -1,7 +1,8 @@
 import { chamar, type OpcoesChamada, type Resultado } from './http';
 import { ehGuid, ehIdExecucao } from '../util/texto';
 import type {
-  Ambiente, AssuntoCatalogo, CadastroEmpresa, Cenario, DetalheConhecimento, DetalheConversa, DetalheGrupoSolicitacao, Execucao, PainelAgrupamento, ResultadoAgrupamento, Indicadores, LimitesDisparo,
+  Ambiente, AssuntoCatalogo, CadastroEmpresa, Cenario, DetalheConhecimento, DetalheConversa, EstadoAssunto, Execucao, Indicadores, LimitesDisparo,
+  OrientacaoResposta, PainelAgrupamentoAssuntos,
   LinhaDoTempo, MedicoesMotor, SituacaoMotor, MensagemNaoEnviada, ModoMotor, NumeroLab, OcorrenciaWhatsApp, PedidoDisparo, PedidoFalha,
   PermissoesConhecimento, PisoPolitica, PoliticaPublicada, ResultadoAcao, ResumoConhecimento, ResumoConversa, SessaoCliente, SessaoUsuario, VersaoPoliticaResumo,
 } from './tipos';
@@ -127,31 +128,37 @@ export class ApiSupervisao {
   rejeitar(id: string, motivo: string) { return this.#conhecimento<ResultadoAcao>(id, '/rejeitar', { metodo: 'POST', corpo: { motivo } }); }
   revogar(id: string, motivo: string) { return this.#conhecimento<ResultadoAcao>(id, '/revogar', { metodo: 'POST', corpo: { motivo } }); }
 
-  // ------------------------------------------------------------------ agrupamento (QA-20; supervisor e administrador)
-  agrupamento() { return this.#chamar<PainelAgrupamento>('/supervisao/agrupamento'); }
-  agrupar() { return this.#chamar<ResultadoAgrupamento>('/supervisao/agrupamento/executar', { metodo: 'POST' }); }
-  grupoSolicitacao(id: string) {
-    return ehGuid(id) ? this.#chamar<DetalheGrupoSolicitacao>(`/supervisao/agrupamento/grupos/${id}`) : ID_INVALIDO<DetalheGrupoSolicitacao>();
+  // ------------------------------------------------------------------ orientações de resposta (QA-25, decisão 81 a)
+  orientacoes(id: string) { return this.#conhecimento<OrientacaoResposta[]>(id, '/orientacoes'); }
+  sugerirOrientacao(id: string, finalidade: string, texto: string) {
+    return this.#conhecimento<ResultadoAcao>(id, '/orientacoes', { metodo: 'POST', corpo: { finalidade, texto } });
   }
-  confirmarGrupo(id: string, rotulo: string | null) {
-    return ehGuid(id) ? this.#chamar<ResultadoAcao>(`/supervisao/agrupamento/grupos/${id}/confirmar`, { metodo: 'POST', corpo: { rotulo } }) : ID_INVALIDO<ResultadoAcao>();
+  editarOrientacao(id: string, versaoBase: number, texto: string) {
+    return ehGuid(id) ? this.#chamar<ResultadoAcao>(`/supervisao/orientacoes/${id}/editar`, { metodo: 'POST', corpo: { versaoBase, texto } }) : ID_INVALIDO<ResultadoAcao>();
   }
-  vincularConhecimentoAoGrupo(id: string, item: string) {
-    return ehGuid(id) && ehGuid(item)
-      ? this.#chamar<ResultadoAcao>(`/supervisao/agrupamento/grupos/${id}/conhecimento`, { metodo: 'POST', corpo: { item } })
+  aprovarOrientacao(id: string, versaoProposta: number) {
+    return ehGuid(id) ? this.#chamar<ResultadoAcao>(`/supervisao/orientacoes/${id}/aprovar`, { metodo: 'POST', corpo: { versaoProposta } }) : ID_INVALIDO<ResultadoAcao>();
+  }
+  rejeitarOrientacao(id: string, motivo: string) {
+    return ehGuid(id) ? this.#chamar<ResultadoAcao>(`/supervisao/orientacoes/${id}/rejeitar`, { metodo: 'POST', corpo: { motivo } }) : ID_INVALIDO<ResultadoAcao>();
+  }
+  revogarOrientacoes(orientacoes: string[], motivo: string) {
+    return orientacoes.every(ehGuid)
+      ? this.#chamar<ResultadoAcao>('/supervisao/orientacoes/revogar', { metodo: 'POST', corpo: { orientacoes, motivo } })
       : ID_INVALIDO<ResultadoAcao>();
-  }
-  separarSolicitacoes(solicitacoes: string[], rotulo: string) {
-    return solicitacoes.every((x) => ehGuid(x))
-      ? this.#chamar<ResultadoAcao>('/supervisao/agrupamento/separar', { metodo: 'POST', corpo: { solicitacoes, rotulo } })
-      : ID_INVALIDO<ResultadoAcao>();
-  }
-  removerSolicitacao(mensagem: string) {
-    return ehGuid(mensagem) ? this.#chamar<ResultadoAcao>(`/supervisao/agrupamento/solicitacoes/${mensagem}/remover`, { metodo: 'POST' }) : ID_INVALIDO<ResultadoAcao>();
   }
 
-  // ------------------------------------------------------------------ política (administrador)
-  /** 404 = a empresa ainda não tem política (toda mensagem vai para humano). */
+  // ------------------------------------------------------------------ estado dos assuntos e agrupamento (QA-22, QA-23)
+  estadoAssuntos() { return this.#chamar<EstadoAssunto[]>('/supervisao/politica/assuntos-estado'); }
+  agrupamentoAssuntos() { return this.#chamar<PainelAgrupamentoAssuntos>('/supervisao/agrupamento-assuntos'); }
+  ajustarAgrupamento(ajuste: { tipo: string; chaveOrigem?: string | null; chaveDestino?: string | null; alvoTipo?: string | null; alvoId?: string | null }) {
+    if (ajuste.alvoId && !ehGuid(ajuste.alvoId)) return ID_INVALIDO<ResultadoAcao>();
+    return this.#chamar<ResultadoAcao>('/supervisao/agrupamento-assuntos/ajustes', { metodo: 'POST', corpo: ajuste });
+  }
+  desfazerAjuste(id: string) {
+    return ehGuid(id) ? this.#chamar<ResultadoAcao>(`/supervisao/agrupamento-assuntos/ajustes/${id}/desfazer`, { metodo: 'POST' }) : ID_INVALIDO<ResultadoAcao>();
+  }
+
   politica() { return this.#chamar<PoliticaPublicada>('/supervisao/politica'); }
   pisoPolitica() { return this.#chamar<PisoPolitica>('/supervisao/politica/piso', { podeNaoExistir: true }); }
   /** Nova versão sobre a que o administrador viu; 409 com versaoAtual = a política mudou nesse meio-tempo. */

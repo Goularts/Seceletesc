@@ -64,6 +64,12 @@ public enum MotivoBloqueio
 
     /// <summary>A política desligou o aviso padrão de encaminhamento (MEL-072): não é falha, nada sai.</summary>
     AvisoDesligado,
+
+    /// <summary>
+    /// A resposta reproduz trecho literal de uma orientação de resposta (decisão 81 a): orientação é instrução interna,
+    /// não texto para o cliente (revisão preventiva do lote 05, segurança M1).
+    /// </summary>
+    CopiaOrientacao,
 }
 
 public sealed record ResultadoValidacao(bool Aprovado, MotivoBloqueio? Motivo, string? Detalhe)
@@ -93,6 +99,9 @@ public sealed record ContextoValidacao(
 
     /// <summary>Esclarecimentos aprovados e não cancelados para o mesmo pedido, contados no banco com a conversa travada.</summary>
     public int EsclarecimentosAnteriores { get; init; }
+
+    /// <summary>Texto das orientações de resposta entregues ao motor nesta rodada (decisão 81 a): nunca viram texto ao cliente.</summary>
+    public IReadOnlyList<string> OrientacoesEntregues { get; init; } = [];
 }
 
 /// <summary>
@@ -157,6 +166,19 @@ public static partial class ValidadorEnvio
         }
 
         var normalizado = Normalizacao.ParaComparacao(rascunho.Texto);
+
+        // Orientação de resposta é instrução interna (decisão 81 a): trecho literal longo dela não sai, em nenhum tipo.
+        if (rascunho.Tipo != TipoResposta.Encaminhamento && Conhecimento.RegrasOrientacao.RespostaCopiaOrientacao(rascunho.Texto, ctx.OrientacoesEntregues))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.CopiaOrientacao);
+        }
+
+        // Com orientações entregues, nenhum tipo pode pedir dado vetado, com qualquer verbo (decisões 26 e 68; revisão
+        // final do lote 05, segurança 1). O esclarecimento continua com a regra própria, mais ampla.
+        if (rascunho.Tipo != TipoResposta.Encaminhamento && ctx.OrientacoesEntregues.Count > 0 && Conhecimento.RegrasOrientacao.PedeDadoVetado(normalizado))
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.PedidoDeDadoProibido, "pedido de dado vetado em resposta com orientação");
+        }
 
         // Encaminhamento pedido pela IA: nada do texto sai; o núcleo transfere com o aviso aprovado (decisão 66).
         if (rascunho.Tipo == TipoResposta.Encaminhamento)
@@ -224,6 +246,12 @@ public static partial class ValidadorEnvio
         var fontes = new List<FonteConhecimento>();
         foreach (var chave in rascunho.Fontes)
         {
+            // Orientação de resposta citada como fonte (decisão 81 a): instrução não é fato. Motivo próprio no registro.
+            if (ctx.FontesCitadasNoBanco.TryGetValue(chave, out var citada) && citada.Natureza != NaturezaConhecimento.Fato)
+            {
+                return ResultadoValidacao.Bloquear(MotivoBloqueio.FonteInelegivel, $"{nameof(MotivoInelegivel.NaoFactual)}: {chave}");
+            }
+
             if (!ctx.EntreguesAoModeloNestaRodada.Contains(chave))
             {
                 return ResultadoValidacao.Bloquear(MotivoBloqueio.FonteNaoEntregue, chave.ToString());
@@ -307,7 +335,7 @@ public static partial class ValidadorEnvio
 
         // A saudação junto com um pedido é o pedido (operacao-chatbot.md, seção 3): decidido aqui, não pelo modelo.
         // Depois de um esclarecimento, "ok" ou "isso" é resposta à pergunta, não cordialidade (seguranca 3).
-        if (ctx.MensagensRespondidas.Count == 0 || !ctx.MensagensRespondidas.All(SoCordialidade) || ctx.EsclarecimentosAnteriores > 0)
+        if (!SoCordialidade(ctx.MensagensRespondidas) || ctx.EsclarecimentosAnteriores > 0)
         {
             return ResultadoValidacao.Bloquear(MotivoBloqueio.SocialForaDeCordialidade);
         }
@@ -429,6 +457,13 @@ public static partial class ValidadorEnvio
     };
 
     /// <summary>Só palavras de cordialidade (sem número, sem marcador de dado protegido), até 15 palavras.</summary>
+    /// <summary>Só cumprimento, agradecimento ou despedida: a única situação em que a resposta social é aceita.</summary>
+    public static bool SoCordialidade(IReadOnlyCollection<string> mensagens)
+    {
+        ArgumentNullException.ThrowIfNull(mensagens);
+        return mensagens.Count > 0 && mensagens.All(SoCordialidade);
+    }
+
     private static bool SoCordialidade(string texto)
     {
         var palavras = Palavras(Normalizacao.ParaComparacao(texto));

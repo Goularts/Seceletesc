@@ -34,12 +34,15 @@ public static class ComposicaoApi
         builder.AdicionarWhatsApp();
         builder.Services.AddSingleton(sp => new ServicoConhecimento(
             sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource), sp.GetRequiredService<TimeProvider>()));
-        // Agrupamento de solicitações (QA-20): a API não tem motor aprovado, então o classificador é o indisponível.
-        // O laboratório troca pelo do motor configurado (Motor:Provedor); nunca há substituto automático.
+        // Agrupamento de solicitações do lote 04 (QA-20): o classificador é sempre o indisponível, inclusive no laboratório
+        // (decisão 81 b). As rotas dele não são mais expostas; os grupos já gravados ficam no banco, sem uso na tela.
         builder.Services.AddSingleton<Dominio.Contratos.IClassificadorSolicitacao, ClassificadorIndisponivel>();
         builder.Services.AddSingleton(sp => new ServicoAgrupamento(
             sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource),
             sp.GetRequiredService<Dominio.Contratos.IClassificadorSolicitacao>(), sp.GetRequiredService<TimeProvider>()));
+        // Agrupamento contextual determinístico (QA-23, decisão 81 b e c).
+        builder.Services.AddSingleton(sp => new ServicoAgrupamentoAssuntos(
+            sp.GetRequiredKeyedService<NpgsqlDataSource>(EndpointsSupervisao.ChaveDataSource), sp.GetRequiredService<ServicoConhecimento>()));
 
         // Atrás de um proxy que termina o TLS, só os proxies listados podem informar o esquema original (HTTPS).
         var proxies = builder.Configuration.GetValue<string>("Seguranca:ProxiesConfiaveis");

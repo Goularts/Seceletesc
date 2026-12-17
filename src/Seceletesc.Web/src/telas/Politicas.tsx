@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../contexto';
 import type { Resultado } from '../api/http';
-import type { AssuntoCatalogo, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo } from '../api/tipos';
+import type { AssuntoCatalogo, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo, EstadoAssunto } from '../api/tipos';
 import { Mono, Painel, Recusa, Selo, TextoExterno } from '../componentes/base';
 import {
   REGRA_CEP, REGRA_EMAIL, ROTULO_CAMPO, errosFormato, lerFormulario, montarConteudo, rebasear, regraDominio, regraTermo, resumir,
@@ -51,6 +51,8 @@ function EditorPolitica() {
   const [form, setForm] = useState<FormPolitica | null>(null);
   const [piso, setPiso] = useState<PisoPolitica | null>(null);
   const [conhecimentos, setConhecimentos] = useState<ResumoConhecimento[]>([]);
+  // Estado de cada assunto na política publicada, calculado pelo backend (QA-22): a única fonte da situação.
+  const [estados, setEstados] = useState<EstadoAssunto[]>([]);
   const [catalogo, setCatalogo] = useState<AssuntoCatalogo[]>([]);
   const [versoes, setVersoes] = useState<VersaoPoliticaResumo[]>([]);
   const [confirmando, setConfirmando] = useState(false);
@@ -84,6 +86,7 @@ function EditorPolitica() {
     });
     void api.pisoPolitica().then((r) => { if (vivo.current && r.ok) setPiso(r.dados); });
     void api.conhecimentos().then((r) => { if (vivo.current && r.ok) setConhecimentos(r.dados); });
+    void api.estadoAssuntos().then((r) => { if (vivo.current && r.ok) setEstados(r.dados); });
     void api.assuntos().then((r) => { if (vivo.current && r.ok) setCatalogo(r.dados); });
     void api.versoesPolitica().then((r) => { if (vivo.current && r.ok) setVersoes(r.dados); });
     return () => { vivo.current = false; };
@@ -174,6 +177,7 @@ function EditorPolitica() {
         form={form}
         catalogo={catalogo}
         conhecimentos={conhecimentos}
+        estados={estados}
         versoes={versoes}
         aoMudar={(f) => mudarVarios(f)}
         lateral={lateral}
