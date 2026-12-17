@@ -6,7 +6,7 @@ Leitura em camadas. Leia só o que a tarefa pede.
 
 | Camada | O quê | Onde |
 |---|---|---|
-| 1. Entrada rápida (≈10 min) | este arquivo, o estado atual e o protocolo de troca | `docs/CONTEXTO-PARA-AGENTES.md`, `docs/desenvolvimento/ESTADO-ATUAL.md`, `docs/desenvolvimento/PROTOCOLO-HANDOFF.md` |
+| 1. Entrada rápida (≈10 min) | este arquivo, o estado atual e o protocolo de troca. O `PROMPT-RETOMADA.md` é o texto que o Victor cola num agente novo; ele manda ler esta camada | `docs/CONTEXTO-PARA-AGENTES.md`, `docs/desenvolvimento/ESTADO-ATUAL.md`, `docs/desenvolvimento/PROTOCOLO-HANDOFF.md` |
 | 2. Contexto da tarefa | arquivos, contratos, regras e testes da área | `docs/desenvolvimento/MAPA-TECNICO.md` e o plano do marco ativo (`docs/desenvolvimento/marcos/`) |
 | 3. Referência completa | decisões, regras, revisões, backlog, histórico | `docs/project-context.md`, `docs/business-rules/`, `docs/desenvolvimento/revisoes/`, `backlog-melhorias.md` |
 
@@ -14,7 +14,10 @@ Em conflito entre documentos, valem nesta ordem:
 1. `docs/business-rules/`;
 2. `docs/project-context.md`;
 3. `docs/governanca-orquestracao.md`;
-4. o resto.
+4. `AGENTS.md`, que resume os anteriores para as ferramentas;
+5. o resto.
+
+O `CLAUDE.md` só importa o `AGENTS.md`.
 
 Este arquivo só resume e aponta; não substitui nenhum deles.
 
@@ -81,9 +84,11 @@ Lista oficial e numerada em `docs/business-rules/invariants.md`; detalhes em `op
 - credenciais reais;
 - revogação de acessos;
 - mudança nas invariantes;
-- recriar o banco do laboratório;
+- recriar o banco do laboratório (a D-LAB-1 permite tecnicamente, mas a decisão 82 suspende durante o QA);
 - serviço pago;
-- force push ou reescrita de histórico.
+- force push, reescrita de histórico ou exclusão de branch.
+
+Os quatro últimos itens vêm da decisão 82; a lista oficial completa está na seção 4 da governança.
 
 ## 4. Estado atual (resumo)
 
@@ -104,6 +109,8 @@ O detalhe verificado está em `docs/desenvolvimento/ESTADO-ATUAL.md`; confira se
 | saber se um pedido já existe | `docs/desenvolvimento/backlog-melhorias.md`, índice da seção 5 (G13) |
 | mudar `src/` | branch `feat/…` ou `fix/…` e plano `docs/desenvolvimento/marcos/<branch sem prefixo>.md` (modelo `MODELO.md`), com as seções 1 a 7 **antes** do código |
 | rodar os testes | `node ferramentas\portao\testar.cjs` (solução inteira; grava o resultado que o portão exige). Painel: `cd src\Seceletesc.Web` e depois `npm test`, `npm run lint`, `npm run build` |
+| entrar no painel para testar | agentes não leem `.local/laboratorio/usuarios.json`. O teste no navegador é pelo e2e (`src\Seceletesc.Web`: `set E2E_URL=https://127.0.0.1:7443` e depois `npx playwright test`), que lê as chaves sozinho; o login manual é do Victor |
+| conferir o CI dos PRs | `gh pr checks <número>` para cada PR da pilha (lista em `ESTADO-ATUAL.md`, seção 2) |
 | subir o laboratório | `node ferramentas\laboratorio\laboratorio.cjs preparar` e depois `… iniciar`, cada um **sozinho na linha**. `preparar` aplica migrações e preserva os dados. **Nunca** `recriar` sem autorização |
 | consultar o contexto relacionado | `node ferramentas\portao\contexto.cjs --consulta "descrição"` (Ruflo + Git; no Claude Code roda sozinho a cada pedido) |
 | conferir a governança | `node ferramentas\portao\governanca.cjs --fase implementacao` e, antes do PR, `--fase conclusao` |

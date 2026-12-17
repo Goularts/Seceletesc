@@ -957,7 +957,7 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
   Leitura em camadas, sem repetir regras nem copiar conversas. Atualização incremental ao fim de cada entrega (G14). Sem agente, serviço ou banco novos; Ruflo e ferramentas são só complemento. Teste real de transferência obrigatório.
 - Complementa o MEL-087, que é o pacote de um lote só, e o MEL-067 (registros desatualizados).
 - Relacionadas: MEL-065, MEL-068 e decisão 72 (sem transcrições).
-- Teste de transferência (2026-12-17): agente novo, sem este histórico, do mesmo fornecedor (Claude), porque nem Codex nem Grok estão instalados na máquina. Resultado no `ESTADO-ATUAL.md`, seção 8, e nas evidências do PR. Falta o teste entre fornecedores diferentes.
+- Teste de transferência (2026-12-17): agente novo, sem este histórico, do mesmo fornecedor (Claude), porque nem Codex nem Grok estão instalados na máquina. Resultado no `ESTADO-ATUAL.md`, seção 10: os 10 itens foram respondidos corretamente, e as lacunas apontadas foram corrigidas. Falta o teste entre fornecedores diferentes.
 
 ## 8. Agrupamento e sequência sugerida
 

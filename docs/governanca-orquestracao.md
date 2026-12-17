@@ -93,7 +93,8 @@ Esta é a única lista do que precisa de confirmação no desenvolvimento (`qual
 - alteração em produção;
 - uso de credenciais reais;
 - revogação de acessos;
-- mudança nas invariantes do projeto.
+- mudança nas invariantes do projeto;
+- recriar o banco do laboratório durante o QA, contratar ou usar serviço pago, force push, reescrita de histórico e exclusão de branches (decisão 82).
 
 Uma autorização vale para a operação pedida, não para as seguintes.
 
@@ -102,6 +103,8 @@ Uma autorização vale para a operação pedida, não para as seguintes.
 | Id | Data | Quem executa | O que cobre | Condições (todas, antes de cada operação) | Como é aplicada |
 |---|---|---|---|---|---|
 | D-LAB-1 | 2026-12-03 (decisão 55, Q-F5-0) | só `node ferramentas\laboratorio\laboratorio.cjs` | conectar contas fictícias, registrar credenciais fictícias, autorizar e habilitar números fictícios, ligar o envio geral só no servidor do laboratório, criar, recriar e preparar o banco do laboratório, preparar dados de simulação | ambiente `Laboratorio`; banco `seceletesc_lab`; marcador do banco igual ao da instância registrada em `.local/laboratorio/instancia.json` (contêiner, host de loopback, porta); prefixo `lab-` em números e contas, gerado pela própria ferramenta; credencial fictícia gerada pela ferramenta; servidor do laboratório com transporte sem rede e escuta só em loopback; segredos gerados em `.local/laboratorio` | o portão (`autorizacao.cjs`) reconhece só esse comando, sozinho na linha, como delegado e registra o uso; qualquer outra operação sensível no mesmo comando continua pedindo confirmação. A ferramenta confere as condições antes de cada operação e para na primeira que falhar. Testes positivos e negativos no portão e na ferramenta |
+
+Decisão 82 (2026-12-17): durante o QA, `recriar` sai da D-LAB-1 e passa a exigir autorização a cada vez; `preparar` continua delegado.
 
 Fora do escopo de uma delegação, tudo acima continua valendo. Delegação não se estende por analogia a outros comandos nem a ambientes reais.
 

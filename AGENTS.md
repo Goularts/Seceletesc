@@ -2,12 +2,17 @@
 
 **Começo rápido (qualquer ferramenta):** `docs/CONTEXTO-PARA-AGENTES.md` (o que é o projeto e como trabalhar), `docs/desenvolvimento/ESTADO-ATUAL.md` (onde o trabalho está) e `docs/desenvolvimento/PROTOCOLO-HANDOFF.md` (como retomar e como deixar checkpoint). O estado vive no Git, não na memória de um agente: atualize o `ESTADO-ATUAL.md` ao fim de cada entrega e nos checkpoints.
 
-Antes de trabalhar neste repositório, leia:
+Leitura em camadas (detalhes em `docs/CONTEXTO-PARA-AGENTES.md`):
 
-1. `docs/project-context.md`
-2. `docs/business-rules/invariants.md`, `operacao-chatbot.md` e `governanca-conhecimento.md`
-3. `docs/desenvolvimento/qualidade.md`
-4. `docs/governanca-orquestracao.md` (como as demandas são planejadas, coordenadas e concluídas)
+1. Entrada: `docs/CONTEXTO-PARA-AGENTES.md`, `docs/desenvolvimento/ESTADO-ATUAL.md` e `docs/desenvolvimento/PROTOCOLO-HANDOFF.md`.
+2. Antes de alterar uma área: as regras e decisões que a atingem, conforme o `docs/desenvolvimento/MAPA-TECNICO.md` e o plano do marco.
+3. Referência completa, consultada conforme a tarefa:
+   - `docs/project-context.md` (decisões e pendências);
+   - `docs/business-rules/invariants.md`, `operacao-chatbot.md` e `governanca-conhecimento.md`;
+   - `docs/desenvolvimento/qualidade.md`;
+   - `docs/governanca-orquestracao.md` (como as demandas são planejadas, coordenadas e concluídas).
+
+Toda mudança de comportamento do chatbot ou do conhecimento exige ler as regras completas da área, não só o resumo.
 
 ## Governança de orquestração (obrigatória)
 

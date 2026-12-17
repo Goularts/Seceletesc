@@ -99,7 +99,7 @@ Quando a tarefa termina, a seção 9 volta a dizer "nenhum checkpoint em andamen
 |---|---|
 | Claude Code | hooks automáticos (contexto a cada pedido, bloqueio de edição em `src/` sem plano, confirmação de operações sensíveis, verificação de testes no fim), subagentes de revisão em `.claude/agents/` e Ruflo via MCP. A memória privada do Claude não é fonte: o que importa vai para o Git |
 | Codex | lê `AGENTS.md`. Não há hooks: rode à mão `contexto.cjs`, `governanca.cjs --fase implementacao`, `impacto.cjs --arquivo`, `testar.cjs` e `governanca.cjs --fase conclusao`. O CI confere o plano em todo PR |
-| Grok e outros | comece pelo `docs/desenvolvimento/PROMPT-RETOMADA.md`; o resto é igual ao Codex |
+| Grok e outros | o Victor cola o `docs/desenvolvimento/PROMPT-RETOMADA.md` como primeira mensagem; o resto é igual ao Codex |
 | Sem Node ou sem Ruflo | os documentos bastam para entender o projeto. Rode `dotnet test` para testar; o portão completo exige Node |
 
 ## 7. Responsabilidades
