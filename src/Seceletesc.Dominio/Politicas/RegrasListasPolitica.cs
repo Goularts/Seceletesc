@@ -50,6 +50,18 @@ public static partial class RegrasListasPolitica
         "linktr.ee", "googleusercontent.com", "sites.google.com", "translate.goog", "duckdns.org", "no-ip.org", "ddns.net",
     };
 
+    /// <summary>
+    /// Provedores de infraestrutura em que os níveis abaixo também são compartilhados (buckets, contas, regiões:
+    /// s3.us-east-1.amazonaws.com, blob.core.windows.net, storage.googleapis.com). Recusados com qualquer subdomínio
+    /// (revisão final do lote 04, seguranca 1). Lista fechada: não substitui a Public Suffix List completa.
+    /// </summary>
+    public static readonly IReadOnlySet<string> InfraestruturaCompartilhada = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "amazonaws.com", "cloudfront.net", "windows.net", "azureedge.net", "googleapis.com", "appspot.com", "r2.dev",
+        "r2.cloudflarestorage.com", "pythonanywhere.com", "hf.space", "digitaloceanspaces.com", "backblazeb2.com",
+        "wasabisys.com", "oraclecloud.com", "firebasestorage.app", "supabase.co", "linodeobjects.com", "storage.yandexcloud.net",
+    };
+
     /// <summary>Motivo da recusa do domínio, ou nulo se ele pode ser liberado.</summary>
     public static string? ProblemaDominio(string? dominio)
     {
@@ -72,6 +84,11 @@ public static partial class RegrasListasPolitica
         if (SufixosPublicos.Contains(chave))
         {
             return "sufixo público: liberaria qualquer site terminado nele";
+        }
+
+        if (InfraestruturaCompartilhada.Any(p => chave == p || chave.EndsWith("." + p, StringComparison.Ordinal)))
+        {
+            return "endereço de infraestrutura compartilhada (armazenamento ou hospedagem de terceiros): liberaria conteúdo de qualquer pessoa";
         }
 
         return null;

@@ -18,9 +18,11 @@ public sealed record ClassificacaoLida(
 
 /// <summary>
 /// Esquema e leitura estrita da classificação (QA Lote 04, QA-20). Fonte única: o esquema enviado ao provedor sai daqui.
-/// Rótulo e descrição são recusados se trouxerem dado protegido, telefone, link, e-mail, sequência longa de dígitos,
-/// quebra de linha ou caracteres fora da lista; o grupo citado precisa estar entre os oferecidos; assunto fora do
-/// catálogo é descartado. Qualquer desvio é falha (sem grupo), nunca correção silenciosa (revisão preventiva, seguranca 3).
+/// O rótulo é obrigatório e recusado se trouxer dado protegido, telefone, link, e-mail, porcentagem, moeda, número de 2 ou
+/// mais dígitos, quebra de linha ou caracteres fora da lista (a classificação falha, sem grupo). A descrição é opcional:
+/// se não passar na mesma regra, é descartada. O grupo citado precisa estar entre os oferecidos e não pode ser mais
+/// genérico que o rótulo do próprio modelo; assunto fora do catálogo é descartado (revisão preventiva, seguranca 3;
+/// validação com o Ollama).
 /// </summary>
 public static partial class LeitorClassificacao
 {
@@ -87,25 +89,36 @@ public static partial class LeitorClassificacao
         var assuntoAceito = assunto.Length == 0 ? null
             : contexto.Assuntos.FirstOrDefault(a => Normalizacao.ParaComparacao(a) == Normalizacao.ParaComparacao(assunto));
 
-        if (descricao.Length > 0 && ProblemaTexto(descricao, MaximoDescricao, int.MaxValue) is { } d)
+        // A descrição é opcional: se não passar na mesma leitura estrita, é descartada (nunca exibida nem gravada) e a
+        // classificação segue pelo rótulo, que continua obrigatório e estrito (validação com o Ollama: o modelo às
+        // vezes escreve a descrição em outro idioma).
+        if (descricao.Length > 0 && ProblemaTexto(descricao, MaximoDescricao, int.MaxValue) is not null)
         {
-            return (null, "descricao_" + d);
+            descricao = string.Empty;
+        }
+
+        // O rótulo do próprio modelo é sempre exigido e lido, mesmo quando ele cita um grupo.
+        if (ProblemaTexto(rotulo, MaximoRotulo, MaximoPalavrasRotulo) is { } r)
+        {
+            return (null, "rotulo_" + r);
         }
 
         // Grupo citado: só referência oferecida nesta chamada, e nunca para um pedido que depende do próprio cliente.
+        // Trava determinística contra juntar o que é diferente (QA-20, validação com o Ollama): se o rótulo do modelo
+        // traz palavra significativa que o rótulo do grupo não tem (especialidade, exame, convênio...), a citação é
+        // ignorada e a solicitação segue como rótulo próprio. Separar a mais é corrigível pelo humano; juntar a mais, não.
         if (grupo.Length > 0 && !proprio)
         {
-            if (!contexto.Grupos.Any(g => g.Referencia == grupo))
+            var oferecido = contexto.Grupos.FirstOrDefault(g => g.Referencia == grupo);
+            if (oferecido is null)
             {
                 return (null, "grupo_nao_oferecido");
             }
 
-            return (new ClassificacaoLida(true, grupo, null, null, descricao.Length > 0 ? descricao : null, assuntoAceito, false), null);
-        }
-
-        if (ProblemaTexto(rotulo, MaximoRotulo, MaximoPalavrasRotulo) is { } r)
-        {
-            return (null, "rotulo_" + r);
+            if (!PalavrasAlemDoGrupo(rotulo, oferecido.Rotulo))
+            {
+                return (new ClassificacaoLida(true, grupo, rotulo, Chave(rotulo), descricao.Length > 0 ? descricao : null, assuntoAceito, false), null);
+            }
         }
 
         return (new ClassificacaoLida(true, null, rotulo, Chave(rotulo), descricao.Length > 0 ? descricao : null, assuntoAceito, proprio), null);
@@ -115,10 +128,37 @@ public static partial class LeitorClassificacao
     public static string Chave(string rotulo) =>
         Pontuacao().Replace(Normalizacao.ParaComparacao(rotulo), " ").Trim() is var k && k.Length > 0 ? Espacos().Replace(k, " ") : k;
 
+    private static readonly HashSet<string> PalavrasVazias = new(StringComparer.Ordinal)
+    {
+        "a", "o", "as", "os", "ao", "aos", "de", "do", "da", "dos", "das", "e", "em", "no", "na", "nos", "nas",
+        "para", "por", "pelo", "pela", "com", "sem", "um", "uma", "sobre", "ou",
+    };
+
+    /// <summary>Verdadeiro se o rótulo tem palavra significativa (fora as vazias) ausente do rótulo do grupo.</summary>
+    public static bool PalavrasAlemDoGrupo(string rotulo, string rotuloGrupo)
+    {
+        ArgumentNullException.ThrowIfNull(rotulo);
+        ArgumentNullException.ThrowIfNull(rotuloGrupo);
+        var doGrupo = Chave(rotuloGrupo).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        return Chave(rotulo).Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(p => !PalavrasVazias.Contains(p) && !doGrupo.Contains(p));
+    }
+
     /// <summary>Regra de texto aceito em rótulo ou descrição; também vale para o rótulo escrito por humano.</summary>
     public static string? ProblemaTexto(string texto, int maximo, int maximoPalavras)
     {
         ArgumentNullException.ThrowIfNull(texto);
+        try
+        {
+            return Problema(texto, maximo, maximoPalavras);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return "tempo_esgotado"; // falha fechada: na dúvida, o texto não é aceito (revisão final, seguranca 5)
+        }
+    }
+
+    private static string? Problema(string texto, int maximo, int maximoPalavras)
+    {
         if (texto.Length == 0)
         {
             return "vazio";
@@ -140,7 +180,7 @@ public static partial class LeitorClassificacao
             return "dado_protegido";
         }
 
-        if (Link().IsMatch(texto) || texto.Contains('@', StringComparison.Ordinal) || Digitos().IsMatch(texto)
+        if (Link().IsMatch(texto) || texto.IndexOfAny(['@', '%', '$', '€', '£']) >= 0 || Digitos().IsMatch(texto)
             || Normalizacao.ParaComparacao(texto).Length == 0)
         {
             return "conteudo";
@@ -152,7 +192,7 @@ public static partial class LeitorClassificacao
     [GeneratedRegex(@"https?:|www\.|\b[a-z0-9-]+\.(com|br|net|org|io|app|me)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 200)]
     private static partial Regex Link();
 
-    [GeneratedRegex(@"\d{3,}", RegexOptions.CultureInvariant, 200)]
+    [GeneratedRegex(@"\d{2,}", RegexOptions.CultureInvariant, 200)]
     private static partial Regex Digitos();
 
     [GeneratedRegex(@"[^\p{L}\p{N} ]+", RegexOptions.CultureInvariant, 200)]

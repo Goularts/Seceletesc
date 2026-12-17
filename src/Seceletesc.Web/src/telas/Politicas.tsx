@@ -149,7 +149,7 @@ function EditorPolitica() {
     ['termosCompromisso', regraTermo(piso?.termosCompromissoPadrao ?? [])],
     ['emailsInstitucionais', REGRA_EMAIL],
     ['cepsInstitucionais', REGRA_CEP],
-    ['dominiosPermitidos', regraDominio(piso?.sufixosPublicos ?? [])],
+    ['dominiosPermitidos', regraDominio(piso?.sufixosPublicos ?? [], piso?.infraestruturaCompartilhada ?? [])],
   ];
   const erros = [
     ...errosFormato(form).filter((e) => !e.startsWith('cada CEP')),

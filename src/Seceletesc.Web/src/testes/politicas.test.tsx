@@ -30,7 +30,7 @@ function servidor(papel: string, opcoes: { politica?: Resposta; puts?: Resposta[
     chamadas.push({ url, metodo, corpo: init?.body ? JSON.parse(init.body as string) : undefined });
     if (url === '/laboratorio/ambiente') return json(200, { laboratorio: true, motor: 'simulado', transporte: 'sem rede', aviso: 'dados inventados' });
     if (url === '/supervisao/laboratorio/sessao') return json(200, { usuario: USUARIO, empresa: EMPRESA, papel, limitacoes: [] });
-    if (url === '/supervisao/politica/piso') return json(200, { classificacoesNuncaAutomaticas: ['Interno', 'Restrito'], termosCompromissoPadrao: ['garantido', 'amanha'], sufixosPublicos: ['com.br', 'github.io'] });
+    if (url === '/supervisao/politica/piso') return json(200, { classificacoesNuncaAutomaticas: ['Interno', 'Restrito'], termosCompromissoPadrao: ['garantido', 'amanha'], sufixosPublicos: ['com.br', 'github.io'], infraestruturaCompartilhada: ['amazonaws.com'] });
     if (url === '/supervisao/politica' && metodo === 'GET') {
       // Depois do 409, a versão nova traz uma mudança de outro administrador.
       const conteudo = versao === 5 ? { ...VIGENTE, assuntosExigemHumano: ['boletos'] } : VIGENTE;

@@ -48,7 +48,7 @@ public sealed class ClassificadorLaboratorio : IClassificadorSolicitacao
 
         if (texto.Contains("#lab:classifica-grupo-falso", StringComparison.Ordinal))
         {
-            return Responder(true, "G99", "", "", "", false);
+            return Responder(true, "G99", "Horário de atendimento", "", "", false);
         }
 
         var limpo = texto.Trim(' ', '!', '.', ',', '?');
@@ -61,7 +61,7 @@ public sealed class ClassificadorLaboratorio : IClassificadorSolicitacao
         var (rotulo, proprio) = regra.Rotulo is null ? ("outros pedidos", false) : (regra.Rotulo, regra.Proprio);
         var assunto = contexto.Assuntos.FirstOrDefault(a => texto.Contains(Normalizacao.ParaComparacao(a), StringComparison.Ordinal)) ?? "";
         var grupo = proprio ? "" : contexto.Grupos.FirstOrDefault(g => LeitorClassificacao.Chave(g.Rotulo) == LeitorClassificacao.Chave(rotulo))?.Referencia ?? "";
-        return Responder(true, grupo, grupo.Length > 0 ? "" : rotulo, "pedido simulado: " + rotulo, assunto, proprio);
+        return Responder(true, grupo, rotulo, "pedido simulado: " + rotulo, assunto, proprio);
     }
 
     private static Task<RespostaMotor> Responder(bool pedido, string grupo, string rotulo, string descricao, string assunto, bool proprio) =>

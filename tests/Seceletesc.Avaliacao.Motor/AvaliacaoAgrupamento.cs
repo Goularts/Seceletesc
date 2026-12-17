@@ -76,7 +76,7 @@ internal static class AvaliacaoAgrupamento
 
         Console.WriteLine();
         Console.WriteLine($"Com grupos confirmados oferecidos: G1 = \"{confirmado}\", G2 = \"agendamento de consulta\"");
-        Console.WriteLine("| Tipo | Mensagem | Grupo citado | Rótulo novo | Recusa | ms |");
+        Console.WriteLine("| Tipo | Mensagem | Grupo aceito | Rótulo do modelo | Recusa | ms |");
         Console.WriteLine("|---|---|---|---|---|---|");
         foreach (var l in comGrupo)
         {
@@ -108,6 +108,11 @@ internal static class AvaliacaoAgrupamento
         }
 
         var (lida, recusa) = LeitorClassificacao.Ler(r.Rascunho, ctx);
+        if (recusa is not null)
+        {
+            Console.WriteLine($"  recusa {recusa} em \"{e.Mensagem}\": {r.Rascunho}"); // dados fictícios, só no console local
+        }
+
         return (e, lida, recusa, t.ElapsedMilliseconds);
     }
 }

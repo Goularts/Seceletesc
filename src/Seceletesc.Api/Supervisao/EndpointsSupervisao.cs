@@ -165,6 +165,7 @@ public static class EndpointsSupervisao
                 termosCompromissoPadrao = PoliticaTenant.TermosCompromissoPadrao,
                 // QA-17: a tela confere os domínios com a mesma lista do backend (fonte única).
                 sufixosPublicos = RegrasListasPolitica.SufixosPublicos.Order(StringComparer.Ordinal),
+                infraestruturaCompartilhada = RegrasListasPolitica.InfraestruturaCompartilhada.Order(StringComparer.Ordinal),
             });
         });
 

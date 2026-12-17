@@ -41,6 +41,13 @@ public sealed class RegrasListasPoliticaTestes
     [InlineData("xn--empresa-9za.com.br")]
     [InlineData("empresa..com.br")]
     [InlineData(" ")]
+    [InlineData("s3.us-east-1.amazonaws.com")]
+    [InlineData("meubucket.s3.amazonaws.com")]
+    [InlineData("conta.blob.core.windows.net")]
+    [InlineData("storage.googleapis.com")]
+    [InlineData("qualquer.r2.dev")]
+    [InlineData("usuario.pythonanywhere.com")]
+    [InlineData("espaco.hf.space")]
     public void Sufixo_publico_formato_invalido_e_variantes_sao_recusados(string d) =>
         Assert.NotNull(RegrasListasPolitica.ProblemaDominio(d));
 

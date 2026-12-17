@@ -34,12 +34,12 @@ Relacionadas, fora deste marco: MEL-022 (substituição declarada, `FonteSuperad
   - **mesma infraestrutura:** o classificador é o mesmo `MotorOllama` (mesma instância, endereço local, modelo e conferência do digest a cada chamada, manipulador seguro), com um segundo contrato `IClassificadorSolicitacao` que reaproveita `RespostaMotor`, `TipoFalhaMotor` e `MetadadosMotor`. Prompt, esquema e versão próprios (`MontadorClassificacao`), sem tocar no `MontadorPrompt` das respostas. No laboratório simulado, um classificador determinístico só do projeto do laboratório; na API sem motor, `ClassificadorIndisponivel` (a função responde "indisponível" sem reservar nem marcar nada). Seletor único `Motor:Provedor`; nunca outro motor como alternativa (decisão 67). O classificador não entra no `MotorMedido` (métricas das respostas, decisão 79);
   - **o que vai ao modelo, por chamada:** a mensagem e até duas anteriores **da mesma conversa** (só entrada, mesmas exclusões), os nomes dos assuntos do catálogo da empresa e os rótulos dos grupos **confirmados por um humano** do mesmo ID controle, com referência curta da chamada (G1, G2), delimitados como dados. Rótulo provisório escrito pelo modelo, descrição, identificadores, telefone e apelido nunca vão ao modelo. Teto fixo de itens e de tamanho;
   - **o que o modelo devolve:** se é pedido; um grupo confirmado (por referência) ou a intenção em forma canônica curta (rótulo provisório) com descrição; assunto sugerido (só do catálogo); se depende de dados do próprio cliente. Nunca conteúdo factual;
-  - **leitura estrita (Domínio):** referência só entre as oferecidas; rótulo até 80 caracteres e 10 palavras e descrição até 200, só com caracteres permitidos, sem quebra de linha, dado protegido, telefone, link, "@" ou sequência de 3 ou mais dígitos; senão a classificação falha (sem grupo);
+  - **leitura estrita (Domínio):** referência só entre as oferecidas; rótulo até 80 caracteres e 10 palavras e descrição até 200, só com caracteres permitidos, sem quebra de linha, dado protegido, telefone, link, "@", porcentagem, moeda ou sequência de 2 ou mais dígitos; senão a classificação falha (sem grupo). Descrição insegura é descartada (o rótulo continua obrigatório e estrito). Grupo citado mais genérico que o rótulo do próprio modelo é ignorado (trava contra juntar pedidos materialmente diferentes). Ajustes feitos depois da validação com o Ollama (seção 9);
   - **agrupamento:** sempre por empresa e por ID controle. Grupo confirmado citado pelo modelo recebe a solicitação. Senão, o backend junta pela forma canônica do rótulo provisório (comparação no backend, sem enviar rótulos ao modelo) dentro do mesmo ID controle. Solicitação que depende de dados do próprio cliente forma grupo da própria conversa, nunca juntado a outros nem oferecido;
   - **sob demanda e sem disputar o atendimento:** o supervisor ou administrador pede "Agrupar agora"; uma classificação por vez no processo (se ocupado, "em andamento"); não começa nova chamada se a fila da IA tiver mensagens pendentes (consulta global só booleana); orçamento de 25 s por requisição, limite de 45 s por chamada (menor que os 90 s das respostas) e teto diário por empresa; a tela repete até terminar e tem "Parar". O atraso das respostas durante um agrupamento é medido no laboratório (A8);
   - **banco:** reserva por mensagem na tabela nova (`on conflict do nothing`, token e prazo de 5 min), modelo fora de transação, gravação em nova transação conferindo de novo token, remoção humana, grupo ainda válido e do mesmo ID controle; trava consultiva por empresa e ID controle e índice único do rótulo canônico dos grupos gerais;
   - **revisão humana:** remover uma solicitação (nunca volta a ser agrupada automaticamente), separar solicitações num grupo novo com rótulo humano (só do mesmo ID controle; grupo específico só com a própria conversa), confirmar (o humano pode reescrever o rótulo; só então ele vira referência para outras chamadas), vincular conhecimento;
-  - **criar conhecimento:** o painel só preenche o formulário de sugestão do Conhecimento: assunto sugerido do catálogo ou rótulo **confirmado**, conteúdo em branco, abrangência sem padrão global (grupo específico: só cliente no ID controle), classificação e validade em branco. O `POST /supervisao/conhecimento` existente só acontece quando o humano escreve o conteúdo; depois uma rota idempotente grava o vínculo item-grupo (mesma empresa, sem mudar o status do item). Nenhum texto do cliente vai ao conteúdo nem à origem. O `ServicoConhecimento` não muda;
+  - **criar conhecimento:** o painel só preenche o formulário de sugestão do Conhecimento: assunto sugerido do catálogo ou rótulo **confirmado**, conteúdo em branco, abrangência sem padrão global (grupo específico: sugere cliente no ID controle, com aviso na tela; a aprovação continua humana), classificação e validade em branco. O `POST /supervisao/conhecimento` existente só acontece quando o humano escreve o conteúdo; depois uma rota idempotente grava o vínculo item-grupo (mesma empresa, sem mudar o status do item). Nenhum texto do cliente vai ao conteúdo nem à origem. O `ServicoConhecimento` não muda;
   - **conhecimento relacionado:** a tela usa a listagem do Conhecimento que a API já filtra pelo papel (decisão 24), sem consulta paralela;
   - **visibilidade:** supervisor e administrador, conferidos também pela RLS (`papel_supervisor`); atendente recusado na rota e no banco. Solicitações exibidas só pelo texto mascarado;
   - **auditoria:** eventos sem `conversa_id`, só com ids e os metadados saneados do motor (provedor, modelo, digest, versão da instrução), sem rótulo nem texto;
@@ -131,18 +131,18 @@ Nenhuma pendente. O pedido autoriza a implementação; as definições do QA-20 
 
 ## 6. Plano e critérios de aceitação
 
-- [ ] A1. QA-17: quatro grupos de etiquetas separados, com entrada, edição, seleção (clique, Ctrl/Cmd + clique, seleção múltipla), remoção com confirmação, duplicidade recusada e motivo das inválidas. Testes do painel.
-- [ ] A2. Regra única de domínio no Domínio: publicação recusa formato inválido, Unicode, `xn--` e sufixo público (inclusive variantes adversariais); o envio ignora essas entradas numa política já gravada; CEP só `[0-9]{8}`; termo vazio depois da normalização recusado. Testes de unidade, de integração da publicação e do validador do envio; regressão registrada.
-- [ ] A3. QA-18: grade com unidade, limites, valor publicado e ajuda com os cinco pontos conferidos no backend. Teste do painel.
-- [ ] A4. QA-19: tabela única com Situação atual e Uso pela IA separados, busca, filtros, ordenação e paginação; versões só no detalhe. Testes do painel.
-- [ ] A5. QA-21: painel de detalhe fixo com rolagem própria, verificado no navegador.
-- [ ] A6. QA-20 backend: migração 0019, serviço, leitor estrito, classificador do Ollama, determinístico (laboratório) e indisponível (API), rotas. Testes:
+- [x] A1. QA-17: quatro grupos de etiquetas separados, com entrada, edição, seleção (clique, Ctrl/Cmd + clique, seleção múltipla), remoção com confirmação, duplicidade recusada e motivo das inválidas. Testes do painel.
+- [x] A2. Regra única de domínio no Domínio: publicação recusa formato inválido, Unicode, `xn--` e sufixo público (inclusive variantes adversariais); o envio ignora essas entradas numa política já gravada; CEP só `[0-9]{8}`; termo vazio depois da normalização recusado. Testes de unidade, de integração da publicação e do validador do envio; regressão registrada.
+- [x] A3. QA-18: grade com unidade, limites, valor publicado e ajuda com os cinco pontos conferidos no backend. Teste do painel.
+- [x] A4. QA-19: tabela única com Situação atual e Uso pela IA separados, busca, filtros, ordenação e paginação; versões só no detalhe. Testes do painel.
+- [x] A5. QA-21: painel de detalhe fixo com rolagem própria, verificado no navegador.
+- [x] A6. QA-20 backend: migração 0019, serviço, leitor estrito, classificador do Ollama, determinístico (laboratório) e indisponível (API), rotas. Testes:
   - unidade do leitor (referência não oferecida, rótulo com dado protegido, link, dígitos, quebra de linha, instrução);
   - integração: isolamento entre empresas e entre IDs controle; grupo específico não juntado nem oferecido; só rótulo confirmado vai ao classificador; contexto sem mensagens fora de operação; atendente recusado na rota e no banco; remoção não reagrupa; separar; confirmar; vínculo com conhecimento sem mudar o status; nada aprovado; falha do motor; não classifica com a fila da IA pendente; indisponível não reserva; rotas não mudam conversa, fila nem conhecimento;
   - arquitetura: o núcleo não depende do agrupamento; o serviço não depende de `IMotorIA`, gateway, envio nem `ServicoConhecimento`.
-- [ ] A7. QA-20 painel: lista de grupos, detalhe, ações de revisão e "criar conhecimento" pelo fluxo existente. Testes do painel.
-- [ ] A8. Validação com o Ollama no laboratório com os seis tipos de exemplo e a medição do atraso das respostas durante um agrupamento, com os resultados (inclusive os errados) registrados em `docs/laboratorio/qa-lote04-agrupamento.md`.
-- [ ] A9. e2e no navegador contra o laboratório e regressão dos lotes anteriores; portão aprovado.
+- [x] A7. QA-20 painel: lista de grupos, detalhe, ações de revisão e "criar conhecimento" pelo fluxo existente. Testes do painel.
+- [x] A8. Validação com o Ollama no laboratório com os seis tipos de exemplo e a medição do atraso das respostas durante um agrupamento, com os resultados (inclusive os errados) registrados em `docs/laboratorio/qa-lote04-agrupamento.md`.
+- [x] A9. e2e no navegador contra o laboratório e regressão dos lotes anteriores; portão aprovado.
 
 ## 7. Agentes
 
@@ -151,8 +151,23 @@ Nenhuma pendente. O pedido autoriza a implementação; as definições do QA-20 
 
 ## 8. Evidências
 
-(antes do PR)
+- **Portão** (`node ferramentas\portao\testar.cjs`, Release, sobre o código final): domínio 451, arquitetura 13 e integração 834, todos aprovados. Inclui:
+  - `RegrasListasPoliticaTestes`: formato, Unicode, `xn--`, sufixos públicos e infraestrutura compartilhada com qualquer subnível (REG-038, REG-039);
+  - `LeitorClassificacaoTestes` (29): referência não oferecida, grupo citado com palavra a mais vira grupo próprio, rótulo obrigatório e estrito (telefone, link, `%`, `R$`, dois dígitos seguidos, quebra de linha, instrução), descrição insegura descartada;
+  - `QaLote04AgrupamentoTestes` (12): isolamento entre empresas e IDs controle, grupo de um cliente, só rótulo confirmado vai ao classificador, fila da IA tem prioridade, atendente recusado na rota e no banco, remoção sem reagrupar, separar, confirmar, vínculo com conhecimento sem mudar o status, leitura estrita com parada em 3 tentativas;
+  - `MotorOllamaTestes` (classificação) e `FronteirasTestes` (o núcleo não conhece o agrupamento; o agrupamento não usa motor de respostas, envio nem `ServicoConhecimento`).
+- **Painel** (`npm test`): 145 aprovados (etiquetas, Fila e prazos, tabela do Conhecimento, agrupamento, inclusive "sair da tela encerra o laço" e a regra de infraestrutura compartilhada). Lint e `tsc` limpos.
+- **Validação com o Ollama** (`qwen3:8b`, `tests/Seceletesc.Avaliacao.Motor`, modo `agrupamento`): seis tipos de exemplo, quatro rodadas de ajuste, resultados e erros em `docs/laboratorio/qa-lote04-agrupamento.md`.
+- **Navegador contra o laboratório real** (`E2E_URL=https://127.0.0.1:7443`, banco preservado, só `preparar` para a migração 0019):
+  - `qa-lote04.spec.ts`: QA-17 a QA-21 aprovados, inclusive o QA-20 com o Ollama (agrupar, detalhe, formulário de conhecimento vazio, atendente sem o menu) e a medição do atraso;
+  - suíte completa: 34 aprovados, 6 pulados (exigem o motor simulado ou `EVIDENCIAS=1`) e 1 intermitente do lote 03 (espera fixa depois de "Atribuir"), corrigido e repetido: 7 de 7 no `qa-lote03.spec.ts`;
+  - capturas em `.local/laboratorio/evidencias/qa-lote04/` (fora do Git).
+- **Regressões registradas:** REG-038 e REG-039.
+- **Revisão final:** `docs/desenvolvimento/revisoes/2026-12-17-qa-lote04.md`.
 
 ## 9. Problemas e retrabalho
 
-(antes do PR)
+- RT-020 em `retrabalho.md`: a lista de sufixos da preventiva não cobria provedores com subnível (achado da revisão final), e a validação com o Ollama mudou o leitor e o prompt depois de revisados.
+- Rodadas de validação com o modelo: v1 lia perguntas como "não é pedido"; v2 citava grupo demais e aceitou "desconto de 50%" no rótulo; v3 escreveu a descrição em chinês. Corrigidos no prompt (v4) e no leitor (rótulo estrito, descrição descartada, palavra a mais desfaz a citação). Erro residual registrado: cardiologia juntada ao grupo genérico de consulta quando o modelo omitiu a especialidade.
+- Limites aceitos: trava "uma classificação por vez" e consulta da fila da IA valem para o processo inteiro (seguranca 3); sem mesclar grupos provisórios; nomes de pessoa não são detectados no rótulo (a confirmação humana é a barreira); listas de sufixos fechadas (Public Suffix List completa no MEL-080).
+- Teste do QA-20 corrigido duas vezes: a janela nova do simulador cobria a anterior, e a troca de usuário recarregava a página com uma classificação em andamento. O segundo caso mostrou que o laço de "Agrupar agora" continuava depois de sair da tela; corrigido no painel com teste.

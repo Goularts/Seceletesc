@@ -447,21 +447,25 @@ export interface RegraLista {
 
 const FORMATO_DOMINIO = /^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
 
-export function problemaDominio(d: string, sufixos: readonly string[]): string | null {
+export function problemaDominio(d: string, sufixos: readonly string[], infra: readonly string[] = []): string | null {
   if (!d.trim()) return 'domínio vazio';
   if (d.length > 253 || !FORMATO_DOMINIO.test(d)) {
     return 'use só o nome do site, como exemplo.com.br: letras minúsculas sem acento, dígitos, hífen e pontos (sem https://, caminho, porta ou *)';
   }
   if (d.split('.').some((r) => r.startsWith('xn--'))) return 'domínio internacionalizado (xn--) não é aceito';
-  if (sufixos.includes(chaveAssunto(d).replace(/^\.+|\.+$/g, ''))) return 'sufixo público: liberaria qualquer site terminado nele';
+  const chave = chaveAssunto(d).replace(/^\.+|\.+$/g, '');
+  if (sufixos.includes(chave)) return 'sufixo público: liberaria qualquer site terminado nele';
+  if (infra.some((p) => chave === p || chave.endsWith(`.${p}`))) {
+    return 'endereço de infraestrutura compartilhada (armazenamento ou hospedagem de terceiros): liberaria conteúdo de qualquer pessoa';
+  }
   return null;
 }
 
-export function regraDominio(sufixos: readonly string[]): RegraLista {
+export function regraDominio(sufixos: readonly string[], infra: readonly string[] = []): RegraLista {
   return {
     normalizar: (v) => v.trim().toLowerCase(),
     chave: (v) => v.trim().toLowerCase().replace(/^\.+|\.+$/g, ''),
-    problema: (v) => problemaDominio(v, sufixos),
+    problema: (v) => problemaDominio(v, sufixos, infra),
   };
 }
 

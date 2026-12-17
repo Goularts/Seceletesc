@@ -94,7 +94,10 @@ public sealed class ServicoAgrupamento(NpgsqlDataSource dataSource, IClassificad
                     continue; // outra reserva venceu a corrida: nada é enviado ao modelo
                 }
 
-                var resposta = await ChamarAsync(r.Contexto, ct).ConfigureAwait(false);
+                // Mensagem retida na nova verificação de dados protegidos: nada vai ao modelo (revisão final, seguranca 6).
+                var resposta = r.Contexto.Mensagem.Length == 0
+                    ? RespostaMotor.Falhou(TipoFalhaMotor.Excecao, MetadadosMotor.Desconhecido)
+                    : await ChamarAsync(r.Contexto, ct).ConfigureAwait(false);
                 var ok = await GravarAsync(usuario, r, resposta, ct).ConfigureAwait(false);
                 if (ok)
                 {
@@ -146,7 +149,9 @@ public sealed class ServicoAgrupamento(NpgsqlDataSource dataSource, IClassificad
                 }
             }
 
-            await using (var teto = new NpgsqlCommand("select count(*) from classificacoes_solicitacao where tentada_em > now() - interval '24 hours'", c, tx))
+            // Teto por chamadas (cada tentativa grava um evento), não por solicitações (revisão final, seguranca 4).
+            await using (var teto = new NpgsqlCommand(
+                "select count(*) from eventos_historico where tipo = 'agrupamento_classificacao' and ocorrido_em > now() - interval '24 hours'", c, tx))
             {
                 if ((long)(await teto.ExecuteScalarAsync(t).ConfigureAwait(false))! >= TetoDiario)
                 {
@@ -287,7 +292,7 @@ public sealed class ServicoAgrupamento(NpgsqlDataSource dataSource, IClassificad
             (lida, recusa) = (null, "texto_retido");
         }
 
-        var falha = resposta.Falha?.ToString() ?? recusa;
+        var falha = r.Contexto.Mensagem.Length == 0 ? "texto_retido" : resposta.Falha?.ToString() ?? recusa;
         var motor = JsonSerializer.Serialize(Metadados(resposta.Metadados));
 
         return _executor.ExecutarAutenticadoAsync(usuario.TenantId, usuario.Credencial, async (c, tx, t) =>
@@ -463,7 +468,9 @@ public sealed class ServicoAgrupamento(NpgsqlDataSource dataSource, IClassificad
             }
 
             var pendentes = await ContarPendentesAsync(c, tx, t).ConfigureAwait(false);
-            await using var f = new NpgsqlCommand("select count(*) from classificacoes_solicitacao where situacao = 'falhou' and tentativas >= @max", c, tx);
+            // Reserva presa (pedido interrompido) na última tentativa também conta como sem classificação (seguranca 5).
+            await using var f = new NpgsqlCommand(
+                "select count(*) from classificacoes_solicitacao where tentativas >= @max and (situacao = 'falhou' or (situacao = 'reservada' and reservada_ate < now()))", c, tx);
             f.Parameters.AddWithValue("max", MaximoTentativas);
             var falhas = (int)(long)(await f.ExecuteScalarAsync(t).ConfigureAwait(false))!;
             return new PainelAgrupamento(grupos.OrderByDescending(g => g.Solicitacoes).ThenByDescending(g => g.UltimaEm).ToList(), pendentes, falhas, classificador.Disponivel);

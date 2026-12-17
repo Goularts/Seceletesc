@@ -52,6 +52,7 @@ function servidor(papel = 'Supervisor', rodadas: string[] = ['concluido']) {
     if (url === '/laboratorio/ambiente') return json(200, { laboratorio: true, motor: 'simulado', transporte: 'sem rede', aviso: 'dados inventados' });
     if (url === '/supervisao/laboratorio/sessao') return json(200, { usuario: USUARIO, empresa: EMPRESA, papel, limitacoes: [] });
     if (url === '/supervisao/agrupamento/executar') {
+      await new Promise((r) => setTimeout(r, 5)); // cada rodada leva tempo, como no servidor
       const s = rodadas[Math.min(rodada++, rodadas.length - 1)];
       return json(200, { situacao: s, classificadas: 2, falhas: 0, restantes: s === 'continua' ? 4 : 0 });
     }
@@ -104,9 +105,22 @@ describe('Solicitações agrupadas (QA-20)', () => {
   it('"Agrupar agora" repete enquanto houver rodada a continuar e informa a pausa pela fila da IA', async () => {
     const chamadas = await abrir('#/agrupamento', 'Administrador', ['continua', 'fila_ia']);
     await userEvent.click(await screen.findByRole('button', { name: 'Agrupar agora' }));
-    expect(await screen.findByTestId('situacao-agrupamento')).toHaveTextContent('o atendimento tem prioridade'.replace(/^o/, 'O'));
+    await vi.waitFor(() => expect(screen.getByTestId('situacao-agrupamento')).toHaveTextContent('O atendimento tem prioridade'));
     expect(chamadas.filter((c) => c.url === '/supervisao/agrupamento/executar')).toHaveLength(2);
     expect(screen.getByTestId('situacao-agrupamento')).toHaveTextContent('4 classificada(s)');
+  });
+
+  it('sair da tela durante o agrupamento encerra o laço (nada continua em segundo plano)', async () => {
+    // 200 rodadas "continua" e depois "concluido": sem o encerramento, o laço faria as 201 chamadas.
+    const chamadas = await abrir('#/agrupamento', 'Supervisor', [...Array<string>(200).fill('continua'), 'concluido']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Agrupar agora' }));
+    const executar = () => chamadas.filter((c) => c.url === '/supervisao/agrupamento/executar').length;
+    await vi.waitFor(() => expect(executar()).toBeGreaterThan(1));
+    window.location.hash = '#/conhecimento';
+    await screen.findByRole('link', { name: 'Conhecimento', current: 'page' });
+    const aoSair = executar();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(executar()).toBeLessThanOrEqual(aoSair + 1); // só o pedido que já estava em andamento
   });
 
   it('detalhe fixo na lateral: texto do cliente escapado, remover com confirmação, separar e confirmar', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useRecurso } from '../contexto';
 import type { DetalheGrupoSolicitacao, GrupoSolicitacao, PermissoesConhecimento, ResultadoAgrupamento, ResumoConhecimento, ResumoConversa } from '../api/tipos';
 import { Carregado, Mono, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
@@ -74,6 +74,8 @@ function BarraAgrupar({ aoTerminar }: { aoTerminar: () => void }) {
   const [ultimo, setUltimo] = useState<{ situacao: string; classificadas: number; falhas: number; restantes: number } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const parar = useRef(false);
+  // Sair da tela encerra o laço depois do pedido em andamento (que termina no servidor); nada continua em segundo plano.
+  useEffect(() => () => { parar.current = true; }, []);
 
   const agrupar = async () => {
     parar.current = false;
@@ -223,7 +225,7 @@ function DetalheCarregado({ d, conhecimentos, conversas, aoMudar }: {
           <label>Assunto principal (pode reescrever)
             <input value={rotuloConfirmar} maxLength={80} onChange={(e) => setRotuloConfirmar(e.target.value)} />
           </label>
-          <p className="nota">Só grupos confirmados por um humano são mostrados à IA nas próximas classificações deste número. Confirmar não aprova conhecimento.</p>
+          <p className="nota">Só grupos confirmados por um humano são mostrados à IA nas próximas classificações deste número. Antes de confirmar, confira que o assunto principal não tem nome de pessoa nem outro dado de cliente. Confirmar não aprova conhecimento.</p>
           <button type="submit" disabled={confirmar.ocupado}>{g.situacao === 'confirmado' ? 'Salvar assunto principal' : 'Confirmar grupo'}</button>
           <ResultadoAcao res={confirmar.res} okTexto="grupo confirmado" />
         </form>
@@ -247,7 +249,9 @@ function DetalheCarregado({ d, conhecimentos, conversas, aoMudar }: {
               })}
             </ul>
           )}
-        {!criando
+        {g.especifico && !conversas.some((c) => c.id === d.solicitacoes[0]?.conversaId && c.clienteId)
+          ? <p className="nota">Grupo de um único cliente, mas a conversa não está entre as que você pode ver agora: abra a conversa para criar o conhecimento no escopo do cliente.</p>
+          : !criando
           ? <button type="button" className="secundario" onClick={() => setCriando(true)}>Criar conhecimento a partir do grupo</button>
           : (
             <>
@@ -259,6 +263,7 @@ function DetalheCarregado({ d, conhecimentos, conversas, aoMudar }: {
                 inicial={inicial}
                 aoCriado={(item) => { void vincular.rodar(item).then(() => { setCriando(false); navegar('agrupamento', g.id); }); }}
               />
+              {g.especifico && <p className="nota">Este grupo é de um único cliente: mantenha a abrangência "Um cliente em um ID controle".</p>}
               <p className="nota">O conteúdo é escrito por você. O texto dos clientes não é copiado. A configuração entra em revisão e só é usada depois de aprovada.</p>
               <button type="button" className="link" onClick={() => setCriando(false)}>cancelar</button>
             </>

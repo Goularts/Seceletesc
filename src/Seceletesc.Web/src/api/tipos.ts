@@ -343,6 +343,8 @@ export interface PisoPolitica {
   termosCompromissoPadrao: string[];
   /** QA-17: sufixos públicos que não podem ser liberados (mesma lista do backend; ausente em servidor antigo). */
   sufixosPublicos?: string[];
+  /** Recusados também com qualquer subdomínio (armazenamento e hospedagem de terceiros). */
+  infraestruturaCompartilhada?: string[];
 }
 
 /** Cadastro da empresa (QA-01, decisão 60). Nada daqui vai à IA como conhecimento. */
