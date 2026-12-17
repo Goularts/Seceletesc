@@ -177,6 +177,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-085 | Detalhe do Conhecimento: conteúdo e orientações × detalhes administrativos | CON | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-24 (2026-12-17) |
 | MEL-086 | Orientações de resposta incrementais por conhecimento | CON | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-25 (2026-12-17), decisão 81 a |
 | MEL-087 | Pacote de transferência técnica por lote (handoff para outro agente) | GOV | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-26 (2026-12-17) |
+| MEL-088 | Continuidade entre agentes: entrada universal, estado operacional, mapa técnico, protocolo e prompt de retomada | GOV | Aguardando homologação (`docs/continuidade-agentes`) | P1 | P-CONT (2026-12-17) |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -944,6 +945,20 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
   - a memória do Ruflo tem 291 entradas: cópias do Git, 38 resultados de testes (cerca de 380 bytes cada), 8 registros de marcos com resumo técnico e 1 da prova. Nenhuma conversa nem dado pessoal;
   - a cópia local dos pedidos usada na auditoria ficou numa pasta temporária fora do repositório.
 
+**MEL-088: continuidade entre agentes (P-CONT)**
+- Origem: pedido do Victor "Continuidade entre agentes e independência de contexto" (2026-12-17), com prioridade máxima, antes de qualquer lote novo.
+- Solicitação (sanitizada): poder alternar entre Claude Code, Codex, Grok ou outro agente, inclusive no limite de uso, sem perder decisões, progresso nem contexto. O Git é a fonte persistente. Os documentos são:
+  - ponto de entrada universal (`docs/CONTEXTO-PARA-AGENTES.md`);
+  - estado operacional verificado (`docs/desenvolvimento/ESTADO-ATUAL.md`), que distingue implementado, testado, homologado e integrado;
+  - mapa técnico por domínio (`MAPA-TECNICO.md`);
+  - protocolo de troca com checkpoints no repositório (`PROTOCOLO-HANDOFF.md`);
+  - prompt universal (`PROMPT-RETOMADA.md`).
+
+  Leitura em camadas, sem repetir regras nem copiar conversas. Atualização incremental ao fim de cada entrega (G14). Sem agente, serviço ou banco novos; Ruflo e ferramentas são só complemento. Teste real de transferência obrigatório.
+- Complementa o MEL-087, que é o pacote de um lote só, e o MEL-067 (registros desatualizados).
+- Relacionadas: MEL-065, MEL-068 e decisão 72 (sem transcrições).
+- Teste de transferência (2026-12-17): agente novo, sem este histórico, do mesmo fornecedor (Claude), porque nem Codex nem Grok estão instalados na máquina. Resultado no `ESTADO-ATUAL.md`, seção 8, e nas evidências do PR. Falta o teste entre fornecedores diferentes.
+
 ## 8. Agrupamento e sequência sugerida
 
 A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
@@ -1067,6 +1082,7 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - MEL-082: remover o código do agrupamento do lote 04 (`ServicoAgrupamento`, classificador do Ollama) depois da homologação, sem apagar os dados;
   - MEL-084: ler o painel do agrupamento numa transação só e reconhecer "regra geral × exceção";
   - MEL-086: trocar a busca por texto do teste de natureza por verificação mais forte.
+- 2026-12-17 (P-CONT): MEL-088 novo. Complementa o MEL-087 (pacote por lote) com a estrutura permanente de continuidade; sem duplicidade. Regra G14 acrescentada à governança.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 

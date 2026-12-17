@@ -50,7 +50,8 @@ Melhorias: MEL-nnn, MEL-nnn | nenhuma
 
 ## 8. Evidências
 
-<!-- Testes do portão (contagem), CI, demonstração, registro de revisão: docs/desenvolvimento/revisoes/<arquivo>.md -->
+<!-- Testes do portão (contagem), CI, demonstração, registro de revisão: docs/desenvolvimento/revisoes/<arquivo>.md.
+     Ao concluir: docs/desenvolvimento/ESTADO-ATUAL.md atualizado (G14). -->
 
 ## 9. Problemas e retrabalho
 

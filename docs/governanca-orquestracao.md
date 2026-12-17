@@ -21,6 +21,7 @@ G10. Conclusão exige evidência verificável. Antes do PR: testes do portão ap
 G11. Ao Victor só vão as decisões que dependem de autoridade humana (seção 4), consolidadas, com contexto, opções e recomendação.
 G12. As etapas são proporcionais ao risco (seção 3): mudança pequena não carrega a burocracia de um marco.
 G13. Todo pedido de evolução do produto é confrontado com o backlog de melhorias (`docs/desenvolvimento/backlog-melhorias.md`) antes de virar implementação: duplicado é vinculado, complemento é acrescentado com a origem, conflito é registrado. O backlog é atualizado ao planejar, ao implementar, ao concluir e ao homologar, e nenhum registro é apagado (concluído, incorporado, superado ou adiado continua no arquivo). O backlog versionado é a referência; a memória do Ruflo é só cópia para busca. Melhoria relacionada não é obrigatória no mesmo marco: cada uma avança quando as dependências que ela efetivamente precisa estão atendidas.
+G14. A continuidade entre agentes fica no repositório, não na memória de um modelo, no histórico de uma conversa ou no Ruflo. Ao concluir uma entrega (lote, PR, marco) e nos checkpoints durante o trabalho, o agente atualiza `docs/desenvolvimento/ESTADO-ATUAL.md` de forma incremental e só com o que foi verificado. O `docs/desenvolvimento/MAPA-TECNICO.md` muda só quando a arquitetura muda. Procedimento: `docs/desenvolvimento/PROTOCOLO-HANDOFF.md`; entrada para qualquer ferramenta: `docs/CONTEXTO-PARA-AGENTES.md` e `docs/desenvolvimento/PROMPT-RETOMADA.md`.
 
 ## 2. Fontes e onde cada coisa fica
 
@@ -33,6 +34,7 @@ G13. Todo pedido de evolução do produto é confrontado com o backlog de melhor
 | Regressões | `docs/desenvolvimento/regressoes.md` |
 | Retrabalho e correção do processo | `docs/desenvolvimento/retrabalho.md` |
 | Áreas, regras e revisores por arquivo | `docs/desenvolvimento/mapa-impacto.json` |
+| Estado operacional do trabalho e checkpoints de troca de agente | `docs/desenvolvimento/ESTADO-ATUAL.md` (protocolo em `PROTOCOLO-HANDOFF.md`) |
 | Melhorias pedidas (situação, homologação, prioridade, duplicidades) | `docs/desenvolvimento/backlog-melhorias.md` (procedimento na seção 1 do próprio arquivo) |
 
 A memória do Ruflo guarda cópias para busca por significado (namespaces `decisoes`, `invariantes`, `regressoes`, `governanca`, `pendencias`, `retrabalho`, `melhorias`) e o ciclo de cada marco (namespace `marcos` e tarefas do Ruflo).

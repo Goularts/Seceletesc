@@ -1,5 +1,7 @@
 # Instruções para Agentes
 
+**Começo rápido (qualquer ferramenta):** `docs/CONTEXTO-PARA-AGENTES.md` (o que é o projeto e como trabalhar), `docs/desenvolvimento/ESTADO-ATUAL.md` (onde o trabalho está) e `docs/desenvolvimento/PROTOCOLO-HANDOFF.md` (como retomar e como deixar checkpoint). O estado vive no Git, não na memória de um agente: atualize o `ESTADO-ATUAL.md` ao fim de cada entrega e nos checkpoints.
+
 Antes de trabalhar neste repositório, leia:
 
 1. `docs/project-context.md`
