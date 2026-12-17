@@ -21,6 +21,7 @@ G10. Conclusão exige evidência verificável. Antes do PR: testes do portão ap
 G11. Ao Victor só vão as decisões que dependem de autoridade humana (seção 4), consolidadas, com contexto, opções e recomendação.
 G12. As etapas são proporcionais ao risco (seção 3): mudança pequena não carrega a burocracia de um marco.
 G13. Todo pedido de evolução do produto é confrontado com o backlog de melhorias (`docs/desenvolvimento/backlog-melhorias.md`) antes de virar implementação: duplicado é vinculado, complemento é acrescentado com a origem, conflito é registrado. O backlog é atualizado ao planejar, ao implementar, ao concluir e ao homologar, e nenhum registro é apagado (concluído, incorporado, superado ou adiado continua no arquivo). O backlog versionado é a referência; a memória do Ruflo é só cópia para busca. Melhoria relacionada não é obrigatória no mesmo marco: cada uma avança quando as dependências que ela efetivamente precisa estão atendidas.
+G14. A continuidade entre agentes fica no repositório, não na memória de um modelo, no histórico de uma conversa ou no Ruflo. Ao concluir uma entrega (lote, PR, marco) e nos checkpoints durante o trabalho, o agente atualiza `docs/desenvolvimento/ESTADO-ATUAL.md` de forma incremental e só com o que foi verificado. O `docs/desenvolvimento/MAPA-TECNICO.md` muda só quando a arquitetura muda. Procedimento: `docs/desenvolvimento/PROTOCOLO-HANDOFF.md`; entrada para qualquer ferramenta: `docs/CONTEXTO-PARA-AGENTES.md` e `docs/desenvolvimento/PROMPT-RETOMADA.md`.
 
 ## 2. Fontes e onde cada coisa fica
 
@@ -33,6 +34,7 @@ G13. Todo pedido de evolução do produto é confrontado com o backlog de melhor
 | Regressões | `docs/desenvolvimento/regressoes.md` |
 | Retrabalho e correção do processo | `docs/desenvolvimento/retrabalho.md` |
 | Áreas, regras e revisores por arquivo | `docs/desenvolvimento/mapa-impacto.json` |
+| Estado operacional do trabalho e checkpoints de troca de agente | `docs/desenvolvimento/ESTADO-ATUAL.md` (protocolo em `PROTOCOLO-HANDOFF.md`) |
 | Melhorias pedidas (situação, homologação, prioridade, duplicidades) | `docs/desenvolvimento/backlog-melhorias.md` (procedimento na seção 1 do próprio arquivo) |
 
 A memória do Ruflo guarda cópias para busca por significado (namespaces `decisoes`, `invariantes`, `regressoes`, `governanca`, `pendencias`, `retrabalho`, `melhorias`) e o ciclo de cada marco (namespace `marcos` e tarefas do Ruflo).
@@ -91,7 +93,8 @@ Esta é a única lista do que precisa de confirmação no desenvolvimento (`qual
 - alteração em produção;
 - uso de credenciais reais;
 - revogação de acessos;
-- mudança nas invariantes do projeto.
+- mudança nas invariantes do projeto;
+- recriar o banco do laboratório durante o QA, contratar ou usar serviço pago, force push, reescrita de histórico e exclusão de branches (decisão 82).
 
 Uma autorização vale para a operação pedida, não para as seguintes.
 
@@ -100,6 +103,8 @@ Uma autorização vale para a operação pedida, não para as seguintes.
 | Id | Data | Quem executa | O que cobre | Condições (todas, antes de cada operação) | Como é aplicada |
 |---|---|---|---|---|---|
 | D-LAB-1 | 2026-12-03 (decisão 55, Q-F5-0) | só `node ferramentas\laboratorio\laboratorio.cjs` | conectar contas fictícias, registrar credenciais fictícias, autorizar e habilitar números fictícios, ligar o envio geral só no servidor do laboratório, criar, recriar e preparar o banco do laboratório, preparar dados de simulação | ambiente `Laboratorio`; banco `seceletesc_lab`; marcador do banco igual ao da instância registrada em `.local/laboratorio/instancia.json` (contêiner, host de loopback, porta); prefixo `lab-` em números e contas, gerado pela própria ferramenta; credencial fictícia gerada pela ferramenta; servidor do laboratório com transporte sem rede e escuta só em loopback; segredos gerados em `.local/laboratorio` | o portão (`autorizacao.cjs`) reconhece só esse comando, sozinho na linha, como delegado e registra o uso; qualquer outra operação sensível no mesmo comando continua pedindo confirmação. A ferramenta confere as condições antes de cada operação e para na primeira que falhar. Testes positivos e negativos no portão e na ferramenta |
+
+Decisão 82 (2026-12-17): durante o QA, `recriar` sai da D-LAB-1 e passa a exigir autorização a cada vez; `preparar` continua delegado.
 
 Fora do escopo de uma delegação, tudo acima continua valendo. Delegação não se estende por analogia a outros comandos nem a ambientes reais.
 

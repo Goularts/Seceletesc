@@ -14,7 +14,9 @@ Plataforma de atendimento inteligente por WhatsApp com supervisão humana e conh
 
 ## Para começar
 
-- Estado real do projeto (o que funciona e o que não): [`docs/setup/estado-do-projeto.md`](docs/setup/estado-do-projeto.md)
+- Agentes de programação (Claude Code, Codex, Grok): [`docs/CONTEXTO-PARA-AGENTES.md`](docs/CONTEXTO-PARA-AGENTES.md) e o prompt de retomada [`docs/desenvolvimento/PROMPT-RETOMADA.md`](docs/desenvolvimento/PROMPT-RETOMADA.md)
+- Estado atual do trabalho (branch, PRs, homologação, próxima ação): [`docs/desenvolvimento/ESTADO-ATUAL.md`](docs/desenvolvimento/ESTADO-ATUAL.md)
+- Retrato histórico de 2026-11-25 e 2026-12-14: [`docs/setup/estado-do-projeto.md`](docs/setup/estado-do-projeto.md)
 - O que depende do administrador: [`docs/setup/GUIA-ADMINISTRADOR.md`](docs/setup/GUIA-ADMINISTRADOR.md)
 - Portão de mudanças (Ruflo + Git + testes): [`docs/desenvolvimento/portao.md`](docs/desenvolvimento/portao.md)
 
@@ -34,7 +36,7 @@ Sobe o banco, aplica as migrações, cria uma empresa de demonstração, sobe a 
 dotnet test
 ```
 
-Pelo portão (grava o resultado para a verificação de fim de tarefa): `node ferramentas\portao	estar.cjs`.
+Pelo portão (grava o resultado para a verificação de fim de tarefa): `node ferramentas\portao\testar.cjs`.
 
 ## Banco local (CMD)
 

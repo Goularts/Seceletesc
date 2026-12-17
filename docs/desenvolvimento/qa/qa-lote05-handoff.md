@@ -1,5 +1,7 @@
 # QA Lote 05: pacote de transferência (QA-26)
 
+> Pacote específico do lote 05. A entrada permanente para qualquer agente é `docs/CONTEXTO-PARA-AGENTES.md`, com o estado em `docs/desenvolvimento/ESTADO-ATUAL.md` (MEL-088).
+
 Para quem continua o trabalho (Claude Code, Codex, Grok ou outro agente). Escrito em 2026-12-17, ao fim da implementação do lote 05. Não contém conversas, telefones, chaves nem segredos (decisão 72). Os caminhos foram conferidos no repositório nesta data; confira de novo antes de editar.
 
 ## Resumo executivo (cole como primeira mensagem)
