@@ -68,6 +68,18 @@ REV é status, não classificação.
 - **PUB** pode não ter expiração, mas sempre pode ser revisada e revogada.
 - Informação **confidencial** (INT, CLI, NEG, RES) não é reproduzida fora das permissões definidas.
 - **Permissões comerciais** (decisão do Victor, 2026-11-25): o agente é uma secretária de atendimento, não um agente comercial. Negociações, descontos, propostas especiais e exceções comerciais não são oferecidos autonomamente. Só o administrador aprova conhecimento NEG, EXC, RES ou CLI e altera a política que libera essas categorias. Mesmo com autorização do administrador, NEG e EXC só valem para um cliente ou atendimento definido e com validade. O que estiver fora das permissões vai para o atendimento humano.
+- **Orientações de resposta** (decisão 81 a, 2026-12-17). São instruções de como responder, vinculadas a um único conhecimento factual da mesma empresa. Não são fato nem fonte e não podem ser citadas como fonte. Não se confundem com a orientação interna dada no atendimento (`operacao-chatbot.md`, seção 2), que continua entrando como sugestão de conhecimento factual. Regras:
+  - Seguem o ciclo da seção 2: nascem em revisão (REV), toda edição gera versão, só valem aprovadas e vigentes, e rejeitada ou revogada é final. Só pessoas as criam; a IA não sugere orientações.
+  - Quem pode aprovar o conhecimento a que a orientação pertence também a aprova e revoga: supervisor para PUB, INT e TMP; administrador para NEG, EXC, RES e CLI. O atendente só sugere. A revogação pelo supervisor vale só para orientações, como exceção à tabela da seção 3a.
+  - Herdam o assunto, o escopo e as classificações da versão vigente aprovada do conhecimento e têm validade menor ou igual à dele. Nunca valem além dele.
+  - Deixam de ser usadas quando o conhecimento fica inelegível (revogado, expirado, fora do escopo ou superado) ou quando muda de escopo, classificação ou validade. Voltam só com nova aprovação de quem tem permissão para a classificação nova.
+  - Vão à IA só junto do conhecimento elegível naquela conversa, como instrução, nunca como fato.
+  - Não alteram a autonomia do assunto, a política, o piso, os tipos de resposta e seus limites, os dados protegidos, as permissões comerciais, o aviso de encaminhamento nem a aprovação de conhecimento. A restrição superior sempre prevalece, e o backend valida o envio.
+  - Têm as mesmas recusas de conteúdo do conhecimento. Também é recusada a orientação que:
+    - mande pedir dado vetado no esclarecimento;
+    - contenha termo de compromisso;
+    - traga valor, prazo, data, horário, link, telefone ou e-mail, porque instrução não é fato.
+  - Quem não vê o conhecimento não vê as orientações dele.
 - **Dados pessoais não viram conhecimento** (decisão do Victor, 2026-11-25). Nenhum dado pessoal é promovido a conhecimento, nem por sugestão, orientação, edição ou aprovação. E-mail só entra em conhecimento se for um endereço institucional autorizado, listado na política da empresa; qualquer outro e-mail é tratado como pessoal e recusado. Endereço institucional da empresa pode ser conhecimento público aprovado (decisão do Victor, 2026-11-25): só os CEPs listados como institucionais na política. Endereço particular de cliente é dado protegido e nunca entra em conhecimento.
 
 ## 3a. Papéis humanos
@@ -77,7 +89,7 @@ Decisão do Victor (2026-11-25). Toda autorização é validada pelo backend; o 
 | Papel | Pode | Não pode |
 |---|---|---|
 | **Atendente** | ver as conversas atribuídas a ele e a fila de atendimentos disponíveis; ver o resumo (telefone parcialmente oculto) das conversas sinalizadas não atribuídas (decisões 42 e 53); marcar como vistas as mensagens sinalizadas das conversas atribuídas a ele (decisão 52); pegar um atendimento da fila; assumir e responder os atendimentos atribuídos a ele; registrar orientações e sugestões de conhecimento; consultar a política vigente da própria empresa (decisão 73) | ver conversas atribuídas a outros; ver o conteúdo de conversa sinalizada não atribuída ou assumi-la fora da fila; aprovar conhecimento; alterar ou publicar a política; liberar a conversa para a IA; encerrar pendências de retomada |
-| **Supervisor** | o que o atendente faz, em todas as conversas da empresa; gerenciar a fila (atribuir, reatribuir, retirar); liberar conversas e encerrar pendências de retomada; revisar, editar, classificar e rejeitar sugestões; aprovar conhecimento operacional comum (PUB, INT, TMP) | aprovar NEG, EXC, RES ou CLI; revogar; alterar ou publicar a política |
+| **Supervisor** | o que o atendente faz, em todas as conversas da empresa; gerenciar a fila (atribuir, reatribuir, retirar); liberar conversas e encerrar pendências de retomada; revisar, editar, classificar e rejeitar sugestões; aprovar conhecimento operacional comum (PUB, INT, TMP); aprovar e revogar orientações de resposta de conhecimento PUB, INT ou TMP (decisão 81 a) | aprovar NEG, EXC, RES ou CLI; revogar conhecimento factual; alterar ou publicar a política |
 | **Administrador** | o que o supervisor faz; gerenciar usuários, papéis e a política; ver os eventos operacionais da conta do WhatsApp da empresa e os eventos de cliente que não entraram na conversa (decisões 50 e 51); aprovar conhecimento de maior risco; revogar conhecimento publicado; definir permissões e restrições | dispensar auditoria, isolamento de dados ou aprovação humana obrigatória |
 
 ### Visibilidade (menor privilégio)
