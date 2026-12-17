@@ -341,6 +341,8 @@ export interface PoliticaPublicada {
 export interface PisoPolitica {
   classificacoesNuncaAutomaticas: string[];
   termosCompromissoPadrao: string[];
+  /** QA-17: sufixos públicos que não podem ser liberados (mesma lista do backend; ausente em servidor antigo). */
+  sufixosPublicos?: string[];
 }
 
 /** Cadastro da empresa (QA-01, decisão 60). Nada daqui vai à IA como conhecimento. */

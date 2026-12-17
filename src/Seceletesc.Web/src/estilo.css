@@ -395,3 +395,41 @@ button:not(.secundario):not(.link):not(.botao-ajuda):not(.etiqueta):not(.aba) { 
 @media (max-width: 760px) {
   .quadro-supervisao, .quadro-supervisao.ajustada { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* QA Lote 04, QA-17: listas da política como etiquetas, uma categoria por bloco. */
+.grade-listas { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-top: 10px; }
+.lista-etiquetas { border: 1px solid var(--borda); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.titulo-com-ajuda { display: flex; align-items: center; gap: 8px; }
+.titulo-com-ajuda h3 { margin: 0; }
+.titulo-com-ajuda .nota { margin-left: auto; }
+.etiqueta-invalida { border-color: var(--falha); color: #ffc9c9; }
+.etiqueta-motivo { font-size: 11px; color: var(--texto-fraco); }
+.etiqueta-invalida .etiqueta-motivo { color: #ff9e9e; }
+.etiqueta-fixa { cursor: default; opacity: .85; border-style: dashed; }
+.linha-entrada { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.linha-entrada .campo-bloco { flex: 1 1 200px; margin: 0; }
+.etiqueta-detalhe { border-top: 1px solid var(--borda); padding-top: 8px; }
+.termos-padrao { margin: 6px 0; }
+.termos-padrao .etiquetas { margin-top: 6px; }
+
+/* QA-18: prazos em grade, com unidade ao lado do campo e limites à vista. */
+.grade-prazos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.campo-prazo { border: 1px solid var(--borda); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.campo-prazo.campo-invalido { border-color: var(--falha); }
+.rotulo-prazo { font-weight: 600; color: var(--texto-rotulo); }
+.entrada-unidade { display: flex; align-items: center; gap: 8px; }
+.entrada-unidade input { width: 120px; }
+.unidade { color: var(--texto-fraco); }
+
+/* QA Lote 04, QA-19 e QA-21: tabela consolidada do Conhecimento e painel lateral que acompanha a rolagem. */
+.grade-conhecimento { grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr); }
+.conhecimento-lateral { position: sticky; top: 36px; max-height: calc(100vh - 50px); overflow-y: auto; overscroll-behavior: contain; }
+.filtros-conhecimento { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.filtros-conhecimento .campo-bloco { margin: 0; }
+.cabecalho-ordenavel { background: none; border: none; color: inherit; font: inherit; font-weight: 600; padding: 0; cursor: pointer; }
+.tabela-conhecimento tr.selecionada td { background: #0a1a2c; }
+.paginacao { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+@media (max-width: 1100px) {
+  .grade-conhecimento { grid-template-columns: 1fr; }
+  .conhecimento-lateral { position: static; max-height: none; overflow: visible; }
+}

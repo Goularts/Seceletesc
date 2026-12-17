@@ -163,6 +163,8 @@ public static class EndpointsSupervisao
             {
                 classificacoesNuncaAutomaticas = PoliticaTenant.ClassificacoesNuncaAutomaticas.Select(c => c.ToString()).Order(StringComparer.Ordinal),
                 termosCompromissoPadrao = PoliticaTenant.TermosCompromissoPadrao,
+                // QA-17: a tela confere os domínios com a mesma lista do backend (fonte única).
+                sufixosPublicos = RegrasListasPolitica.SufixosPublicos.Order(StringComparer.Ordinal),
             });
         });
 

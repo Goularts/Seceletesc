@@ -30,7 +30,7 @@ function servidor(papel: string, opcoes: { politica?: Resposta; puts?: Resposta[
     chamadas.push({ url, metodo, corpo: init?.body ? JSON.parse(init.body as string) : undefined });
     if (url === '/laboratorio/ambiente') return json(200, { laboratorio: true, motor: 'simulado', transporte: 'sem rede', aviso: 'dados inventados' });
     if (url === '/supervisao/laboratorio/sessao') return json(200, { usuario: USUARIO, empresa: EMPRESA, papel, limitacoes: [] });
-    if (url === '/supervisao/politica/piso') return json(200, { classificacoesNuncaAutomaticas: ['Interno', 'Restrito'], termosCompromissoPadrao: ['garantido', 'amanha'] });
+    if (url === '/supervisao/politica/piso') return json(200, { classificacoesNuncaAutomaticas: ['Interno', 'Restrito'], termosCompromissoPadrao: ['garantido', 'amanha'], sufixosPublicos: ['com.br', 'github.io'] });
     if (url === '/supervisao/politica' && metodo === 'GET') {
       // Depois do 409, a versão nova traz uma mudança de outro administrador.
       const conteudo = versao === 5 ? { ...VIGENTE, assuntosExigemHumano: ['boletos'] } : VIGENTE;
@@ -67,6 +67,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.location.hash = '';
 });
+
+const VIGENTE_LISTAS = { ...VIGENTE, termosCompromisso: ['reembolso'], emailsInstitucionais: ['contato@clinica.com.br'], cepsInstitucionais: ['01310100'], dominiosPermitidos: ['clinica.com.br'] };
 
 async function abrir(papelGuardado: string) {
   salvarPerfil({ usuario: USUARIO, empresa: EMPRESA, papel: papelGuardado, nome: 'Perfil', chave: CHAVE });
@@ -385,6 +387,119 @@ describe('Políticas', () => {
     await u.click(screen.getByRole('button', { name: 'Publicar como v1' }));
     await screen.findByText(/publicada pelo backend como v1/);
     expect(chamadas.find((c) => c.metodo === 'PUT')!.corpo).toEqual({ versaoEsperada: 0, conteudo: {} });
+  });
+});
+
+describe('Termos, contatos e links como etiquetas (QA-17) e Fila e prazos (QA-18)', () => {
+  const abrirComListas = async () => {
+    const chamadas = servidor('Administrador', { politica: { status: 200, corpo: { versao: 3, conteudo: VIGENTE_LISTAS } } });
+    await abrir('Administrador');
+    await screen.findByTestId('lista-dominios');
+    return chamadas;
+  };
+
+  it('quatro categorias separadas, com os registros como etiquetas e o CEP legível', async () => {
+    await abrirComListas();
+    const termos = screen.getByTestId('lista-termos');
+    expect(within(termos).getByRole('button', { name: /reembolso/ })).toBeInTheDocument();
+    expect(within(screen.getByTestId('lista-emails')).getByRole('button', { name: /contato@clinica\.com\.br/ })).toBeInTheDocument();
+    expect(within(screen.getByTestId('lista-ceps')).getByRole('button', { name: /01310-100/ })).toBeInTheDocument();
+    expect(within(screen.getByTestId('lista-dominios')).getByRole('button', { name: /clinica\.com\.br/ })).toBeInTheDocument();
+    // nenhuma lista mistura categorias
+    expect(within(termos).queryByText(/@/)).toBeNull();
+  });
+
+  it('adiciona, recusa duplicado e inválido com o motivo, edita e remove com confirmação; publica nos mesmos campos', async () => {
+    const chamadas = await abrirComListas();
+    const u = userEvent.setup();
+    const dom = screen.getByTestId('lista-dominios');
+    const entrada = within(dom).getByLabelText('Novo domínio');
+    await u.type(entrada, 'com.br{Enter}');
+    expect(within(dom).getByRole('alert')).toHaveTextContent('sufixo público');
+    await u.clear(entrada);
+    await u.type(entrada, 'https://agenda.clinica.com.br/x{Enter}');
+    expect(within(dom).getByRole('alert')).toHaveTextContent('só o nome do site');
+    await u.clear(entrada);
+    await u.type(entrada, 'CLINICA.com.br{Enter}');
+    expect(within(dom).getByRole('alert')).toHaveTextContent('já está na lista');
+    await u.clear(entrada);
+    await u.type(entrada, 'agenda-aurora.com.br{Enter}');
+    expect(within(dom).getByRole('button', { name: /agenda-aurora\.com\.br/ })).toBeInTheDocument();
+
+    const ceps = screen.getByTestId('lista-ceps');
+    await u.type(within(ceps).getByLabelText('Novo CEP'), '04538-133{Enter}');
+    expect(within(ceps).getByRole('button', { name: /04538-133/ })).toBeInTheDocument();
+    await u.type(within(ceps).getByLabelText('Novo CEP'), '123{Enter}');
+    expect(within(ceps).getByRole('alert')).toHaveTextContent('8 dígitos');
+
+    const emails = screen.getByTestId('lista-emails');
+    await u.type(within(emails).getByLabelText('Novo e-mail'), 'atendimento@gmail.com{Enter}');
+    expect(within(emails).getByRole('button', { name: /atendimento@gmail\.com/ })).toHaveTextContent('provedor gratuito');
+
+    // editar o termo
+    const termos = screen.getByTestId('lista-termos');
+    await u.click(within(termos).getByRole('button', { name: /reembolso/ }));
+    const edicao = within(termos).getByLabelText('Editar registro');
+    await u.clear(edicao);
+    await u.type(edicao, 'reembolso integral');
+    await u.click(within(termos).getByRole('button', { name: 'Salvar alteração' }));
+    expect(within(termos).getByRole('button', { name: /reembolso integral/ })).toBeInTheDocument();
+
+    // remover dois domínios com Ctrl + clique, só depois de confirmar
+    await u.click(within(dom).getByRole('button', { name: /agenda-aurora/ }));
+    await u.keyboard('{Control>}');
+    await u.click(within(dom).getByRole('button', { name: /^clinica\.com\.br/ }));
+    await u.keyboard('{/Control}');
+    await u.click(within(dom).getByRole('button', { name: 'Remover selecionados' }));
+    expect(within(dom).getByRole('button', { name: /agenda-aurora/ })).toBeInTheDocument();
+    await u.click(within(dom).getByRole('button', { name: 'Confirmar remoção' }));
+    expect(within(dom).queryByRole('button', { name: /agenda-aurora/ })).toBeNull();
+    expect(within(dom).getByText('nenhum registro')).toBeInTheDocument();
+
+    await u.click(screen.getByRole('button', { name: 'Revisar e publicar' }));
+    await u.click(screen.getByRole('button', { name: 'Publicar como v4' }));
+    await screen.findByText(/publicada pelo backend como v4/);
+    const put = chamadas.find((c) => c.metodo === 'PUT')!.corpo as { conteudo: Record<string, unknown> };
+    expect(put.conteudo).toMatchObject({
+      termosCompromisso: ['reembolso integral'],
+      emailsInstitucionais: ['atendimento@gmail.com', 'contato@clinica.com.br'],
+      cepsInstitucionais: ['01310100', '04538133'],
+      dominiosPermitidos: [],
+    });
+  });
+
+  it('registro inválido já gravado aparece destacado com o motivo e impede publicar', async () => {
+    servidor('Administrador', { politica: { status: 200, corpo: { versao: 3, conteudo: { ...VIGENTE_LISTAS, dominiosPermitidos: ['com.br'] } } } });
+    await abrir('Administrador');
+    const dom = await screen.findByTestId('lista-dominios');
+    expect(within(dom).getByRole('button', { name: /com\.br/ })).toHaveTextContent('inválido: sufixo público');
+    expect(screen.getByText(/há registro inválido/)).toBeInTheDocument();
+  });
+
+  it('termos padrão aparecem à parte, sem edição; termo adicional igual ao padrão é avisado', async () => {
+    await abrirComListas();
+    const u = userEvent.setup();
+    const termos = screen.getByTestId('lista-termos');
+    await u.type(within(termos).getByLabelText('Novo termo'), 'Garantido{Enter}');
+    expect(within(termos).getByRole('button', { name: /Garantido/ })).toHaveTextContent('já é termo padrão');
+    expect(screen.getByText(/não podem ser removidos nem editados/)).toBeInTheDocument();
+  });
+
+  it('QA-18: prazos com unidade, limites, valor publicado e ajuda com o comportamento real', async () => {
+    await abrirComListas();
+    const u = userEvent.setup();
+    const aviso = screen.getByLabelText('Aviso de atraso na fila');
+    expect(aviso).toHaveValue(5);
+    expect(screen.getByText(/de 1 a 1440 minutos · publicado: 5 minutos/)).toBeInTheDocument();
+    expect(screen.getByText(/de 30 a 3600 segundos · publicado: 300 segundos/)).toBeInTheDocument();
+    await u.hover(screen.getByRole('button', { name: 'ajuda: Aviso de atraso na fila' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('não avisa o cliente, não transfere');
+    await u.unhover(screen.getByRole('button', { name: 'ajuda: Aviso de atraso na fila' }));
+    await u.hover(screen.getByRole('button', { name: 'ajuda: Validade da mensagem automática' }));
+    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('não muda as respostas que já estão na fila'));
+    await u.clear(aviso);
+    await u.type(aviso, '5000');
+    expect(screen.getByText('Use um número inteiro de 1 a 1440 minutos.')).toBeInTheDocument();
   });
 });
 
