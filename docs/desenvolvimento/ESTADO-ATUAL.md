@@ -21,7 +21,7 @@ Se divergirem, corrija este arquivo e registre a divergência na seção 8.
 | Branch de trabalho | `docs/continuidade-agentes` (só documentos, MEL-088), criada a partir de `feat/qa-lote05` (`cafc50c`), com PR em rascunho para `feat/qa-lote05` (seção 2). Não precisa de plano de marco nem de base do portão, porque não altera `src/` |
 | Último código | `feat/qa-lote05`, commit `cafc50c` (QA Lote 05) |
 | `master` | `979d487`, merge do PR #15 (M2) em 2026-12-03. Nada depois disso foi integrado |
-| Pilha | cada PR aponta para o anterior: `master` ← #16 ← #17 ← #18 ← #19 ← #20 ← #21 ← #22 ← #23 ← #24 ← PR da continuidade. O merge precisa seguir essa ordem, com autorização |
+| Pilha | cada PR aponta para o anterior: `master` ← #16 ← #17 ← #18 ← #19 ← #20 ← #21 ← #22 ← #23 ← #24 ← #25 (continuidade). O merge precisa seguir essa ordem, com autorização |
 | Base local do portão | `git config branch.feat/qa-lote05.portao-base feat/qa-lote04` (MEL-067). Toda branch nova com `src/` precisa da sua base configurada e da linha `Base:` no plano |
 | Alterações locais não commitadas | nenhuma, nem em `feat/qa-lote05` nem em `docs/continuidade-agentes` (conferir com `git status`) |
 
@@ -40,7 +40,7 @@ Todos abertos, sem merge e com os três checks do CI verdes (conferido em 2026-1
 | #22 | `feat/qa-lote03` → #21 | QA Lote 03 (0018) | sim |
 | #23 | `feat/qa-lote04` → #22 | QA Lote 04 (0019) | sim |
 | #24 | `feat/qa-lote05` → #23 | QA Lote 05 (0020) | sim |
-| (a abrir) | `docs/continuidade-agentes` → #24 | estrutura de continuidade entre agentes (só documentos) | sim |
+| #25 | `docs/continuidade-agentes` → #24 | estrutura de continuidade entre agentes (só documentos) | sim |
 
 ## 3. Último lote: QA Lote 05
 
