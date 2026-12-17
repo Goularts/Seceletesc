@@ -202,3 +202,14 @@ describe('QA Lote 01: funções puras', () => {
     expect(errosFormato({ ...lerFormulario({}), assuntosAutonomos: ['horario, precos'] })).toContain('nome de assunto com vírgula (cada assunto é uma etiqueta)');
   });
 });
+
+describe('domínio de infraestrutura compartilhada (revisão final do lote 04)', () => {
+  it('recusa o provedor e qualquer subdomínio dele; aceita o domínio próprio', async () => {
+    const { problemaDominio } = await import('../util/politica');
+    const infra = ['amazonaws.com', 'windows.net'];
+    expect(problemaDominio('s3.us-east-1.amazonaws.com', [], infra)).toMatch(/infraestrutura compartilhada/);
+    expect(problemaDominio('conta.blob.core.windows.net', [], infra)).toMatch(/infraestrutura compartilhada/);
+    expect(problemaDominio('amazonaws.com', [], infra)).toMatch(/infraestrutura compartilhada/);
+    expect(problemaDominio('clinica-aurora.com.br', ['com.br'], infra)).toBeNull();
+  });
+});

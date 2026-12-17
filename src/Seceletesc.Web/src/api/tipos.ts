@@ -341,6 +341,10 @@ export interface PoliticaPublicada {
 export interface PisoPolitica {
   classificacoesNuncaAutomaticas: string[];
   termosCompromissoPadrao: string[];
+  /** QA-17: sufixos públicos que não podem ser liberados (mesma lista do backend; ausente em servidor antigo). */
+  sufixosPublicos?: string[];
+  /** Recusados também com qualquer subdomínio (armazenamento e hospedagem de terceiros). */
+  infraestruturaCompartilhada?: string[];
 }
 
 /** Cadastro da empresa (QA-01, decisão 60). Nada daqui vai à IA como conhecimento. */
@@ -377,4 +381,35 @@ export interface VersaoPoliticaResumo {
   publicadaPorNome: string | null;
   assuntosAutonomos: string[];
   assuntosExigemHumano: string[];
+}
+
+// ------------------------------------------------------------------ agrupamento de solicitações (QA-20, MEL-082)
+
+export interface GrupoSolicitacao {
+  id: string;
+  numeroEmpresa: string;
+  /** Grupo de uma conversa: a resposta depende de dados do próprio cliente; nunca juntado a outros. */
+  especifico: boolean;
+  rotulo: string;
+  descricao: string | null;
+  assuntoSugerido: string | null;
+  origem: 'modelo' | 'humano' | string;
+  situacao: 'provisorio' | 'confirmado' | string;
+  solicitacoes: number;
+  itemConhecimentoId: string | null;
+  criadoEm: string;
+  ultimaEm: string | null;
+}
+
+export interface SolicitacaoAgrupada { mensagemId: string; conversaId: string; texto: string; ocorridaEm: string }
+
+export interface DetalheGrupoSolicitacao { grupo: GrupoSolicitacao; solicitacoes: SolicitacaoAgrupada[] }
+
+export interface PainelAgrupamento { grupos: GrupoSolicitacao[]; pendentes: number; falhas: number; disponivel: boolean }
+
+export interface ResultadoAgrupamento {
+  situacao: 'concluido' | 'continua' | 'ocupado' | 'fila_ia' | 'teto' | 'indisponivel' | string;
+  classificadas: number;
+  falhas: number;
+  restantes: number;
 }

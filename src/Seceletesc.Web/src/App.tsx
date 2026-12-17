@@ -16,6 +16,7 @@ import { Simulador } from './telas/Simulador';
 import { Disparador } from './telas/Disparador';
 import { Supervisao } from './telas/Supervisao';
 import { Conhecimento } from './telas/Conhecimento';
+import { Agrupamento } from './telas/Agrupamento';
 import { Politicas } from './telas/Politicas';
 import { Eventos } from './telas/Eventos';
 import { Configuracoes } from './telas/Configuracoes';
@@ -180,6 +181,7 @@ function Tela({ rota }: { rota: Rota }) {
     case 'disparador': return <Disparador />;
     case 'supervisao': return <Supervisao />;
     case 'conhecimento': return <Conhecimento id={rota.id} />;
+    case 'agrupamento': return <Agrupamento id={rota.id} />;
     case 'politicas': return <Politicas />;
     case 'eventos': return <Eventos />;
     case 'configuracoes': return <Configuracoes />;

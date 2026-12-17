@@ -169,6 +169,9 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-077 | Supervisão: seis quadros na altura da tela, com rolagem interna | SUP | Aguardando homologação (lote 02) | P2 | P-LOTE02 QA-11 |
 | MEL-078 | Conhecimento a partir do atendimento conforme o papel (sugestão; aprovação explícita direta) | CON | Aguardando homologação (lote 03, `feat/qa-lote03`) | P2 | P-LOTE03 QA-14 (2026-12-16) |
 | MEL-079 | Ajuda contextual acessível (mouse, teclado e toque) | UX | Aguardando homologação (lote 03, `feat/qa-lote03`) | P3 | P-LOTE03 QA-16 (2026-12-16) |
+| MEL-080 | Termos, e-mails, CEPs e domínios como etiquetas, com validação por natureza | POL | Aguardando homologação (lote 04, `feat/qa-lote04`) | P2 | P-LOTE04 QA-17 (2026-12-16) |
+| MEL-081 | Conhecimento em tabela consolidada (situação × uso pela IA, filtros, ordenação, paginação) e painel lateral fixo | CON | Aguardando homologação (lote 04, `feat/qa-lote04`) | P2 | P-LOTE04 QA-19 e QA-21 (2026-12-16) |
+| MEL-082 | Agrupamento de solicitações semelhantes pelo significado, com revisão humana | CON | Aguardando homologação (lote 04, `feat/qa-lote04`) | P2 | P-LOTE04 QA-20 (2026-12-16) |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -326,6 +329,7 @@ Campos comuns: a **evidência** é o código ou o commit; os **testes** são os 
   - publicação só dos campos alterados, mescla por campo depois de um 409, resumo do que amplia a autonomia;
   - commit `77766c1` (branch `feat/politicas-painel`, sem PR).
 - Testes: `politica.test.ts`, `politicas.test.tsx`, `ConhecimentoApiTestes.Piso_da_politica_vem_do_codigo_e_exige_autenticacao`.
+- Complemento (P-LOTE04 QA-18, 2026-12-16): em "Fila e prazos", grade alinhada com unidade, limites, valor publicado e erro compreensível; ajuda em cada campo (o que controla, quando vale, exemplo, o que acontece no limite e se a mudança afeta mensagens pendentes), escrita a partir do comportamento verificado no backend. Sem mudar a lógica nem os valores padrão.
 - Revisão: `revisoes/2026-12-12-politicas-painel.md`. Retrabalho RT-015.
 - Homologação: P8 pendente (liberar um assunto e ver o efeito).
 - Limitações: a página edita a política inteira por campos, não por assunto; a configuração por assunto é a MEL-013.
@@ -509,6 +513,26 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Solicitação (sanitizada): os ícones de ajuda `?` abrem a explicação ao passar o mouse e a mantêm enquanto o mouse estiver no ícone ou na explicação; fecham ao sair dos dois; posição sem corte nas bordas; abrem também pelo foco do teclado e fecham ao perder o foco ou com Esc; no toque, abrem e fecham pelo toque; mesmo comportamento em todos os ícones equivalentes, sem mudar o texto.
 - Relacionadas: MEL-072 e MEL-073 (ajudas criadas no lote 01), MEL-076 (padrões visuais).
 
+**MEL-080: termos, contatos e links como etiquetas (QA-17)**
+- Origem: P-LOTE04 QA-17 (2026-12-16).
+- Solicitação (sanitizada): na seção "Termos, contatos e links" da página Políticas, trocar as caixas de texto (um por linha) pelo padrão de etiquetas da seção Assuntos, separado por categoria (termos adicionais, e-mails institucionais, CEPs institucionais, domínios permitidos), com entrada, seleção para consultar e editar, Ctrl + clique (QA-15), remoção individual ou múltipla com confirmação, registros inválidos destacados com o motivo, sem duplicidade na categoria, rascunho até a publicação, histórico e auditoria. Validação por natureza: e-mail válido e institucional; CEP de 8 dígitos legível; domínio em formato válido, sem liberar subdomínios ou endereços não autorizados de forma indiscriminada; termo sujeito às restrições de compromisso. Os termos padrão continuam imutáveis; os adicionais só ampliam as restrições. As etiquetas editam os mesmos campos da política, sem fonte nova.
+- Achado do planejamento: o backend aceitava "com.br" como domínio permitido, o que liberaria qualquer site .com.br (o domínio listado inclui os subdomínios).
+- Achado da revisão final (2026-12-17, REG-039): provedores de armazenamento e hospedagem com subnível (`s3.us-east-1.amazonaws.com`, `conta.blob.core.windows.net`) passavam; agora são recusados com qualquer subdomínio. Limite: as listas são fechadas e versionadas; adotar a Public Suffix List completa (atualizada periodicamente) fica como evolução deste item.
+- Relacionadas: MEL-009, MEL-013 (padrão de etiquetas), MEL-011 (calibragem dos termos).
+
+**MEL-081: tabela consolidada do Conhecimento e painel lateral fixo (QA-19, QA-21)**
+- Origem: P-LOTE04 QA-19 e QA-21 (2026-12-16).
+- Solicitação (sanitizada): substituir os títulos por assunto com tabelas separadas por uma tabela principal, uma linha por configuração lógica vigente (Assunto, Abrangência, Situação atual, Uso pela IA, Ações), com `#id` discreto, sem números aleatórios no nome, busca, filtros (assunto, situação, abrangência, uso pela IA), ordenação e paginação. As versões só no detalhe (conteúdo, assunto, escopo, classificação, validade, versão vigente, criação, responsável, histórico, aprovações, rejeições, revogações, auditoria). Versão antiga aprovada nunca aparece como em uso se a vigente a invalidou. Distinguir versões do mesmo item, itens independentes do mesmo assunto, escopos diferentes, sugestões pendentes e arquivados, sem consolidar itens diferentes e sem perder histórico. O painel de detalhe acompanha a rolagem da lista, com rolagem própria, e se adapta a telas menores.
+- Relacionadas: MEL-018, MEL-022, MEL-027 (busca no servidor).
+
+**MEL-082: agrupamento de solicitações semelhantes (QA-20)**
+- Origem: P-LOTE04 QA-20 (2026-12-16).
+- Solicitação (sanitizada): agrupar pelo significado e pelo contexto as perguntas dos clientes sobre o mesmo tema, para evitar conhecimentos repetidos, usando a IA já integrada ao laboratório, sem um segundo motor. Cada grupo tem assunto principal, descrição da intenção, quantidade, situação, conhecimento aprovado relacionado e detalhe com as solicitações. A partir de um grupo, criar conhecimento pelo fluxo existente; a IA pode sugerir assunto ou estrutura, nunca o conteúdo factual; nada vira conhecimento aprovado automaticamente. Não agrupar quando há diferença material (unidade, tipo de exame, cliente, validade, regra geral × exceção); respeitar o isolamento entre empresas, números e clientes; não expor dados protegidos nem enviar dados de outros clientes ao modelo. Revisão humana: consultar, remover, separar, confirmar e criar conhecimento. Validar no laboratório com o modelo local (mesma intenção com palavras diferentes, assuntos parecidos com significados distintos, mesmo assunto em números diferentes, pedidos específicos de clientes, falta de informação, conteúdo adversarial) e registrar os erros.
+- Limitações: rótulos de intenção são dado derivado da conversa, sujeitos à MEL-047.
+- Entrega (lote 04): tela "Solicitações agrupadas" (supervisor e administrador), classificação pelo mesmo Ollama sob demanda, leitura estrita com trava contra juntar pedidos materialmente diferentes, revisão humana (remover, separar, confirmar, criar conhecimento pelo formulário de sugestão e vincular). Validação e erros registrados em `docs/laboratorio/qa-lote04-agrupamento.md`.
+- Limites conhecidos da entrega: dois grupos provisórios da mesma necessidade não são fundidos (o humano confirma um; não há "mover para grupo existente"); se o modelo omite a diferença no rótulo, o pedido pode cair num grupo confirmado mais genérico.
+- Relacionadas: MEL-015, MEL-018, MEL-045, MEL-047.
+
 ### Atendimentos
 
 **MEL-026: Kanban**
@@ -652,7 +676,7 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 
 ### Segurança e permissões
 
-Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas no `project-context.md` e nas decisões 26, 30 e 38. Ficam aqui só para entrar na priorização, sem repetir o texto. Fora isso, a MEL-047 carrega também os riscos de crescimento dos registros: `execucoes_motor`, apelidos e tipo de resposta.
+Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas no `project-context.md` e nas decisões 26, 30 e 38. Ficam aqui só para entrar na priorização, sem repetir o texto. Fora isso, a MEL-047 carrega também os riscos de crescimento dos registros: `execucoes_motor`, apelidos e tipo de resposta. Desde o lote 04 (MEL-082), também os grupos e as classificações de solicitações (`grupos_solicitacao`, `classificacoes_solicitacao`): dado derivado da conversa, visível só para supervisor e administrador; a exclusão futura de mensagens precisa levar essas linhas junto.
 
 **MEL-069: gestão de usuários e papéis**
 - Solicitação (P-AVAL §2, decisão 75): cadastro, vínculo à empresa, papéis, ativação e desativação, permissões conforme as regras, auditoria e revogação de acesso.
@@ -1000,6 +1024,8 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - QA-15 complementa o MEL-013;
   - QA-14 e QA-16 são novos: MEL-078 e MEL-079.
 - 2026-12-16 (conclusão técnica do QA Lote 03): MEL-078 e MEL-079 passam a "Aguardando homologação"; o MEL-041 também, só na parte entregue (envio na fila e envio incerto no card; falha de entrega e a situação "atrasada" com o trabalhador parado continuam pendentes). MEL-026 e MEL-013 recebem os complementos. Evidências: plano `qa-lote03.md`, seção 8; revisão final em `revisoes/2026-12-16-qa-lote03.md`; regressão REG-037. MEL-032 e MEL-034 continuam sem decisão e sem mudança.
+- 2026-12-16 (P-LOTE04, QA Lote 04): implementação imediata pedida pelo Victor, empilhada sobre o lote 03 (#22). QA-17 é novo (MEL-080, relacionado ao MEL-009); QA-18 complementa o MEL-009 (prazos explicados); QA-19 e QA-21 são novos (MEL-081, relacionado ao MEL-018); QA-20 é novo (MEL-082).
+- 2026-12-17 (conclusão técnica do QA Lote 04): MEL-080, MEL-081 e MEL-082 passam a "Aguardando homologação"; o MEL-009 recebe o complemento dos prazos (QA-18). Evidências: plano `qa-lote04.md`, seção 8; revisão final em `revisoes/2026-12-17-qa-lote04.md`; regressão REG-038; validação do agrupamento em `docs/laboratorio/qa-lote04-agrupamento.md`. A nota de retenção dos grupos entrou no MEL-047.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 

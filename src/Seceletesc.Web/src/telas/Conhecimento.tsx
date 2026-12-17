@@ -25,8 +25,6 @@ const NOME_ESCOPO: Record<string, string> = { Empresa: 'Toda a empresa', Cliente
 const AMPLITUDE: Record<string, number> = { Atendimento: 0, Cliente: 1, Empresa: 2 };
 const ALTO_RISCO: readonly string[] = ['Cliente', 'Negociacao', 'Excecao', 'Restrito'];
 
-type Filtro = 'todas' | 'pendentes' | 'em-uso' | 'fora-de-uso' | 'arquivadas';
-
 interface Situacao { rotulo: string; cor: 'ok' | 'atencao' | 'falha' | 'neutro' | 'sinal'; emUso: boolean }
 
 /** INT e RES nunca são divulgados automaticamente (decisão 32): "em uso" não quer dizer "a IA envia ao cliente". */
@@ -88,16 +86,6 @@ function situacaoBase(c: ResumoConhecimento): Situacao {
   return { rotulo: c.status, cor: 'neutro', emUso: false };
 }
 
-function passaFiltro(c: ResumoConhecimento, f: Filtro): boolean {
-  const s = situacaoDe(c);
-  switch (f) {
-    case 'pendentes': return c.status === 'Rev' || c.temEdicaoPendente;
-    case 'em-uso': return s.emUso;
-    case 'fora-de-uso': return c.status === 'Aprovado' && !s.emUso;
-    case 'arquivadas': return c.status === 'Rejeitado' || c.status === 'Revogado';
-    default: return true;
-  }
-}
 
 /** Rótulo do contato: apelido, senão o número (telefone). Só a partir das linhas que a API mostrou por inteiro. */
 function rotuloContato(c: ResumoConversa): string {
@@ -118,9 +106,42 @@ export function abrangenciaTexto(tipo: string | null | undefined, ref: string | 
   return tipo ?? '—';
 }
 
+/** Situação atual do registro (QA-19): só o status do item; o uso pela IA é outra coluna. */
+export function situacaoAtual(c: ResumoConhecimento): { rotulo: string; cor: Situacao['cor'] } {
+  if (c.status === 'Rev') return { rotulo: 'em revisão', cor: 'atencao' };
+  if (c.status === 'Aprovado') return { rotulo: 'aprovado', cor: 'ok' };
+  if (c.status === 'Rejeitado') return { rotulo: 'rejeitado (arquivado)', cor: 'falha' };
+  if (c.status === 'Revogado') return { rotulo: 'revogado (arquivado)', cor: 'falha' };
+  return { rotulo: c.status, cor: 'neutro' };
+}
+
+/**
+ * Uso pela IA (QA-19): derivado só do que o backend calcula sobre a versão vigente (status, vencimento, reavaliação e
+ * `avisosUsoIa`), sem regra própria na tela (decisão 79). "Pode ser usado" não promete mais do que isso: o item vale só
+ * nas conversas do escopo, e o validador confere de novo antes de cada envio (revisão preventiva, guardião 8).
+ */
+export function usoPelaIa(c: ResumoConhecimento): { rotulo: string; cor: Situacao['cor']; pode: boolean; motivo: string | null } {
+  if (c.status === 'Rev') return { rotulo: 'não utilizado', cor: 'neutro', pode: false, motivo: 'ainda não aprovado' };
+  if (c.status !== 'Aprovado') return { rotulo: 'não utilizado', cor: 'neutro', pode: false, motivo: 'arquivado' };
+  if (c.expirado) return { rotulo: 'não utilizado', cor: 'sinal', pode: false, motivo: 'a validade venceu' };
+  if (c.precisaReavaliacao) return { rotulo: 'não utilizado', cor: 'sinal', pode: false, motivo: 'precisa reavaliação' };
+  const avisos = avisosDeUso(c);
+  if (avisos.length > 0) return { rotulo: 'não utilizado', cor: 'sinal', pode: false, motivo: avisos.map((a) => TEXTO_AVISO_USO[a]).join('; ') };
+  if (c.classificacoes?.some((x) => NUNCA_AUTOMATICAS.includes(x))) {
+    return { rotulo: 'só interno', cor: 'neutro', pode: false, motivo: 'INT e RES nunca são enviados automaticamente ao cliente' };
+  }
+  return { rotulo: 'pode ser usado', cor: 'ok', pode: true, motivo: 'nas conversas do escopo, sempre conferido pelo validador antes do envio' };
+}
+
+type Ordem = 'assunto' | 'abrangencia' | 'situacao' | 'uso' | 'criado';
+const POR_PAGINA = 25;
+
+function textoEscopoCurto(tipo: string | null | undefined): string {
+  return tipo === 'Empresa' ? 'Toda a empresa' : tipo === 'Cliente' ? 'Um cliente' : tipo === 'Atendimento' ? 'Uma conversa' : '—';
+}
+
 export function Conhecimento({ id }: { id: string | null }) {
   const { api } = useApp();
-  const [filtro, setFiltro] = useState<Filtro>('todas');
   const [reavaliacao, setReavaliacao] = useState(false);
   const lista = useRecurso(useCallback(() => api.conhecimentos(undefined, reavaliacao), [api, reavaliacao]));
   const conversasRes = useRecurso(useCallback(() => api.conversas(), [api]));
@@ -129,70 +150,154 @@ export function Conhecimento({ id }: { id: string | null }) {
   return (
     <div className="grade-conhecimento">
       <Painel
-        titulo="Conhecimento por assunto"
+        titulo="Conhecimento"
         acoes={
           <div className="filtros">
-            <select aria-label="situação" value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)}>
-              <option value="todas">todas</option>
-              <option value="pendentes">pendentes de revisão</option>
-              <option value="em-uso">em uso</option>
-              <option value="fora-de-uso">fora de uso</option>
-              <option value="arquivadas">arquivadas</option>
-            </select>
             <label className="inline"><input type="checkbox" checked={reavaliacao} onChange={(e) => setReavaliacao(e.target.checked)} /> precisa reavaliação</label>
             <a href={hrefRota('conhecimento')} className="botao-link">+ nova configuração</a>
           </div>
         }
       >
         <Carregado res={lista.res}>
-          {(cs) => <ListaPorAssunto itens={cs.filter((c) => passaFiltro(c, filtro))} selecionado={id} conversas={conversas} />}
+          {(cs) => <TabelaConhecimento itens={cs} selecionado={id} conversas={conversas} />}
         </Carregado>
       </Painel>
-      {id && ehGuid(id)
-        ? <DetalheItem key={id} id={id} conversas={conversas} aoMudar={lista.reler} />
-        : <FormularioNova assuntos={[...new Set((lista.dados ?? []).map((c) => c.assunto))]} conversas={conversas} aoSugerir={lista.reler} />}
+      <div className="conhecimento-lateral" data-testid="conhecimento-lateral">
+        {id && ehGuid(id)
+          ? <DetalheItem key={id} id={id} conversas={conversas} aoMudar={lista.reler} />
+          : <FormularioNova assuntos={[...new Set((lista.dados ?? []).map((c) => c.assunto))]} conversas={conversas} aoSugerir={lista.reler} />}
+      </div>
     </div>
   );
 }
 
-function ListaPorAssunto({ itens, selecionado, conversas }: { itens: ResumoConhecimento[]; selecionado: string | null; conversas: ResumoConversa[] }) {
-  const grupos = useMemo(() => {
-    const m = new Map<string, ResumoConhecimento[]>();
-    for (const c of itens) {
-      const chave = c.assunto.trim().toLocaleLowerCase('pt-BR');
-      m.set(chave, [...(m.get(chave) ?? []), c]);
-    }
-    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'));
-  }, [itens]);
+/**
+ * Tabela consolidada (QA-19, MEL-081): uma linha por item de conhecimento (configuração lógica), com a versão vigente.
+ * Itens diferentes do mesmo assunto continuam linhas diferentes (com o #id); versões e auditoria só no detalhe.
+ */
+function TabelaConhecimento({ itens, selecionado, conversas }: { itens: ResumoConhecimento[]; selecionado: string | null; conversas: ResumoConversa[] }) {
+  const [busca, setBusca] = useState('');
+  const [assunto, setAssunto] = useState('');
+  const [situacao, setSituacao] = useState('');
+  const [abrangencia, setAbrangencia] = useState('');
+  const [uso, setUso] = useState('');
+  const [ordem, setOrdem] = useState<{ campo: Ordem; desc: boolean }>({ campo: 'assunto', desc: false });
+  const [pagina, setPagina] = useState(0);
 
-  if (grupos.length === 0) return <Vazio>Nenhuma configuração visível para este perfil com este filtro.</Vazio>;
+  const assuntos = useMemo(() => [...new Map(itens.map((c) => [c.assunto.trim().toLocaleLowerCase('pt-BR'), c.assunto.trim()])).values()]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR')), [itens]);
+
+  const filtrados = useMemo(() => {
+    const b = busca.trim().toLocaleLowerCase('pt-BR').replace(/^#/, '');
+    const linhas = itens.filter((c) => {
+      if (b && !c.assunto.toLocaleLowerCase('pt-BR').includes(b) && !c.id.startsWith(b)) return false;
+      if (assunto && c.assunto.trim().toLocaleLowerCase('pt-BR') !== assunto.toLocaleLowerCase('pt-BR')) return false;
+      if (situacao === 'pendentes' && !(c.status === 'Rev' || c.temEdicaoPendente)) return false;
+      if (situacao && situacao !== 'pendentes' && c.status !== situacao) return false;
+      if (abrangencia && c.escopoTipo !== abrangencia) return false;
+      if (uso === 'pode' && !usoPelaIa(c).pode) return false;
+      if (uso === 'nao' && usoPelaIa(c).pode) return false;
+      return true;
+    });
+    const valor = (c: ResumoConhecimento): string => {
+      switch (ordem.campo) {
+        case 'abrangencia': return textoEscopoCurto(c.escopoTipo);
+        case 'situacao': return situacaoAtual(c).rotulo;
+        case 'uso': return usoPelaIa(c).rotulo;
+        case 'criado': return c.criadoEm;
+        default: return c.assunto;
+      }
+    };
+    return [...linhas].sort((x, y) => (ordem.desc ? -1 : 1) * (valor(x).localeCompare(valor(y), 'pt-BR') || x.id.localeCompare(y.id)));
+  }, [itens, busca, assunto, situacao, abrangencia, uso, ordem]);
+
+  const paginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
+  const atual = Math.min(pagina, paginas - 1);
+  const visiveis = filtrados.slice(atual * POR_PAGINA, (atual + 1) * POR_PAGINA);
+  const ordenar = (campo: Ordem) => { setOrdem((o) => ({ campo, desc: o.campo === campo ? !o.desc : false })); setPagina(0); };
+  const cab = (campo: Ordem, rotulo: string) => (
+    <th aria-sort={ordem.campo === campo ? (ordem.desc ? 'descending' : 'ascending') : 'none'}>
+      <button type="button" className="cabecalho-ordenavel" onClick={() => ordenar(campo)}>
+        {rotulo}{ordem.campo === campo ? (ordem.desc ? ' ▼' : ' ▲') : ''}
+      </button>
+    </th>
+  );
+  const filtro = (f: () => void) => { f(); setPagina(0); };
+
   return (
-    <div className="assuntos">
-      {grupos.map(([chave, cs]) => (
-        <section key={chave} className="assunto" aria-label={`assunto ${cs[0].assunto}`}>
-          <h3><NomeAssunto nome={cs[0].assunto} id={cs.find((c) => c.assuntoId)?.assuntoId} /> <span className="nota">{cs.length} configuração(ões)</span></h3>
-          <table className="tabela compacta">
-            <thead><tr><th>abrangência</th><th>situação</th><th>versão</th><th>criada</th></tr></thead>
-            <tbody>
-              {cs.map((c) => {
-                const s = situacaoDe(c);
-                return (
-                  <tr key={c.id} className={c.id === selecionado ? 'selecionada' : ''}>
-                    <td><a href={hrefRota('conhecimento', c.id)}><TextoExterno texto={abrangenciaTexto(c.escopoTipo, c.escopoRef, c.escopoNumero, conversas)} /></a></td>
-                    <td>
-                      <Selo cor={s.cor}>{s.rotulo}</Selo>
-                      {c.temEdicaoPendente && <Selo cor="atencao">edição pendente</Selo>}
-                      {avisosDeUso(c).length > 0 && <span className="nota"> {avisosDeUso(c).map((a) => TEXTO_AVISO_USO[a]).join('; ')}</span>}
-                    </td>
-                    <td className="mono">v{c.versaoVigente}{c.ultimaVersao !== c.versaoVigente ? ` (última v${c.ultimaVersao})` : ''}</td>
-                    <td className="mono">{dataHora(c.criadoEm)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
-      ))}
+    <div className="tabela-conhecimento">
+      <div className="filtros-conhecimento">
+        <label className="campo-bloco">Buscar<input value={busca} placeholder="assunto ou #id" onChange={(e) => filtro(() => setBusca(e.target.value))} /></label>
+        <label className="campo-bloco">Assunto
+          <select value={assunto} onChange={(e) => filtro(() => setAssunto(e.target.value))}>
+            <option value="">todos</option>
+            {assuntos.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </label>
+        <label className="campo-bloco">Situação
+          <select value={situacao} onChange={(e) => filtro(() => setSituacao(e.target.value))}>
+            <option value="">todas</option>
+            <option value="pendentes">pendentes de revisão</option>
+            <option value="Aprovado">aprovado</option>
+            <option value="Rev">em revisão</option>
+            <option value="Rejeitado">rejeitado</option>
+            <option value="Revogado">revogado</option>
+          </select>
+        </label>
+        <label className="campo-bloco">Abrangência
+          <select value={abrangencia} onChange={(e) => filtro(() => setAbrangencia(e.target.value))}>
+            <option value="">todas</option>
+            <option value="Empresa">toda a empresa</option>
+            <option value="Cliente">um cliente</option>
+            <option value="Atendimento">uma conversa</option>
+          </select>
+        </label>
+        <label className="campo-bloco">Uso pela IA
+          <select value={uso} onChange={(e) => filtro(() => setUso(e.target.value))}>
+            <option value="">todos</option>
+            <option value="pode">pode ser usado</option>
+            <option value="nao">não utilizado</option>
+          </select>
+        </label>
+      </div>
+      <p className="nota">
+        Uma linha por configuração, com a versão vigente; versões, aprovações e auditoria ficam no detalhe. "Pode ser usado" vale só nas conversas do
+        escopo, e o validador confere de novo antes de cada envio. Hoje, ampliar o prazo máximo na política devolve ao uso o item que tinha passado do
+        prazo (decisão 80; a correção está planejada).
+      </p>
+      {visiveis.length === 0 ? <Vazio>Nenhuma configuração visível para este perfil com estes filtros.</Vazio> : (
+        <table className="tabela compacta" aria-label="configurações de conhecimento">
+          <thead>
+            <tr>{cab('assunto', 'Assunto')}{cab('abrangencia', 'Abrangência')}{cab('situacao', 'Situação atual')}{cab('uso', 'Uso pela IA')}{cab('criado', 'Criada')}<th>Ações</th></tr>
+          </thead>
+          <tbody>
+            {visiveis.map((c) => {
+              const s = situacaoAtual(c);
+              const u = usoPelaIa(c);
+              return (
+                <tr key={c.id} className={c.id === selecionado ? 'selecionada' : ''} aria-selected={c.id === selecionado}>
+                  <td><NomeAssunto nome={c.assunto} id={c.id} /></td>
+                  <td title={abrangenciaTexto(c.escopoTipo, c.escopoRef, c.escopoNumero, conversas)}>{textoEscopoCurto(c.escopoTipo)}</td>
+                  <td>
+                    <Selo cor={s.cor}>{s.rotulo}</Selo>
+                    {c.temEdicaoPendente && <> <Selo cor="atencao">edição pendente</Selo></>}
+                    <span className="nota mono"> v{c.versaoVigente}{c.ultimaVersao !== c.versaoVigente ? ` (última v${c.ultimaVersao})` : ''}</span>
+                  </td>
+                  <td><Selo cor={u.cor}>{u.rotulo}</Selo>{u.motivo && <span className="nota"> {u.motivo}</span>}</td>
+                  <td className="mono">{dataHora(c.criadoEm)}</td>
+                  <td><a href={hrefRota('conhecimento', c.id)} aria-label={`abrir ${c.assunto} #${c.id.slice(0, 8)}`}>Abrir</a></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <div className="paginacao">
+        <span className="nota">{filtrados.length} configuração(ões){filtrados.length !== itens.length ? ` de ${itens.length}` : ''}</span>
+        <button type="button" className="secundario" disabled={atual === 0} onClick={() => setPagina(atual - 1)}>Anterior</button>
+        <span className="nota">página {atual + 1} de {paginas}</span>
+        <button type="button" className="secundario" disabled={atual >= paginas - 1} onClick={() => setPagina(atual + 1)}>Próxima</button>
+      </div>
     </div>
   );
 }
@@ -316,15 +421,25 @@ function paraCampoData(iso: string | null): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function FormularioNova({ assuntos, conversas, aoSugerir }: { assuntos: string[]; conversas: ResumoConversa[]; aoSugerir: () => void }) {
+/**
+ * Formulário de sugestão de conhecimento (o único caminho para criar um item; entra em revisão). O agrupamento (QA-20)
+ * só o preenche com o assunto e a abrangência iniciais; o conteúdo é sempre escrito pelo humano.
+ */
+export function FormularioNova({ assuntos, conversas, aoSugerir, inicial, aoCriado, titulo = 'Nova configuração (entra em revisão)' }: {
+  assuntos: string[]; conversas: ResumoConversa[]; aoSugerir: () => void;
+  inicial?: { assunto: string; perm: PermissoesConhecimento }; aoCriado?: (id: string) => void; titulo?: string;
+}) {
   const { api } = useApp();
-  const [assunto, setAssunto] = useState('');
+  const [assunto, setAssunto] = useState(inicial?.assunto ?? '');
   const [conteudo, setConteudo] = useState('');
-  const [perm, setPerm] = useState<PermissoesConhecimento>({ classificacoes: ['Publico'], escopoTipo: 'Empresa', escopoRef: null, validoAte: null, escopoNumero: null });
+  const [perm, setPerm] = useState<PermissoesConhecimento>(inicial?.perm ?? { classificacoes: ['Publico'], escopoTipo: 'Empresa', escopoRef: null, validoAte: null, escopoNumero: null });
   const sugerir = useAcao(useCallback(() => api.sugerir(assunto, conteudo, perm), [api, assunto, conteudo, perm]), aoSugerir);
   return (
-    <Painel titulo="Nova configuração (entra em revisão)">
-      <form className="formulario" onSubmit={(e) => { e.preventDefault(); void sugerir.rodar(); }}>
+    <Painel titulo={titulo}>
+      <form className="formulario" onSubmit={(e) => {
+        e.preventDefault();
+        void sugerir.rodar().then((r) => { if (r.ok && aoCriado && (r.dados as { id?: string | null } | null)?.id) aoCriado((r.dados as { id: string }).id); });
+      }}>
         <label>Assunto
           <input value={assunto} maxLength={100} list="assuntos-existentes" onChange={(e) => setAssunto(e.target.value)} />
           <datalist id="assuntos-existentes">{assuntos.map((a) => <option key={a} value={a} />)}</datalist>
@@ -332,7 +447,8 @@ function FormularioNova({ assuntos, conversas, aoSugerir }: { assuntos: string[]
         <label>Conteúdo<textarea rows={4} value={conteudo} maxLength={4000} onChange={(e) => setConteudo(e.target.value)} /></label>
         <FormularioPermissoes valor={perm} aoMudar={setPerm} conversas={conversas} />
         <p className="nota">Nada é usado sem aprovação humana; a configuração fica em revisão. Saber um assunto não autoriza a IA a responder sobre ele: isso é da política de assuntos.</p>
-        <button type="submit" disabled={sugerir.ocupado}>Criar configuração</button>
+        {!perm.escopoTipo && <p className="nota">Escolha a quem se aplica este conhecimento.</p>}
+        <button type="submit" disabled={sugerir.ocupado || !perm.escopoTipo}>Criar configuração</button>
         <ResultadoAcao res={sugerir.res} okTexto="configuração registrada pelo backend (em revisão)" />
       </form>
     </Painel>

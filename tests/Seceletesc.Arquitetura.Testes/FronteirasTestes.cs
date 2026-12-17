@@ -107,6 +107,41 @@ public sealed class FronteirasTestes
         Assert.True(resultado.IsSuccessful, Falhas(resultado));
     }
 
+    [Fact]
+    [Trait("Regra", "INV-14")]
+    public void Nucleo_do_atendimento_nao_conhece_o_agrupamento()
+    {
+        // QA-20: o agrupamento fica fora do caminho do atendimento (revisão preventiva do lote 04, arquiteto 18).
+        var resultado = Types.InAssembly(typeof(Seceletesc.Infraestrutura.Nucleo.ProcessadorMensagemRecebida).Assembly)
+            .That().ResideInNamespace("Seceletesc.Infraestrutura.Nucleo")
+            .ShouldNot().HaveDependencyOnAny(
+                "Seceletesc.Dominio.Agrupamento",
+                "Seceletesc.Dominio.Contratos.IClassificadorSolicitacao",
+                "Seceletesc.Infraestrutura.Supervisao.ServicoAgrupamento")
+            .GetResult();
+
+        Assert.True(resultado.IsSuccessful, Falhas(resultado));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-16")]
+    public void Agrupamento_nao_usa_motor_de_respostas_envio_nem_servico_de_conhecimento()
+    {
+        // O agrupamento só classifica e organiza para a revisão humana: não gera resposta, não envia, não publica.
+        var resultado = Types.InAssembly(typeof(Seceletesc.Infraestrutura.Supervisao.ServicoAgrupamento).Assembly)
+            .That().HaveNameStartingWith("ServicoAgrupamento")
+            .ShouldNot().HaveDependencyOnAny(
+                "Seceletesc.Dominio.Contratos.IMotorIA",
+                "Seceletesc.Aplicacao.Envio",
+                "Seceletesc.Infraestrutura.WhatsApp",
+                "Seceletesc.Infraestrutura.Nucleo",
+                "Seceletesc.Infraestrutura.Supervisao.ServicoConhecimento",
+                "Seceletesc.Infraestrutura.Supervisao.ServicoSupervisao")
+            .GetResult();
+
+        Assert.True(resultado.IsSuccessful, Falhas(resultado));
+    }
+
     private static string Falhas(TestResult resultado) =>
         "Dependências proibidas: " + string.Join(", ", resultado.FailingTypeNames ?? []);
 }
