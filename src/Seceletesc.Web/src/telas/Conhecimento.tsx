@@ -4,7 +4,7 @@ import {
   CLASSIFICACOES, ESCOPOS,
   type DetalheConhecimento, type PermissoesConhecimento, type ResumoConhecimento, type ResumoConversa, type VersaoConhecimento,
 } from '../api/tipos';
-import { Carregado, Mono, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
+import { Carregado, Mono, NomeAssunto, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
 import { hrefRota } from '../util/rotas';
 import { curto, dataHora, ehGuid } from '../util/texto';
 import { lerFormulario, validadeMaximaPara } from '../util/politica';
@@ -169,7 +169,7 @@ function ListaPorAssunto({ itens, selecionado, conversas }: { itens: ResumoConhe
     <div className="assuntos">
       {grupos.map(([chave, cs]) => (
         <section key={chave} className="assunto" aria-label={`assunto ${cs[0].assunto}`}>
-          <h3><TextoExterno texto={cs[0].assunto} /> <span className="nota">{cs.length} configuração(ões)</span></h3>
+          <h3><NomeAssunto nome={cs[0].assunto} id={cs.find((c) => c.assuntoId)?.assuntoId} /> <span className="nota">{cs.length} configuração(ões)</span></h3>
           <table className="tabela compacta">
             <thead><tr><th>abrangência</th><th>situação</th><th>versão</th><th>criada</th></tr></thead>
             <tbody>
@@ -379,7 +379,7 @@ function DetalheCarregado({ d, conversas, aoMudar }: { d: DetalheConhecimento; c
   return (
     <div className="detalhe-conhecimento">
       <Painel
-        titulo={<><TextoExterno texto={d.item.assunto} /> <Selo cor={s.cor}>{s.rotulo}</Selo>{d.item.temEdicaoPendente && <Selo cor="atencao">edição pendente</Selo>}</>}
+        titulo={<><NomeAssunto nome={d.item.assunto} id={d.item.assuntoId} /> <Selo cor={s.cor}>{s.rotulo}</Selo>{d.item.temEdicaoPendente && <Selo cor="atencao">edição pendente</Selo>}</>}
         acoes={<a href={hrefRota('conhecimento')} className="botao-link">+ nova configuração</a>}
       >
         <AvisoUsoIa item={d.item} />

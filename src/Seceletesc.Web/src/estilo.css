@@ -21,8 +21,14 @@
 html, body { margin: 0; padding: 0; background: var(--fundo); color: var(--texto); font-family: var(--sans); font-size: 14px; }
 a { color: var(--humano); text-decoration: none; }
 a:hover { text-decoration: underline; }
-h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; margin: 0; color: var(--texto-fraco); font-weight: 600; }
-h3 { font-size: 12px; color: var(--texto-fraco); margin: 0 0 6px; font-weight: 600; }
+/* Hierarquia tipográfica (QA-08, MEL-076): título de página > título de seção (h2 do painel) > subtítulo (h3) >
+   rótulo de campo (peso e cor próprios) > valor (texto normal) > texto explicativo (.nota) > identificador técnico. */
+:root { --texto-rotulo: #aebdd0; --texto-titulo: #eef3f9; }
+.titulo-pagina { font-size: 18px; font-weight: 650; color: var(--texto-titulo); margin: 0 0 10px; letter-spacing: .01em; }
+h2, .titulo-secao { font-size: 13.5px; text-transform: uppercase; letter-spacing: .05em; margin: 0; color: var(--texto-titulo); font-weight: 650; }
+h3, .subtitulo { font-size: 13px; color: #c6d2e0; margin: 0 0 6px; font-weight: 600; }
+.rotulo-secao { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--texto-fraco); margin: 0 0 2px; font-weight: 600; }
+.id-tecnico { font-family: var(--mono); font-size: 11px; color: var(--texto-fraco); font-weight: 400; letter-spacing: 0; text-transform: none; }
 
 button, .botao-link {
   background: #16324f; color: var(--texto); border: 1px solid #24527f; border-radius: 4px;
@@ -106,7 +112,11 @@ progress { width: 100%; height: 8px; accent-color: var(--ok); }
 
 /* ---------------------------------------------------------------- formulários */
 .formulario { display: flex; flex-direction: column; gap: 8px; }
-.formulario label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--texto-fraco); }
+.formulario label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--texto-rotulo); font-weight: 600; }
+.formulario label input, .formulario label select, .formulario label textarea,
+.acao label input, .acao label textarea, .acao label select,
+.campo-bloco input, .campo-bloco textarea, .campo-bloco select { font-weight: 400; color: var(--texto); }
+.formulario label .nota, .campo-bloco .nota, .acao label .nota { font-weight: 400; }
 label.inline { flex-direction: row !important; align-items: center; gap: 5px; font-size: 12px; color: var(--texto-fraco); display: inline-flex; margin-right: 8px; }
 .linha-botoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .campos-numericos { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
@@ -145,9 +155,9 @@ label.inline { flex-direction: row !important; align-items: center; gap: 5px; fo
 .tabela tbody tr:hover { background: var(--painel-2); }
 .tabela tr.selecionada { background: #0f1f33; }
 .tabela.compacta td { padding: 4px 6px; font-size: 12.5px; }
-.propriedades { display: grid; grid-template-columns: 150px 1fr; gap: 5px 10px; margin: 0; }
-.propriedades dt { color: var(--texto-fraco); font-size: 12px; }
-.propriedades dd { margin: 0; }
+.propriedades, .detalhes { display: grid; grid-template-columns: minmax(120px, 170px) 1fr; gap: 6px 12px; margin: 0; align-items: baseline; }
+.propriedades dt, .detalhes dt, .cartao-campos dt { color: var(--texto-rotulo); font-size: 12px; font-weight: 600; }
+.propriedades dd, .detalhes dd, .cartao-campos dd { margin: 0; color: var(--texto); font-size: 13.5px; }
 
 /* ---------------------------------------------------------------- indicadores */
 .rotulo-simulado { font-size: 10.5px; text-transform: none; letter-spacing: normal; color: var(--atencao); border: 1px solid #7a5715; padding: 1px 6px; border-radius: 10px; margin-left: 8px; }
@@ -185,7 +195,7 @@ label.inline { flex-direction: row !important; align-items: center; gap: 5px; fo
 .mensagem-empresa .mensagem-origem { color: var(--ok); }
 .acoes-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .acao { display: flex; flex-direction: column; gap: 5px; background: var(--painel-2); border: 1px solid var(--borda); border-radius: 5px; padding: 8px; }
-.acao label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--texto-fraco); }
+.acao label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--texto-rotulo); font-weight: 600; }
 .acao-larga { grid-column: span 2; }
 @media (max-width: 700px) { .acao-larga { grid-column: span 1; } }
 .linha-do-tempo { list-style: none; margin: 0; padding: 0 0 0 10px; border-left: 2px solid var(--borda-forte); display: flex; flex-direction: column; gap: 4px; }
@@ -242,23 +252,24 @@ label.inline { flex-direction: row !important; align-items: center; gap: 5px; fo
 
 /* Políticas (marco politicas-painel) */
 .grade-politicas { display: flex; flex-direction: column; gap: 10px; max-width: 980px; }
-.campo-bloco { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--texto-fraco); margin: 6px 0; }
+.campo-bloco { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--texto-rotulo); font-weight: 600; margin: 6px 0; }
 .grade-validade { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .aviso-amplia { color: #ffe0a3; background: #2a2109; border: 1px solid #7d6420; border-radius: 4px; padding: 6px 8px; margin: 6px 0; font-size: 12.5px; }
 .linha-amplia td { background: #2a2109; }
 .resumo-publicacao { display: flex; flex-direction: column; gap: 6px; }
 
 /* QA Lote 01: assuntos como etiquetas, painel lateral, ajudas */
-.assuntos-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 420px); gap: 12px; align-items: start; }
+.assuntos-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.assuntos-layout:has(> .assunto-lateral) { grid-template-columns: minmax(0, 1fr) minmax(280px, 420px); }
 .assuntos-listas { min-width: 0; }
-.grupo-etiquetas h3, .assunto-lateral h3, .painel h3 { font-size: 13px; margin: 10px 0 6px; color: var(--texto-fraco); }
+.grupo-etiquetas h3, .assunto-lateral h3, .painel h3 { font-size: 13px; margin: 10px 0 6px; color: #c6d2e0; }
 .etiquetas { display: flex; flex-wrap: wrap; gap: 6px; }
 .etiqueta { display: inline-flex; gap: 6px; align-items: center; background: transparent; border: 1px solid var(--borda-forte); border-radius: 14px; padding: 3px 10px; }
 .etiqueta-selecionada { border-color: var(--humano); background: #0a1a2c; }
 .etiqueta-id { font-size: 10px; color: var(--texto-fraco); }
 .assunto-lateral { border: 1px solid var(--borda-forte); border-radius: 6px; padding: 10px; position: sticky; top: 8px; max-height: 80vh; overflow: auto; }
 .assunto-lateral-cabecalho { display: flex; justify-content: space-between; align-items: center; }
-.assunto-lateral h4 { margin: 12px 0 4px; font-size: 12px; }
+.assunto-lateral h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--texto-titulo); border-top: 1px solid var(--borda); padding-top: 10px; }
 .historico-assunto { margin: 0; padding-left: 16px; font-size: 12px; }
 .novo-assunto { margin-top: 10px; }
 .caixa-ajuda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
@@ -271,3 +282,90 @@ label.inline { flex-direction: row !important; align-items: center; gap: 5px; fo
 .bloco-empresa { border: 1px solid var(--atencao); border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; background: #1a1406; }
 .nome-empresa { font-weight: 600; }
 @media (max-width: 1100px) { .assuntos-layout { grid-template-columns: 1fr; } .assunto-lateral { position: static; } }
+
+/* QA Lote 02 ---------------------------------------------------------------------------------------------- */
+
+/* Nome do assunto (principal) e ID (secundário), QA-09 */
+.nome-assunto { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.nome-assunto-nome { color: var(--texto); font-weight: 500; }
+h2 .nome-assunto-nome, h3 .nome-assunto-nome { color: inherit; font-weight: inherit; text-transform: none; }
+/* Identificadores mantêm a grafia original mesmo dentro de títulos em maiúsculas. */
+h2 .mono, h2 .id-tecnico, .titulo-secao .mono { text-transform: none; font-weight: 400; color: var(--texto-fraco); }
+.titulo-assunto { font-size: 16px !important; color: var(--texto-titulo) !important; margin: 0 0 2px !important; text-transform: none; }
+
+/* Políticas: painel do assunto na coluna direita (QA-07) */
+.pagina-politicas { display: grid; grid-template-columns: minmax(0, 980px); gap: 14px; align-items: start; }
+.pagina-politicas.com-lateral { grid-template-columns: minmax(0, 980px) minmax(400px, 1fr); }
+.politicas-lateral:empty { display: none; }
+.politicas-lateral { position: sticky; top: 36px; max-height: calc(100vh - 50px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--painel); border: 1px solid var(--borda-forte); border-radius: 6px; }
+.politicas-lateral .assunto-lateral { position: static; max-height: none; overflow: visible; border: none; padding: 14px 16px; }
+.politicas-lateral .assunto-lateral-cabecalho { position: sticky; top: -14px; background: var(--painel); padding: 4px 0 8px; margin-top: -4px; z-index: 1; border-bottom: 1px solid var(--borda); align-items: flex-start; }
+@media (max-width: 1200px) {
+  .pagina-politicas.com-lateral { grid-template-columns: minmax(0, 1fr); }
+  .politicas-lateral { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); max-height: none; z-index: 1500;
+    border-radius: 0; box-shadow: -10px 0 30px rgba(0, 0, 0, .6); }
+}
+
+/* Ações principal e secundária (QA-08) */
+button:not(.secundario):not(.link):not(.botao-ajuda):not(.etiqueta):not(.aba) { font-weight: 600; }
+.botao-link.secundario { background: transparent; border-color: var(--borda-forte); }
+.vazio-discreto { color: var(--texto-fraco); font-size: 12px; margin: 2px 0; }
+
+/* Quadros (Kanban de Atendimentos e Supervisão), QA-10 e QA-11 */
+.coluna-quadro { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--painel); border: 1px solid var(--borda); border-top: 3px solid var(--borda-forte); border-radius: 6px; }
+.coluna-ok { border-top-color: var(--ok); } .coluna-atencao { border-top-color: var(--atencao); } .coluna-humano { border-top-color: var(--humano); }
+.coluna-sinal { border-top-color: var(--sinal); } .coluna-falha { border-top-color: var(--falha); }
+.coluna-cabecalho { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--borda); flex: none; }
+.coluna-corpo { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 10px; overscroll-behavior: contain; }
+.cartoes { display: flex; flex-direction: column; gap: 8px; }
+.cartao { background: var(--painel-2); border: 1px solid var(--borda); border-radius: 5px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.cartao-selecionado { border-color: var(--humano); box-shadow: 0 0 0 1px var(--humano) inset; background: #0f1f33; }
+.cartao-topo { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cartao-titulo { font-weight: 600; font-size: 14px; color: var(--texto-titulo); margin-right: auto; }
+.cartao-campos { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.cartao-campos dt { font-size: 11.5px; }
+.cartao-campos dd { font-size: 12.5px; overflow-wrap: anywhere; }
+.cartao-espera { color: var(--atencao); font-size: 12.5px; font-weight: 600; }
+.cartao-selos:empty, .cartao-acao:empty { display: none; }
+.cartao-acao { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* Atendimentos: quadro com altura própria, detalhe abaixo */
+.pagina-atendimentos { display: flex; flex-direction: column; gap: 12px; }
+.painel-conversas .painel-corpo { overflow: visible; }
+.quadro-atendimentos { display: grid; gap: 12px; height: max(380px, calc(100vh - 250px)); }
+.com-detalhe .quadro-atendimentos { height: clamp(260px, 40vh, 460px); }
+.alternar { display: inline-flex; gap: 0; margin-left: 6px; }
+.alternar button { border-radius: 0; }
+.alternar button:first-child { border-radius: 4px 0 0 4px; }
+.alternar button:last-child { border-radius: 0 4px 4px 0; }
+.detalhe-atendimento { border: 1px solid var(--humano); border-radius: 6px; padding: 10px 12px; background: #0a111b; }
+.detalhe-atendimento-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.abas { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--borda-forte); margin: 4px 0 12px; }
+.aba { background: transparent; border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; color: var(--texto-fraco); padding: 6px 12px; font-weight: 600; }
+.aba:hover:not(:disabled) { background: var(--painel-2); color: var(--texto); }
+.aba-ativa { color: var(--texto-titulo); background: var(--painel); border-color: var(--borda-forte); border-bottom: 2px solid var(--humano); }
+.conversa-e-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.painel-mensagens .painel-corpo { max-height: 60vh; overflow-y: auto; }
+
+/* Supervisão: seis quadros na altura útil (QA-11) */
+.quadro-supervisao { align-items: stretch; }
+.quadro-supervisao .coluna-quadro { max-height: 70vh; }
+.quadro-supervisao.ajustada { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.quadro-supervisao.ajustada .coluna-quadro { max-height: none; }
+.quadro-supervisao .tabela { font-size: 12px; }
+
+@media (max-width: 1200px) {
+  .quadro-supervisao, .quadro-supervisao.ajustada { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; height: auto !important; }
+  .quadro-supervisao .coluna-quadro, .quadro-supervisao.ajustada .coluna-quadro { max-height: 60vh; }
+  .quadro-supervisao .coluna-vazia { max-height: none; }
+  .conversa-e-acoes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .quadro-atendimentos { grid-template-columns: minmax(0, 1fr) !important; height: auto; }
+  .quadro-atendimentos .coluna-quadro { max-height: 55vh; }
+  .com-detalhe .quadro-atendimentos { height: auto; }
+}
+@media (max-width: 760px) {
+  .quadro-supervisao, .quadro-supervisao.ajustada { grid-template-columns: minmax(0, 1fr); }
+}

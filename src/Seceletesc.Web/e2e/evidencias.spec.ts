@@ -51,7 +51,7 @@ test.describe('evidências visuais do laboratório', () => {
   test('2. intervenção humana: assumir, responder e liberar', async ({ page }) => {
     await entrar(page, usuario('Supervisor', 0));
     await page.getByRole('link', { name: 'Atendimentos' }).click();
-    await page.locator('table.tabela tbody tr').first().click();
+    await page.getByTestId('cartao-conversa').first().getByRole('link').first().click();
     await expect(page.getByRole('button', { name: 'Assumir' })).toBeVisible();
     await foto(page, '02a-detalhe-conversa-decisoes');
     await page.getByRole('button', { name: 'Assumir' }).click();
