@@ -53,9 +53,82 @@ function arquivoDoPlano(branch) {
   return path.join(MARCOS, nome + '.md');
 }
 
-/** Arquivos alterados na branch (contra a base) e no working tree. */
-function alterados(base) {
-  const ref = base || (git(['rev-parse', '--verify', '--quiet', 'origin/master']) ? 'origin/master' : 'master');
+function refMaster() {
+  return git(['rev-parse', '--verify', '--quiet', 'origin/master']) ? 'origin/master' : 'master';
+}
+
+const NOME_BASE = /^(?:feat|fix|docs|chore)\/[A-Za-z0-9._/-]+$/;
+/** "Base: `feat/x`" no cabeçalho do plano (branch de dependência declarada pelo marco). */
+function baseDoPlano(texto) {
+  const m = /^Base:\s*`?([^`\s(]+)`?/m.exec(String(texto || ''));
+  return m ? m[1] : null;
+}
+
+/**
+ * Branch empilhada (MEL-067): decide, de forma pura, se a base declarada localmente vale no lugar da master.
+ * Conservador: qualquer condição falhando ou não comprovada devolve a master, que é o comportamento anterior.
+ * A ancestralidade sozinha não basta; também é preciso:
+ * - a base não estar integrada;
+ * - a base ser diferente do HEAD;
+ * - o código da base estar coberto pelo plano dela;
+ * - o plano do marco, quando existe, declarar a mesma base;
+ * - o destino do PR, quando conhecido, ser essa base.
+ * fatos: { candidata, branch, existe, ancestral, integrada, igualAoHead, srcNaBase, problemasPlanoBase,
+ *          planoAtual (texto ou null), alvo (destino do PR ou null) }
+ */
+function validarBase(f) {
+  const master = { base: null, empilhada: false };
+  if (!f.candidata) return { ...master, motivo: 'sem base configurada: compara com a master' };
+  const recusa = (m) => ({ ...master, motivo: `base "${f.candidata}" recusada (${m}): compara com a master` });
+  if (!NOME_BASE.test(f.candidata) || f.candidata === f.branch) return recusa('nome inválido');
+  if (f.alvo && /^(?:origin\/)?(?:master|main)$/.test(f.alvo)) return { ...master, motivo: 'o PR aponta para a master' };
+  if (!f.existe) return recusa('branch inexistente');
+  if (f.integrada) return { ...master, motivo: `base "${f.candidata}" já integrada na master` };
+  if (!f.ancestral) return recusa('não é ancestral do HEAD');
+  if (f.igualAoHead) return recusa('igual ao HEAD: esconderia todas as alterações');
+  if (f.srcNaBase && f.problemasPlanoBase && f.problemasPlanoBase.length > 0) {
+    return recusa(`o código da base não está coberto pelo plano dela: ${f.problemasPlanoBase[0]}`);
+  }
+  if (f.planoAtual !== null && f.planoAtual !== undefined && baseDoPlano(f.planoAtual) !== f.candidata) {
+    return recusa(`o plano do marco declara "Base: ${baseDoPlano(f.planoAtual) || '(nenhuma)'}"`);
+  }
+  if (f.alvo && f.alvo.replace(/^origin\//, '') !== f.candidata) return recusa(`o PR aponta para "${f.alvo}"`);
+  return { base: f.candidata, empilhada: true, motivo: `branch empilhada sobre "${f.candidata}" (base validada)` };
+}
+
+/** Coleta no Git os fatos para validarBase (configuração local: git config branch.<branch>.portao-base <base>). */
+function baseDaBranch(branch, { alvo = null } = {}) {
+  const candidata = branch && branch !== 'HEAD' ? git(['config', '--get', `branch.${branch}.portao-base`]) || null : null;
+  if (!candidata || !NOME_BASE.test(candidata)) return validarBase({ candidata, branch, alvo });
+  const master = refMaster();
+  const existe = Boolean(git(['rev-parse', '--verify', '--quiet', `refs/heads/${candidata}`]));
+  const ehAncestral = (a, b) => spawnSync('git', ['merge-base', '--is-ancestor', a, b], { cwd: c.RAIZ }).status === 0;
+  let srcNaBase = false;
+  let problemasPlanoBase = [];
+  if (existe) {
+    const daBase = git(['diff', '--name-only', `${master}...refs/heads/${candidata}`]).split('\n').filter(Boolean);
+    srcNaBase = exigePlano(daBase);
+    if (srcNaBase) {
+      const rel = path.relative(c.RAIZ, arquivoDoPlano(candidata)).split(path.sep).join('/');
+      const texto = git(['show', `refs/heads/${candidata}:${rel}`]) || null;
+      // A regra da linha "Melhorias:" é posterior aos planos antigos: aqui se confere a cobertura do código da base.
+      problemasPlanoBase = validarPlano(texto, { fase: 'implementacao', minimo: riscoMinimo(daBase), conferirMel: false });
+    }
+  }
+  const arquivo = arquivoDoPlano(branch);
+  return validarBase({
+    candidata, branch, alvo, existe, srcNaBase, problemasPlanoBase,
+    ancestral: existe && ehAncestral(`refs/heads/${candidata}`, 'HEAD'),
+    integrada: existe && ehAncestral(`refs/heads/${candidata}`, master),
+    igualAoHead: existe && git(['rev-parse', `refs/heads/${candidata}`]) === git(['rev-parse', 'HEAD']),
+    planoAtual: fs.existsSync(arquivo) ? c.ler(arquivo) : null,
+  });
+}
+
+/** Arquivos alterados na branch (contra a base) e no working tree. Sem base explícita, a base validada da branch. */
+function alterados(base, { alvo = null } = {}) {
+  const validada = base ? null : baseDaBranch(branchAtual(), { alvo });
+  const ref = base || (validada && validada.base ? `refs/heads/${validada.base}` : refMaster());
   const lista = new Set();
   for (const l of git(['diff', '--name-only', `${ref}...HEAD`]).split('\n')) if (l) lista.add(l);
   for (const l of git(['status', '--porcelain']).split('\n')) {
@@ -115,6 +188,59 @@ function risco(texto) {
   return m ? m[1].toLowerCase().replace('medio', 'médio') : null;
 }
 
+const LINHA_MELHORIAS = /^[\s>*-]*\**Melhorias\**\s*:\**\s*(.*)$/im;
+// Situação no backlog incompatível com implementar o item (backlog-melhorias.md, seção 2) e o que fazer.
+const BLOQUEIAM_IMPLEMENTAR = {
+  'Aguardando decisão': 'depende de decisão do Victor: consolide a consulta (G4) e atualize o backlog antes de implementar',
+  Bloqueada: 'depende de fator externo: resolva o bloqueio e atualize o backlog antes de implementar',
+  Adiada: 'foi adiada: só volta com nova decisão registrada no backlog',
+  Superada: 'foi substituída por decisão posterior: cite o registro que vale',
+  Incorporada: 'foi absorvida por outro registro: cite o registro de destino',
+};
+const AINDA_NAO_IMPLEMENTADA = new Set(['Registrada', 'Planejada']);
+
+/** Ids citados na linha "Melhorias:" da seção 1 (vazio se a linha faltar ou disser "nenhuma"). */
+function melhoriasDoPlano(texto) {
+  const m = LINHA_MELHORIAS.exec(secoes(texto).contexto || '');
+  return m ? [...new Set(m[1].match(/MEL-\d{3}/g) || [])] : [];
+}
+
+/**
+ * Rastreabilidade com o backlog de melhorias (MEL-066). Pura: recebe o texto do plano e o índice do backlog.
+ * - a seção 1 tem a linha "Melhorias: MEL-nnn, ..." ou "Melhorias: nenhuma";
+ * - todo MEL citado no plano existe no backlog (referência inválida é problema);
+ * - os MEL da linha não estão numa situação incompatível com implementar (decisão pendente, bloqueio, adiamento,
+ *   superação, incorporação);
+ * - na conclusão, os MEL da linha já saíram de "Registrada" e "Planejada" (o backlog acompanhou o marco).
+ * Melhorias relacionadas ou dependências não viram obrigação: só o que o plano cita é conferido.
+ */
+function conferirMelhorias(texto, { fase, indice }) {
+  const problemas = [];
+  if (indice.length === 0) return ['backlog de melhorias (docs/desenvolvimento/backlog-melhorias.md) ausente ou sem índice: atualize a branch com a master'];
+  const porId = new Map(indice.map((m) => [m.id, m]));
+  const linha = LINHA_MELHORIAS.exec(secoes(texto).contexto || '');
+  if (!linha) {
+    problemas.push('seção "1. Contexto consultado" sem a linha "Melhorias: MEL-nnn, ..." (ou "Melhorias: nenhuma") que liga o marco ao backlog de melhorias');
+  } else if (!/MEL-\d{3}/.test(linha[1]) && !/^\W*nenhum[a]?\b/i.test(linha[1].trim())) {
+    problemas.push('linha "Melhorias:" sem ids MEL-nnn nem "nenhuma"');
+  }
+  for (const id of new Set(String(texto).match(/MEL-\d+/g) || [])) {
+    if (!porId.has(id)) problemas.push(`referência inválida: ${id} não existe no backlog de melhorias`);
+  }
+  for (const id of melhoriasDoPlano(texto)) {
+    const mel = porId.get(id);
+    if (!mel) continue;
+    if (!mel.situacao) {
+      problemas.push(`${id}: situação "${mel.situacaoTexto}" não é uma das situações da seção 2 do backlog`);
+    } else if (BLOQUEIAM_IMPLEMENTAR[mel.situacao]) {
+      problemas.push(`${id} está "${mel.situacao}" no backlog: ${BLOQUEIAM_IMPLEMENTAR[mel.situacao]}`);
+    } else if (fase === 'conclusao' && AINDA_NAO_IMPLEMENTADA.has(mel.situacao)) {
+      problemas.push(`${id} ainda está "${mel.situacao}" no backlog: atualize a situação (Em implementação, Aguardando homologação...) antes do PR`);
+    }
+  }
+  return problemas;
+}
+
 /**
  * Confere o plano. Puro (testável): recebe o texto e o contexto e devolve a lista de problemas.
  * fase 'implementacao': antes de editar src/. fase 'conclusao': antes de abrir o PR.
@@ -122,6 +248,7 @@ function risco(texto) {
 function validarPlano(texto, {
   fase, revisores = [], minimo = null, alteradosNaBranch = null,
   existe = (p) => fs.existsSync(path.join(c.RAIZ, p)), ler = (p) => c.ler(path.join(c.RAIZ, p)),
+  indiceMelhorias = null, conferirMel = true, marco = null,
 } = {}) {
   const problemas = [];
   if (texto === null || texto === undefined) return ['plano do marco ausente'];
@@ -158,15 +285,19 @@ function validarPlano(texto, {
   if (itens.length === 0) problemas.push('critérios de aceitação sem itens verificáveis ("- [ ] ...")');
   if (itens.some((m) => m[2].trim().length === 0)) problemas.push('critério de aceitação vazio ("- [ ]" sem texto)');
 
+  if (conferirMel) problemas.push(...conferirMelhorias(texto, { fase, indice: indiceMelhorias || c.melhorias() }));
+
   if (fase === 'conclusao') {
     const abertos = itens.filter((m) => m[1] === ' ').length;
     if (abertos > 0) problemas.push(`${abertos} critério(s) de aceitação ainda não marcados como cumpridos`);
     const registros = [...String(s.evidencias || '').matchAll(/docs\/desenvolvimento\/revisoes\/[\w.-]+\.md/g)].map((m) => m[0]);
     if (revisores.length > 0) {
       // O registro precisa ser deste marco: criado ou alterado na própria branch (A4), não um registro antigo.
-      const existentes = registros.filter(existe).filter((r) => !alteradosNaBranch || alteradosNaBranch.includes(r));
+      // MEL-067: numa pilha, o registro da branch de baixo também aparece no diff; só conta o que cita este marco.
+      const existentes = registros.filter(existe).filter((r) => !alteradosNaBranch || alteradosNaBranch.includes(r))
+        .filter((r) => !marco || ler(r).includes(marco));
       if (existentes.length === 0) {
-        problemas.push(`evidências sem registro de revisão deste marco em docs/desenvolvimento/revisoes/ (revisores obrigatórios: ${revisores.join(', ')})`);
+        problemas.push(`evidências sem registro de revisão deste marco em docs/desenvolvimento/revisoes/, alterado na branch${marco ? ` e citando "${marco}"` : ''} (revisores obrigatórios: ${revisores.join(', ')})`);
       } else {
         const conteudo = existentes.map(ler).join('\n');
         for (const r of revisores) if (!conteudo.includes(r)) problemas.push(`registro de revisão não menciona o revisor obrigatório ${r}`);
@@ -177,10 +308,13 @@ function validarPlano(texto, {
 }
 
 /** Situação da branch atual para uma fase. */
-function situacao({ fase, base, arquivos } = {}) {
+function situacao({ fase, base, arquivos, alvo = null } = {}) {
   const branch = branchAtual();
-  const lista = arquivos || alterados(base);
-  if (!exigePlano(lista)) return { branch, exige: false, problemas: [], plano: null };
+  // Base da comparação (MEL-067): a explícita (CI: destino do PR) ou a validada da branch; na dúvida, a master.
+  const validada = base ? { base, empilhada: false, motivo: `base do PR: ${base}` } : baseDaBranch(branch, { alvo });
+  const lista = arquivos || alterados(base || (validada.base ? `refs/heads/${validada.base}` : refMaster()));
+  const infoBase = { base: validada.base || base || refMaster(), empilhada: validada.empilhada, motivoBase: validada.motivo };
+  if (!exigePlano(lista)) return { branch, exige: false, problemas: [], plano: null, ...infoBase };
   if (branch === 'master' || branch === 'main') {
     return { branch, exige: true, plano: null, problemas: ['código da aplicação muda só em branch de marco (feat/..., fix/...), nunca direto na master'] };
   }
@@ -192,9 +326,16 @@ function situacao({ fase, base, arquivos } = {}) {
   const texto = fs.existsSync(arquivo) ? c.ler(arquivo) : null;
   const problemas = validarPlano(texto, {
     fase, revisores: fase === 'conclusao' ? revisoresObrigatorios(lista) : [], minimo: riscoMinimo(lista), alteradosNaBranch: lista,
+    marco: path.basename(arquivo, '.md'),
   });
   if (!/^(?:feat|fix)\//.test(branch)) problemas.unshift(`branch de marco começa com feat/ ou fix/ (atual: ${branch})`);
-  return { branch, exige: true, plano: rel, problemas, risco: texto ? risco(texto) : null };
+  // Coerência com o destino do PR: o plano que declara uma base não pode ir para uma terceira branch.
+  const declarada = baseDoPlano(texto);
+  const destino = (base || alvo || '').replace(/^(?:refs\/heads\/|origin\/)/, '');
+  if (declarada && destino && destino !== declarada && !/^(?:master|main)$/.test(destino)) {
+    problemas.push(`o plano declara "Base: ${declarada}", mas a comparação é com "${destino}": ajuste o destino do PR ou o plano`);
+  }
+  return { branch, exige: true, plano: rel, problemas, risco: texto ? risco(texto) : null, melhorias: texto ? melhoriasDoPlano(texto) : [], ...infoBase };
 }
 
 /**
@@ -280,5 +421,6 @@ function main() {
 if (require.main === module) process.exitCode = main();
 module.exports = {
   SECOES, arquivoDoPlano, exigePlano, revisoresObrigatorios, riscoMinimo, validarPlano, situacao, formatar, registrarNoRuflo,
-  registrarEmSegundoPlano, secoes, risco, branchAtual, alterados,
+  registrarEmSegundoPlano, secoes, risco, branchAtual, alterados, conferirMelhorias, melhoriasDoPlano,
+  validarBase, baseDaBranch, baseDoPlano,
 };

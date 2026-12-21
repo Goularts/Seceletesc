@@ -111,6 +111,93 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
     - O raciocínio interno do modelo não é pedido nem guardado.
 68. Dados no esclarecimento (2026-12-10): além de perguntar sobre o pedido, a IA pode pedir nome ou número de processo ou protocolo. Nunca pede documento de identificação, dado financeiro, e-mail, endereço, CEP, telefone, senha ou informação de saúde. Assunto que exige humano é encaminhado, não esclarecido.
 69. Conclusão pela data (2026-12-10): a IA pode relacionar o conhecimento aprovado com a data e o dia da semana informados pelo backend ("amanhã, sábado, das 8h às 12h"). Feriados e exceções são cadastrados pela empresa como conhecimento temporário aprovado. O validador aceita só os números de data que o backend informou e os que constam na fonte.
+70. Comunicação da secretária (2026-12-14, CF-3 do backlog de melhorias): a empresa poderá configurar a identidade de comunicação da secretária virtual numa área do painel chamada inicialmente "Comunicação", a ser desenhada no planejamento global de UX (MEL-007, MEL-024). Itens a avaliar no desenho:
+    - tom formal, natural ou informal;
+    - objetividade ou nível de detalhe;
+    - uso de emojis;
+    - forma de tratamento dos clientes;
+    - estilo de saudação;
+    - orientações linguísticas complementares;
+    - prévia ou simulação.
+
+    Os parâmetros não dependem do provedor nem do modelo de IA. A configuração de comunicação não altera:
+    - políticas;
+    - limites de autonomia;
+    - conhecimento aprovado;
+    - restrições comerciais;
+    - proteção de dados;
+    - regras de encaminhamento;
+    - permissões.
+
+    O aviso de encaminhamento continua sendo só o texto aprovado (decisão 66). Esta decisão não autoriza ainda a implementação nem altera as regras em `docs/business-rules/`.
+71. "Dupla aprovação" (2026-12-14, CF-4): não significa aprovação por duas pessoas distintas, e nenhuma exigência geral de dois aprovadores é criada. O produto continua viável para empresa com um único administrador. Os mecanismos existentes continuam todos, sem remoção:
+    - permissões por papel, com o administrador exclusivo para NEG, EXC, RES, CLI e política;
+    - confirmação explícita de ações sensíveis;
+    - validação do backend;
+    - aprovação humana de conhecimento e política;
+    - auditoria.
+
+    Nenhuma decisão anterior exige duas pessoas distintas, conforme a investigação registrada no backlog, CF-4.
+72. Preservação das solicitações (2026-12-14, MEL-068): o repositório é público. Ficam fora dele, e também da memória do Ruflo:
+    - transcrições de conversas;
+    - mensagens originais privadas;
+    - históricos pessoais;
+    - arquivo paralelo de conversas.
+
+    O backlog guarda, de forma sanitizada:
+    - o resumo fiel de cada solicitação;
+    - os requisitos;
+    - as decisões relacionadas;
+    - os critérios de aceitação;
+    - a data e a referência da origem;
+    - o histórico;
+    - as dependências;
+    - as evidências.
+
+    A deduplicação não elimina requisitos relevantes.
+73. Leitura das políticas (2026-12-14, MEL-010): todos os papéis autorizados da própria empresa podem consultar a política vigente, para conhecer os limites da secretária e do atendimento humano. Editar e publicar continuam só do administrador. A leitura não amplia o acesso a dados protegidos, conhecimento de clientes, credenciais, configurações internas da plataforma, outras empresas ou dados restritos. A política vigente continua separada das versões em elaboração e da auditoria.
+74. Nome da secretária (2026-12-14, U1, resolve o CF-7): a empresa poderá configurar um nome próprio para a secretária virtual. Nome próprio com identificação transparente não é falsa identidade humana (invariante 13), por exemplo "Olá! Sou a Clara, assistente virtual da Clínica Aurora. Como posso ajudar?". Regras:
+    - a identificação como assistente virtual acontece nos momentos apropriados (apresentação e quando perguntado), sem repetir em toda mensagem;
+    - nunca simula pessoa real nem induz o cliente a pensar que fala com um atendente humano;
+    - o backend valida: só o nome configurado é aceito, e só com a declaração de assistente virtual onde ela for exigida. Hoje o validador bloqueia a apresentação com nome próprio em todos os tipos gerados pela IA, inclusive a informativa (`ApresentacaoComNome`, corrigido em 2026-12-15: MEL-007, REG-034), e as autodeclarações como "meu nome é" ou "me chamo" (`AutodeclaracaoHumana`). Isso só muda quando a funcionalidade for implementada;
+    - continuam as restrições de identidade, comunicação, autonomia e validação.
+
+    Não implementado nesta etapa (MEL-007).
+75. Usuários e papéis (2026-12-14, U2): gestão futura de usuários, com:
+    - cadastro e vínculo à empresa;
+    - papéis e permissões conforme as regras existentes;
+    - ativação, desativação e revogação de acesso;
+    - auditoria das alterações.
+
+    Fica ligada à autenticação de produção (MEL-046). Nada de autenticação paralela nem antecipação antes dessa dependência (MEL-069).
+76. Prioridade por assunto (2026-12-14, U4, MEL-016): o administrador configura a prioridade por assunto. Regras:
+    - a prioridade organiza só a supervisão humana, sem mudar a distribuição justa do processamento entre empresas nem a ordem das mensagens dentro da conversa;
+    - classificação sugerida pela IA não dá prioridade sem validação pelas regras autorizadas;
+    - o envelhecimento da espera impede que atendimentos comuns sejam ultrapassados indefinidamente;
+    - o instante original da primeira mensagem pendente é preservado.
+
+    O planejamento apresenta a estratégia (prioridade, espera, limites e desempate). Não implementado nesta etapa.
+77. Avaliação humana das respostas (2026-12-14, U5, MEL-045). A avaliação registra:
+    - positivo ou negativo, com motivo categorizado e observação quando necessária;
+    - a resposta avaliada;
+    - o modelo e o provedor;
+    - o avaliador e a data.
+
+    Categorias a avaliar: resposta incorreta, informação inventada, conhecimento inadequado, falha de interpretação, falha de contexto, comunicação inadequada, encaminhamento indevido, violação de política, resposta adequada.
+
+    Limites:
+    - não altera automaticamente conhecimento, política, configuração nem modelo;
+    - não vira treinamento automático;
+    - não duplica o conteúdo das conversas;
+    - a implementação depende da retenção, das permissões, da proteção de dados e da LGPD (MEL-047).
+78. Ferramentas do laboratório (2026-12-14, U6): Simulador, Disparador e as configurações específicas ficam numa área exclusiva do ambiente de laboratório. A disponibilidade é controlada pelo backend, não só escondida na interface, e as ferramentas não existem no ambiente comercial (MEL-070).
+79. Desenho global de UX/UI (2026-12-14, MEL-024): aprovado conceitualmente, como base do planejamento, sem autorizar implementação definitiva. Grupos do menu: Operação, Secretária virtual, Acompanhamento, Empresa e Laboratório (quando aplicável), com Políticas, Assuntos, Conhecimento e Comunicação separados. Antes das ondas seguintes, o desenho evolui para protótipos visuais e, quando convier, navegáveis. Os protótipos ficam isolados: não alteram o laboratório nem criam estados ou regras paralelos. Condições:
+    - a tela de Supervisão só sai depois de mapeadas todas as funções e demonstrada a equivalência no novo fluxo;
+    - uma única fonte de verdade por regra, também na migração dos assuntos para o catálogo;
+    - cada configuração explica, em linguagem comum, o que controla e quais limites superiores prevalecem;
+    - a prévia ilustrativa da Comunicação se distingue de um teste executado pelo modelo real;
+    - nenhuma configuração de Comunicação amplia a autonomia;
+    - métricas comparáveis entre provedores e modelos, e métrica inexistente nunca aparece como zero.
 
 ## Etapa atual
 

@@ -3,12 +3,22 @@
 Branch: `feat/<nome>` (este arquivo: `docs/desenvolvimento/marcos/<nome>.md`)
 Risco: alto | médio | baixo
 
+<!-- Só em branch empilhada sobre outra ainda sem merge (MEL-067). Escreva a linha "Base:" com a branch de dependência
+     e configure: git config branch.<esta branch>.portao-base <branch de dependência>. O PR aponta para ela. -->
+
 <!-- Regras: docs/governanca-orquestracao.md. As seções 1 a 7 são exigidas antes de editar src/; 8 e 9, antes do PR.
      Seja breve e verdadeiro. Comentários como este não contam como conteúdo. -->
 
 ## 1. Contexto consultado
 
-<!-- Decisões, regras, pendências, regressões e revisões anteriores que valem para este marco (cite os números). -->
+Melhorias: MEL-nnn, MEL-nnn | nenhuma
+
+<!-- Linha "Melhorias:" (conferida pelo portão): os itens do backlog (docs/desenvolvimento/backlog-melhorias.md) que
+     este marco entrega. Só os entregues; relacionados ou dependências vão no texto, fora da linha, e não são
+     obrigatórios. Todo MEL citado no plano precisa existir no backlog. Item "Aguardando decisão", "Bloqueada",
+     "Adiada", "Superada" ou "Incorporada" não entra na linha; antes do PR, os itens da linha saem de "Registrada" e
+     "Planejada".
+     Decisões, regras, pendências, regressões e revisões anteriores que valem para este marco (cite os números). -->
 
 ## 2. Dependências
 

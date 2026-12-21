@@ -1,5 +1,28 @@
 # Estado real do projeto (auditoria de 2026-11-25, F4.5)
 
+> **Retrato histórico.** Desde então vieram o laboratório com interface (F5, PR #16) e o motor real local (Ollama). O estado atual de cada funcionalidade está em `docs/desenvolvimento/backlog-melhorias.md`.
+
+## Atualização de 2026-12-14 (MEL-067)
+
+Só o que tem evidência no Git, no CI ou numa execução registrada. O retrato de 2026-11-25 continua abaixo, sem alteração.
+
+| Pergunta | Resposta em 2026-12-14 | Evidência |
+|---|---|---|
+| O que está na `master`? | até a M2 (PR #15, `979d487`) | histórico do Git |
+| O que está pronto e sem merge? | F5 Laboratório (PR #16), MVP da secretária com IA (PR #17), página de Políticas (PR #18), backlog e portão (PR #19), empilhados nessa ordem | PRs com CI verde em 2026-12-14; merge aguarda autorização |
+| Roda localmente? | **sim**: laboratório local em `https://127.0.0.1:7443`, só na máquina, com transporte sem rede | `node ferramentas\laboratorio\laboratorio.cjs situacao` |
+| Banco | PostgreSQL local do laboratório, migrações até 0015 aplicadas sem recriar | `preparar` em 2026-12-14 |
+| Interface web | **sim**, no laboratório (React): atendimentos, simulador, disparador, supervisão, conhecimento, políticas, eventos, visão geral, configurações | e2e de 2026-12-14: 21 aprovados, 1 pulado de propósito |
+| Motor de IA | **real e local**: Ollama com `qwen3:8b`, só em 127.0.0.1, sem serviço pago (decisão 67); motor simulado para testes | `/laboratorio/ambiente`; MEL-001 e MEL-002 |
+| WhatsApp real | **não**: nenhum número real, nenhum envio externo, M3 não iniciada | decisões 31, 34 e 55 |
+| Hospedagem | **nenhuma** | — |
+| Autenticação de produção | **não**: chaves de desenvolvimento por linha de comando | MEL-046, MEL-069 |
+| Testes | domínio 292, arquitetura 11, integração 767, interface 80, portão 37 | `testar.cjs` e CI de 2026-12-14 |
+
+Situação de cada funcionalidade e próximos passos: `docs/desenvolvimento/backlog-melhorias.md` (ondas 0 a 5).
+
+---
+
 Testes automatizados não são disponibilidade em produção. Abaixo, o que foi **executado de verdade** na máquina local, sem serviços externos (`node ferramentas\demo\demo-local.cjs`).
 
 ## Resumo

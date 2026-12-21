@@ -23,6 +23,7 @@ function buscarNoGit(consulta, limite) {
     ...c.pendencias().map((p) => ({ ns: 'pendencias', id: p.id, texto: p.texto })),
     ...c.retrabalhos().map((r) => ({ ns: 'retrabalho', id: r.id, texto: r.texto })),
     ...c.regrasGovernanca().map((g) => ({ ns: 'governanca', id: g.id, texto: g.texto })),
+    ...c.melhorias().map((m) => ({ ns: 'melhorias', id: m.id, texto: `${m.titulo} ${m.tema}` })),
   ];
   return itens
     .map((i) => ({ ...i, pontos: termos(i.texto).filter((t) => q.includes(t)).length }))
@@ -39,6 +40,8 @@ function consultar(consulta) {
     ...c.pendencias().map((p) => [p.id, 'PENDENTE com o Victor (não pergunte de novo; agrupe): ' + p.texto]),
     ...c.retrabalhos().map((r) => [r.id, 'Retrabalho anterior: ' + r.texto]),
     ...c.regrasGovernanca().map((g) => [g.id, 'Governança: ' + g.texto]),
+    // Relacionada não é obrigatória: o aviso é para não duplicar nem esquecer (backlog, seção 1).
+    ...c.melhorias().map((m) => [m.id, `Melhoria no backlog (${m.situacaoTexto}, ${m.prioridade}; relacionada, não obrigatória): ${m.titulo}`]),
   ]);
   const ruflo = c.buscar(consulta, 6);
   const git = buscarNoGit(consulta, 6);
@@ -78,7 +81,11 @@ function lembreteGovernanca() {
     const plano = !sit.exige ? 'sem mudança em src/ (plano de marco não exigido)'
       : sit.problemas.length === 0 ? `plano ${sit.plano} pronto para implementar`
         : `plano ${sit.plano || '(nenhum)'} incompleto: ${sit.problemas.slice(0, 3).join('; ')}`;
-    return `[Governança de orquestração] Branch ${sit.branch}: ${plano}. Antes de perguntar ao Victor, consulte decisões e pendências (G1), resolva o que é técnico (G3) e agrupe as decisões (G4). Merge, Meta, envio, produção, credenciais reais, acessos e invariantes só com autorização explícita (seção 4).`;
+    const indice = new Map(c.melhorias().map((m) => [m.id, m]));
+    const doPlano = (sit.melhorias || []).map((id) => `${id} (${indice.has(id) ? indice.get(id).situacaoTexto : 'inexistente'})`);
+    const mel = doPlano.length > 0 ? ` Melhorias do plano: ${doPlano.join(', ')}.` : '';
+    const base = sit.motivoBase ? ` Comparação: ${sit.motivoBase}.` : '';
+    return `[Governança de orquestração] Branch ${sit.branch}: ${plano}.${base}${mel} Pedido novo de evolução: confronte com docs/desenvolvimento/backlog-melhorias.md antes de implementar. Antes de perguntar ao Victor, consulte decisões e pendências (G1), resolva o que é técnico (G3) e agrupe as decisões (G4). Merge, Meta, envio, produção, credenciais reais, acessos e invariantes só com autorização explícita (seção 4).`;
   } catch { return null; }
 }
 

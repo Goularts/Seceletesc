@@ -5,6 +5,8 @@ Risco: alto
 
 ## 1. Contexto consultado
 
+Melhorias: MEL-018, MEL-019, MEL-025, MEL-028, MEL-029, MEL-030, MEL-031, MEL-037, MEL-038, MEL-042, MEL-043, MEL-061 (vinculadas depois, no backlog criado em 2026-12-13)
+
 - **Pedido do Victor (2026-12-03):** laboratório funcional sobre a arquitetura real:
   - simulador de clientes;
   - disparador de cenários;

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PROTÓTIPO · Seceletesc · estrutura e secretária virtual</title>
+  <link rel="stylesheet" href="prototipo.css">
+</head>
+<body>
+  <!-- Protótipo isolado (decisão 79, P-HOM1 §3): não usa a API, o banco nem a aplicação; dados fictícios; nada é gravado. -->
+  <div class="faixa-prototipo" role="note">
+    <strong>PROTÓTIPO</strong>
+    <span>dados fictícios · nada é gravado · não é a aplicação</span>
+    <label>Ambiente
+      <select id="ctl-ambiente" aria-label="Ambiente simulado">
+        <option value="laboratorio">Laboratório</option>
+        <option value="comercial">Comercial</option>
+      </select>
+    </label>
+    <label>Papel
+      <select id="ctl-papel" aria-label="Papel simulado">
+        <option value="administrador">Administrador</option>
+        <option value="supervisor">Supervisor</option>
+        <option value="atendente">Atendente</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="ctl-legenda" checked> Mostrar situação de cada controle</label>
+    <span class="direita">P1 Estrutura global · P2 Secretária virtual</span>
+  </div>
+  <div id="faixa-lab" class="faixa-lab">LABORATÓRIO · contas e números fictícios (prefixo lab-), transporte sem rede: nada sai para a Meta</div>
+
+  <div class="app">
+    <header class="cabecalho">
+      <span class="marca">Seceletesc</span>
+      <span class="empresa" title="Empresa da sessão">
+        <span class="logo">CA</span>
+        <span>Clínica Aurora <span class="nota">(fictícia)</span></span>
+      </span>
+      <div class="busca"><input type="search" placeholder="Buscar atendimento, conhecimento ou assunto (simulado)" aria-label="Busca simulada"></div>
+      <div class="direita">
+        <button class="sino" id="btn-sino" aria-haspopup="true" aria-expanded="false" title="Notificações">🔔<span class="contador" id="contador-notif">0</span></button>
+        <div class="usuario"><strong id="usuario-nome">Ana Lima (fictícia)</strong><span id="usuario-papel">Administrador</span></div>
+      </div>
+    </header>
+    <nav class="menu" id="menu" aria-label="Menu principal"></nav>
+    <main class="conteudo" id="conteudo" tabindex="-1"></main>
+  </div>
+
+  <aside class="notificacoes oculto" id="painel-notif" aria-label="Notificações">
+    <header><strong>Notificações</strong><a href="#/notificacoes" id="ver-todas">ver todas</a></header>
+    <div id="lista-notif"></div>
+  </aside>
+
+  <script src="prototipo.js"></script>
+</body>
+</html>
