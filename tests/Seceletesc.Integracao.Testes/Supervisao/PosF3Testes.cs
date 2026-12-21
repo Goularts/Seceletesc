@@ -405,11 +405,14 @@ public sealed class PosF3Testes(BancoFixture banco)
         var publicar = await admin.PutAsJsonAsync("/supervisao/politica",
             new { versaoEsperada = 1, conteudo = new { assuntosAutonomos = new[] { "horario" }, validadeMaximaDias = new Dictionary<string, int> { ["Temporario"] = 7 } } });
         var item = (await (await admin.PostAsJsonAsync("/supervisao/conhecimento", new { assunto = "horario", conteudo = "Fechado no feriado." })).JsonAsync()).GetProperty("id").GetGuid();
+        // O prazo é contado da aprovação, com o relógio do banco (now()); o relógio falso dos testes fica parado em
+        // Inicio e transformava o teste numa bomba de data (falhou a partir de 2026-12-18).
+        var agoraBanco = await amb.AgoraDoBancoAsync();
 
         var longa = await admin.PostAsJsonAsync($"/supervisao/conhecimento/{item}/aprovar",
-            new { versaoProposta = 1, permissoes = new { classificacoes = new[] { "Temporario" }, escopoTipo = "Empresa", validoAte = amb.Relogio.Agora.AddDays(30) } });
+            new { versaoProposta = 1, permissoes = new { classificacoes = new[] { "Temporario" }, escopoTipo = "Empresa", validoAte = agoraBanco.AddDays(30) } });
         var curta = await admin.PostAsJsonAsync($"/supervisao/conhecimento/{item}/aprovar",
-            new { versaoProposta = 1, permissoes = new { classificacoes = new[] { "Temporario" }, escopoTipo = "Empresa", validoAte = amb.Relogio.Agora.AddDays(5) } });
+            new { versaoProposta = 1, permissoes = new { classificacoes = new[] { "Temporario" }, escopoTipo = "Empresa", validoAte = agoraBanco.AddDays(5) } });
 
         Assert.Equal(HttpStatusCode.OK, publicar.StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, longa.StatusCode);
@@ -664,7 +667,8 @@ public sealed class PosF3Testes(BancoFixture banco)
     public async Task Nova_politica_de_validade_poe_conhecimento_aprovado_em_reavaliacao_sem_excluir()
     {
         await using var amb = await AmbientePipeline.CriarAsync(banco);
-        var tmp = await amb.ConhecimentoAsync("horario", "Fechado no feriado de 30 dias.", [Classificacao.Temporario], validoAte: amb.Relogio.Agora.AddDays(30));
+        // Validade contada do relógio do banco, que marca a aprovação (aprovada_em = now()); ver o teste acima.
+        var tmp = await amb.ConhecimentoAsync("horario", "Fechado no feriado de 30 dias.", [Classificacao.Temporario], validoAte: (await amb.AgoraDoBancoAsync()).AddDays(30));
         await using var api = amb.Api();
         var admin = api.Cliente(amb.ChaveSupervisor);
 
