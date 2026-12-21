@@ -63,8 +63,8 @@ test.describe('QA Lote 01', () => {
     const href = await link.getAttribute('href');
     expect(href).toMatch(/^#\/conhecimento\/[0-9a-f-]{36}$/);
 
-    // Seleção múltipla: some o painel individual, aparecem as ações em lote.
-    await primeira.click();
+    // Seleção múltipla (Ctrl + clique, QA-15): some o painel individual, aparecem as ações em lote.
+    await primeira.click({ modifiers: ['Control'] });
     await expect(page.getByRole('complementary', { name: 'assunto selecionado' })).toHaveCount(0);
     const lote = page.getByRole('complementary', { name: 'ações em lote' });
     await expect(lote).toContainText('2 assuntos selecionados');

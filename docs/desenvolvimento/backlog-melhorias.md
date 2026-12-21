@@ -130,7 +130,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-038 | Apelido do cliente | CLI | Aguardando homologação | P1 | P-QA §2, decisão 58 |
 | MEL-039 | Número de cliente compartilhado ou reciclado | CLI | Aguardando decisão | P4 | pendência de project-context |
 | MEL-040 | Mensagens operacionais específicas na interface | NOT | Registrada | P2 | P-MVP §7 (Etapa B) |
-| MEL-041 | Enfileirada, enviada, entregue e falha distintas na interface | NOT | Registrada | P2 | P-MVP §7 (Etapa B) |
+| MEL-041 | Enfileirada, enviada, entregue e falha distintas na interface | NOT | Aguardando homologação (parcial: envio na fila e envio incerto no card, lote 03; falha de entrega pendente) | P2 | P-MVP §7 (Etapa B), P-LOTE03 QA-12 |
 | MEL-042 | Central de notificações operacionais | NOT | Aguardando homologação (parte entregue na F5); restante na onda 2 | P3 | P-F5 §11 |
 | MEL-043 | Painel analítico com indicadores definidos | IND | Aguardando homologação | P2 | P-F5 §11 |
 | MEL-044 | Desempenho do motor na interface | IND | Aguardando homologação (parte entregue na mvp-ia); restante na onda 2 | P2 | P-MVP §6 e §11 (Etapa B) |
@@ -167,6 +167,8 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-075 | Prazo máximo ampliado não devolve conhecimento ao uso sem reavaliação | CON | Planejada | P2 | decisão 80 (2026-12-16) |
 | MEL-076 | Hierarquia tipográfica e visual reutilizável (rótulo × valor, títulos, notas, identificadores) | UX | Aguardando homologação (lote 02) | P2 | P-LOTE02 QA-08 |
 | MEL-077 | Supervisão: seis quadros na altura da tela, com rolagem interna | SUP | Aguardando homologação (lote 02) | P2 | P-LOTE02 QA-11 |
+| MEL-078 | Conhecimento a partir do atendimento conforme o papel (sugestão; aprovação explícita direta) | CON | Aguardando homologação (lote 03, `feat/qa-lote03`) | P2 | P-LOTE03 QA-14 (2026-12-16) |
+| MEL-079 | Ajuda contextual acessível (mouse, teclado e toque) | UX | Aguardando homologação (lote 03, `feat/qa-lote03`) | P3 | P-LOTE03 QA-16 (2026-12-16) |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -381,6 +383,7 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Agrupa a experiência de MEL-014 a 017.
 - CF-4 (dupla aprovação) resolvido pela decisão 71: nenhum segundo aprovador. Prioridade revista para P3 (depende do desenho da onda 1 e do catálogo).
 - Dependências: MEL-012 e MEL-024. A homologação do desenho vem antes de qualquer regra nova (P-MEL §9).
+- Complemento (P-LOTE03 QA-15, 2026-12-16): seleção das etiquetas na página Políticas. Clique simples seleciona só a etiqueta e abre o detalhe (de novo na única selecionada, desmarca); Ctrl + clique, ou Command + clique no macOS, adiciona ou remove; com 2 ou mais, só as ações em lote; voltando a 1, o detalhe volta; mecanismo acessível de seleção múltipla sem teclado e no toque. Sem mudar IDs, dados ou tratamento.
 
 **MEL-014: avisos de encaminhamento por assunto**
 - Solicitação: textos de encaminhamento por assunto, aprovados, sem promessa, com o aviso padrão para assunto desconhecido (P-QA §4, aprovado conceitualmente).
@@ -447,6 +450,11 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Decisão 59: escopo novo, planejado com o QA-03, com precedência explícita e teste de não ampliação.
 - Dependências: MEL-022 e MEL-036.
 
+**MEL-078: conhecimento a partir do atendimento conforme o papel (QA-14)**
+- Origem: P-LOTE03 QA-14 (2026-12-16), teste manual do lote 02.
+- Solicitação (sanitizada): no atendimento, ações conforme o papel autenticado. O atendente registra sugestão, que fica pendente, sem publicar. O supervisor revisa e aprova quando as regras permitem, sem ultrapassar escopo, classificação ou publicação. O administrador cria e aprova diretamente no atendimento (assunto, conteúdo, escopo, classificação, validade, revisão e aprovação), sem navegar por várias telas. Aprovação direta não é automática: ação explícita, validada pelo backend, com responsável, versão e auditoria. Distinguir orientação interna, sugestão, conhecimento aprovado e política; política não vira conhecimento factual. Mesmos registros do Conhecimento, sem cadastro paralelo.
+- Relacionadas: MEL-018 (fluxo do conhecimento), MEL-021 (abrangência), MEL-026 (detalhe do atendimento).
+
 ### UX/UI e navegação
 
 **MEL-070: área exclusiva do laboratório**
@@ -496,6 +504,11 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 - Solicitação (sanitizada): padrões reutilizáveis para título de página, título de seção, subtítulo, rótulo, valor, texto explicativo, identificador técnico, mensagem de situação e ações principal e secundária; rótulos distinguíveis dos valores; peso, tamanho, espaçamento e contraste consistentes; prioridade em Políticas, Conhecimento, Atendimentos e Supervisão; sem redesenho completo, sem mudar o significado das cores de situação nem reduzir a acessibilidade.
 - Relacionadas: MEL-024 (desenho global), MEL-025 (tema do laboratório).
 
+**MEL-079: ajuda contextual acessível (QA-16)**
+- Origem: P-LOTE03 QA-16 (2026-12-16).
+- Solicitação (sanitizada): os ícones de ajuda `?` abrem a explicação ao passar o mouse e a mantêm enquanto o mouse estiver no ícone ou na explicação; fecham ao sair dos dois; posição sem corte nas bordas; abrem também pelo foco do teclado e fecham ao perder o foco ou com Esc; no toque, abrem e fecham pelo toque; mesmo comportamento em todos os ícones equivalentes, sem mudar o texto.
+- Relacionadas: MEL-072 e MEL-073 (ajudas criadas no lote 01), MEL-076 (padrões visuais).
+
 ### Atendimentos
 
 **MEL-026: Kanban**
@@ -511,6 +524,7 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
   - CF-6 (mapear os estados);
   - MEL-027;
   - MEL-036 e MEL-015 para alguns campos do card, que podem entrar depois ("conforme disponibilidade").
+- Complemento (P-LOTE03 QA-12 e QA-13, 2026-12-16): a coluna representa quem responde pela conversa. Conversa em `Automatico` que a IA não vai tratar (pendência anterior à liberação, número inativo, resposta bloqueada, envio incerto, retomada pelo celular) não aparece como atendida pela secretária; o card mostra a situação real da pendência (aguardando a IA, resposta na fila de envio, bloqueada, falha). Sem transferência pelo tempo e sem estado novo. No detalhe, o histórico com rolagem própria e o campo de resposta fixo na base da mesma área, como num aplicativo de mensagens; ações administrativas à direita; um só formulário; motivo exibido quando o usuário não pode responder.
 
 **MEL-027: ordenação pela primeira mensagem pendente**
 - Solicitação (P-MVP §9):
@@ -596,6 +610,7 @@ O P-QA §4 registrou diretrizes **sem autorizar a implementação** antes da hom
 **MEL-041: estados de envio distintos**
 - Solicitação: distinguir na interface a mensagem enfileirada, enviada, entregue e com falha (P-MVP §7).
 - Dependência: os estados já existem no backend (outbox e status da Meta simulados); a correspondência fica para o planejamento.
+- Complemento (P-LOTE03 QA-12, 2026-12-16): o card do atendimento mostra a situação da pendência (aguardando a IA, resposta na fila de envio, envio incerto, resposta bloqueada). Entregue em parte no lote 03; entregue e lida (status da Meta) continuam pendentes.
 
 **MEL-042: central de notificações operacionais**
 - Solicitação: central com 10 categorias, navegação até o item respeitando permissões e sem duplicação excessiva (P-F5 §11).
@@ -979,6 +994,12 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - QA-08 e QA-11 são novos: MEL-076 e MEL-077.
 - 2026-12-16 (conclusão técnica do QA Lote 02): MEL-026, MEL-076 e MEL-077 passam a "Aguardando homologação". O MEL-027 também, na parte entregue (espera pela primeira mensagem pendente, ordem e limite por estado); a busca e os filtros no servidor continuam pendentes. MEL-012 e MEL-013 recebem os complementos.
   - Pendência para o Victor (MEL-012, QA-09): o catálogo do laboratório tem 10 assuntos de teste com sufixo aleatório no nome ("Prazo de retorno wpcemihw", "Sábados 1797280115815"), criados pelo e2e em 2026-12-14. Não foram alterados, porque o catálogo é imutável, e "renomear" fundiria assuntos e mudaria vínculos. A causa foi corrigida no e2e, que agora usa nomes fixos ("Teste e2e: …"). Limpar os registros fica como opção, se autorizada.
+- 2026-12-16 (P-LOTE03, QA Lote 03): implementação imediata autorizada pelo Victor, empilhada sobre o lote 02 (#21), sem outras ondas. Itens:
+  - QA-12 complementa o MEL-026 (colunas por responsável) e entrega parte do MEL-041;
+  - QA-13 complementa o MEL-026 (resposta na base do histórico);
+  - QA-15 complementa o MEL-013;
+  - QA-14 e QA-16 são novos: MEL-078 e MEL-079.
+- 2026-12-16 (conclusão técnica do QA Lote 03): MEL-078 e MEL-079 passam a "Aguardando homologação"; o MEL-041 também, só na parte entregue (envio na fila e envio incerto no card; falha de entrega e a situação "atrasada" com o trabalhador parado continuam pendentes). MEL-026 e MEL-013 recebem os complementos. Evidências: plano `qa-lote03.md`, seção 8; revisão final em `revisoes/2026-12-16-qa-lote03.md`; regressão REG-037. MEL-032 e MEL-034 continuam sem decisão e sem mudança.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 

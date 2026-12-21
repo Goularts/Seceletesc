@@ -56,9 +56,8 @@ test.describe('evidências visuais do laboratório', () => {
     await foto(page, '02a-detalhe-conversa-decisoes');
     await page.getByRole('button', { name: 'Assumir' }).click();
     await page.waitForTimeout(800);
-    const resposta = page.locator('textarea, input[type="text"]').first();
-    await resposta.fill('Olá, aqui é a equipe da clínica. Vamos verificar e já retornamos.');
-    await page.getByRole('button', { name: 'Responder' }).click();
+    await page.getByLabel('Responder ao cliente').fill('Olá, aqui é a equipe da clínica. Vamos verificar e já retornamos.');
+    await page.getByRole('button', { name: 'Enviar' }).click();
     await page.waitForTimeout(1500);
     await foto(page, '02b-controle-humano-resposta');
     await page.getByRole('button', { name: 'Liberar para a IA' }).click();
