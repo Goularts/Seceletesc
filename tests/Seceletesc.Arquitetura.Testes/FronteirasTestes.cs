@@ -129,7 +129,7 @@ public sealed class FronteirasTestes
     {
         // O agrupamento só classifica e organiza para a revisão humana: não gera resposta, não envia, não publica.
         var resultado = Types.InAssembly(typeof(Seceletesc.Infraestrutura.Supervisao.ServicoAgrupamento).Assembly)
-            .That().HaveNameStartingWith("ServicoAgrupamento")
+            .That().HaveName("ServicoAgrupamento")
             .ShouldNot().HaveDependencyOnAny(
                 "Seceletesc.Dominio.Contratos.IMotorIA",
                 "Seceletesc.Aplicacao.Envio",
@@ -140,6 +140,48 @@ public sealed class FronteirasTestes
             .GetResult();
 
         Assert.True(resultado.IsSuccessful, Falhas(resultado));
+    }
+
+    /// <summary>
+    /// Agrupamento determinístico (lote 05, decisão 81 b): nenhum motor nem classificador de IA, nenhum envio. Lê o
+    /// conhecimento só pelo serviço de conhecimento, para valer a mesma visibilidade por papel (decisões 24 e 73).
+    /// </summary>
+    [Fact]
+    [Trait("Regra", "INV-16")]
+    public void Agrupamento_de_assuntos_nao_usa_ia_nem_envio()
+    {
+        var resultado = Types.InAssembly(typeof(Seceletesc.Infraestrutura.Supervisao.ServicoAgrupamentoAssuntos).Assembly)
+            .That().HaveName("ServicoAgrupamentoAssuntos")
+            .ShouldNot().HaveDependencyOnAny(
+                "Seceletesc.Dominio.Contratos.IMotorIA",
+                "Seceletesc.Dominio.Contratos.IClassificadorSolicitacao",
+                "Seceletesc.MotorIA",
+                "Seceletesc.Aplicacao.Envio",
+                "Seceletesc.Infraestrutura.WhatsApp",
+                "Seceletesc.Infraestrutura.Nucleo.ProcessadorEnvio",
+                "Seceletesc.Infraestrutura.Nucleo.ProcessadorMensagemRecebida",
+                "Seceletesc.Infraestrutura.Supervisao.ServicoSupervisao")
+            .GetResult();
+
+        Assert.True(resultado.IsSuccessful, Falhas(resultado));
+    }
+
+    /// <summary>O agrupamento é só apresentação: não entra no contexto da IA, no validador nem no envio.</summary>
+    [Fact]
+    [Trait("Regra", "INV-6")]
+    public void Nucleo_motor_e_validador_nao_usam_o_agrupador_de_assuntos()
+    {
+        const string agrupador = "Seceletesc.Dominio.Assuntos.AgrupadorAssuntos";
+        foreach (var (assembly, espaco) in new[]
+        {
+            (typeof(Seceletesc.Infraestrutura.Supervisao.ServicoAgrupamentoAssuntos).Assembly, "Seceletesc.Infraestrutura.Nucleo"),
+            (typeof(Seceletesc.MotorIA.MontadorPrompt).Assembly, "Seceletesc.MotorIA"),
+            (typeof(Seceletesc.Dominio.Envio.ValidadorEnvio).Assembly, "Seceletesc.Dominio.Envio"),
+        })
+        {
+            var r = Types.InAssembly(assembly).That().ResideInNamespace(espaco).ShouldNot().HaveDependencyOn(agrupador).GetResult();
+            Assert.True(r.IsSuccessful, Falhas(r));
+        }
     }
 
     private static string Falhas(TestResult resultado) =>

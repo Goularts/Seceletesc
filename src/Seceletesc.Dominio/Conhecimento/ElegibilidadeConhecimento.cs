@@ -16,6 +16,12 @@ public enum MotivoInelegivel
 
     /// <summary>Aprovado antes de a política reduzir o prazo de validade da classificação: aguarda reavaliação humana.</summary>
     ValidadeAcimaDaPolitica,
+
+    /// <summary>Não é fato (orientação de resposta ou natureza desconhecida): nunca é fonte nem pode ser citada (decisão 81 a).</summary>
+    NaoFactual,
+
+    /// <summary>Orientação cujo escopo, classificações ou validade não acompanham mais o conhecimento a que pertence.</summary>
+    OrientacaoDivergente,
 }
 
 /// <summary>
@@ -36,6 +42,76 @@ public static class ElegibilidadeConhecimento
             return MotivoInelegivel.OutroTenant;
         }
 
+        // Só fato é fonte (decisão 81 a). Natureza desconhecida conta como não fato (falha fechada).
+        if (fonte.Natureza != NaturezaConhecimento.Fato)
+        {
+            return MotivoInelegivel.NaoFactual;
+        }
+
+        return RegrasComuns(fonte, politica, conversa, agora);
+    }
+
+    /// <summary>
+    /// Orientação de resposta (decisão 81 a): só vale junto do conhecimento a que pertence, que precisa ser elegível nesta
+    /// conversa. A orientação passa pelas mesmas regras (aprovada, vigente, validade, escopo, classificação) e precisa
+    /// acompanhar o conhecimento: mesmo escopo, mesmas classificações e validade menor ou igual. Nunca vira fonte.
+    /// </summary>
+    public static MotivoInelegivel? AvaliarOrientacao(FonteConhecimento orientacao, FonteConhecimento pai, PoliticaTenant politica, Conversa conversa, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(orientacao);
+        ArgumentNullException.ThrowIfNull(pai);
+        ArgumentNullException.ThrowIfNull(politica);
+        ArgumentNullException.ThrowIfNull(conversa);
+        if (orientacao.TenantId != conversa.TenantId || pai.TenantId != conversa.TenantId || politica.TenantId != conversa.TenantId)
+        {
+            return MotivoInelegivel.OutroTenant;
+        }
+
+        if (orientacao.Natureza != NaturezaConhecimento.OrientacaoResposta)
+        {
+            return MotivoInelegivel.NaoFactual;
+        }
+
+        if (orientacao.ItemPaiId != pai.ItemId)
+        {
+            return MotivoInelegivel.OrientacaoDivergente;
+        }
+
+        if (Avaliar(pai, politica, conversa, agora) is { } doPai)
+        {
+            return doPai;
+        }
+
+        if (!AcompanhaOConhecimento(orientacao.Escopo, orientacao.Classificacoes, orientacao.ValidoAte, pai.Escopo, pai.Classificacoes, pai.ValidoAte))
+        {
+            return MotivoInelegivel.OrientacaoDivergente;
+        }
+
+        return RegrasComuns(orientacao, politica, conversa, agora);
+    }
+
+    /// <summary>Herança da orientação (decisão 81 a): mesmo escopo, mesmas classificações, validade menor ou igual.</summary>
+    public static bool AcompanhaOConhecimento(
+        EscopoConhecimento escopo, IReadOnlySet<Classificacao> classificacoes, DateTimeOffset? validoAte,
+        EscopoConhecimento escopoPai, IReadOnlySet<Classificacao> classificacoesPai, DateTimeOffset? validoAtePai)
+    {
+        ArgumentNullException.ThrowIfNull(escopo);
+        ArgumentNullException.ThrowIfNull(classificacoes);
+        ArgumentNullException.ThrowIfNull(escopoPai);
+        ArgumentNullException.ThrowIfNull(classificacoesPai);
+        if (escopo != escopoPai || !classificacoes.SetEquals(classificacoesPai))
+        {
+            return false;
+        }
+
+        // A aprovação copia a validade do conhecimento. Se o conhecimento muda de validade (ampliada ou reduzida), a
+        // orientação deixa de acompanhá-lo até nova aprovação (governanca-conhecimento.md; revisão final do lote 05,
+        // guardião 5). Assim ela nunca vale além dele, e uma ampliação não a estende em silêncio.
+        return validoAte == validoAtePai;
+    }
+
+    private static MotivoInelegivel? RegrasComuns(FonteConhecimento fonte, PoliticaTenant politica, Conversa conversa, DateTimeOffset agora)
+    {
         if (fonte.Status != StatusConhecimento.Aprovado)
         {
             return MotivoInelegivel.NaoAprovado;

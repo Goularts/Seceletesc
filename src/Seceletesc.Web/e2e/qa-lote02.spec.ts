@@ -148,8 +148,10 @@ test.describe('QA Lote 02', () => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     await entrar(page, usuario('Administrador'));
     await page.getByRole('link', { name: 'Conhecimento' }).click();
-    const comId = page.locator('table[aria-label="configurações de conhecimento"] .id-tecnico').first();
-    await expect(comId).toHaveText(/^#[0-9a-f]{8}$/);
+    // Lote 05 (QA-24): a tabela mostra o título legível; o #id completo fica em "Detalhes".
+    await page.locator('table[aria-label="configurações de conhecimento"]').getByRole('link', { name: 'Abrir' }).first().click();
+    await page.getByTestId('detalhes-item').locator('summary').click();
+    await expect(page.getByTestId('detalhes-item')).toContainText(/#[0-9a-f]{8}-/);
     await foto(page, '08a-conhecimento');
     await page.getByRole('link', { name: 'Cadastro da empresa' }).click();
     const dt = page.locator('dl.detalhes dt').first();

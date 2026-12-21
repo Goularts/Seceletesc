@@ -272,10 +272,29 @@ public sealed class ProcessadorEnvio(
 
             // Trava compartilhada por item citado: uma revogação em andamento termina antes desta leitura (ou espera o fim
             // desta transação). Ver ServicoConhecimento.LerItemComTravaAsync.
-            await using (var trava = RepositorioNucleo.Cmd(c, tx, "select count(pg_advisory_xact_lock_shared(hashtextextended(x::text, 0))) from unnest(@ids) x"))
+            // Entram também os conhecimentos a que as orientações pertencem (item_pai_id é imutável), mesmo os não citados
+            // (revisão final do lote 05, arquiteto 1 e segurança 6).
+            await using (var trava = RepositorioNucleo.Cmd(c, tx, """
+                select count(pg_advisory_xact_lock_shared(hashtextextended(x::text, 0)))
+                  from (select unnest(@ids) as x
+                        union
+                        -- natureza: só orientações têm item_pai_id
+                        select i.item_pai_id from itens_conhecimento i where i.natureza = 'orientacao_resposta' and i.id = any(@ids)) t
+                """))
             {
-                trava.Parameters.Add(new NpgsqlParameter("ids", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Uuid) { Value = item.FontesCitadas.Select(k => k.ItemId).Distinct().ToArray() });
+                trava.Parameters.Add(new NpgsqlParameter("ids", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Uuid)
+                {
+                    Value = item.FontesCitadas.Concat(item.Orientacoes).Select(k => k.ItemId).Distinct().ToArray(),
+                });
                 await trava.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            }
+
+            // Orientações de resposta entregues ao motor (decisão 81 a; revisão preventiva do lote 05, segurança H3): em
+            // todos os tipos, a resposta não sai se alguma foi revogada, editada, deixou de acompanhar o conhecimento ou
+            // passou a ser recusada pela política vigente. A conversa vai para um humano, sem regenerar.
+            if (item.Orientacoes.Count > 0 && !await OrientacoesAindaValemAsync(c, tx, item.Orientacoes, politica, conversa, agora, ct).ConfigureAwait(false))
+            {
+                return new("orientação de resposta deixou de valer", "orientacao_inelegivel", Transferir: true);
             }
 
             // Social e esclarecimento (decisão 65) não citam fonte; saem só se o tipo continua permitido pela política
@@ -332,6 +351,23 @@ public sealed class ProcessadorEnvio(
         }
 
         return conversa.DentroDaJanela24h(agora) ? null : foraDaJanela;
+    }
+
+    private static async Task<bool> OrientacoesAindaValemAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyList<ChaveFonte> chaves, Dominio.Politicas.PoliticaTenant politica, Conversa conversa,
+        DateTimeOffset agora, CancellationToken ct)
+    {
+        var orientacoes = await RepositorioNucleo.ObterFontesAsync(c, tx, chaves, ct).ConfigureAwait(false);
+        if (chaves.Any(k => !orientacoes.ContainsKey(k)))
+        {
+            return false;
+        }
+
+        var pais = await RepositorioNucleo.ObterVigentesAsync(c, tx, orientacoes.Values.Select(o => o.ItemPaiId ?? Guid.Empty).Distinct().ToList(), ct).ConfigureAwait(false);
+        return orientacoes.Values.All(o =>
+            o.ItemPaiId is { } pai && pais.TryGetValue(pai, out var p)
+            && ElegibilidadeConhecimento.AvaliarOrientacao(o, p, politica, conversa, agora) is null
+            && RegrasOrientacao.Problema(o.Conteudo, politica) is null);
     }
 
     /// <summary>Assunto na lista "responde sozinha" e fora de "exige humano" da política vigente (mesma chave do validador).</summary>
@@ -402,7 +438,8 @@ public sealed class ProcessadorEnvio(
             select o.conversa_id, o.decisao_id, o.texto, o.status, o.expira_em,
                    case when o.decisao_id is null and o.autor_id is not null then 'humana' else d.tipo end,
                    coalesce(d.versao_estado, 0),
-                   coalesce(d.fontes_citadas::text, '[]'), cl.wa_id, o.autor_id, cv.numero_empresa, o.criada_em, o.tentativas, d.tipo_resposta
+                   coalesce(d.fontes_citadas::text, '[]'), cl.wa_id, o.autor_id, cv.numero_empresa, o.criada_em, o.tentativas, d.tipo_resposta,
+                   coalesce(d.orientacoes_entregues::text, '[]')
               from outbox o
               left join decisoes_envio d on d.id = o.decisao_id
               join conversas cv on cv.id = o.conversa_id
@@ -419,7 +456,10 @@ public sealed class ProcessadorEnvio(
 
         return new Item(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4),
             r.IsDBNull(5) ? null : r.GetString(5), r.GetInt64(6), RepositorioNucleo.LerChavesJson(r.GetString(7)), r.GetString(8), r.IsDBNull(9) ? null : r.GetGuid(9),
-            r.IsDBNull(10) ? null : r.GetString(10), r.GetFieldValue<DateTimeOffset>(11), r.GetInt32(12), r.IsDBNull(13) ? null : r.GetString(13));
+            r.IsDBNull(10) ? null : r.GetString(10), r.GetFieldValue<DateTimeOffset>(11), r.GetInt32(12), r.IsDBNull(13) ? null : r.GetString(13))
+        {
+            Orientacoes = RepositorioNucleo.LerChavesJson(r.GetString(14)),
+        };
     }
 
     private static async Task<bool> AtualizarAsync(
@@ -485,5 +525,9 @@ public sealed class ProcessadorEnvio(
     private sealed record Item(
         Guid ConversaId, Guid? DecisaoId, string Texto, string Status, DateTimeOffset ExpiraEm,
         string? Tipo, long VersaoDecisao, List<ChaveFonte> FontesCitadas, string WaIdCliente, Guid? AutorId, string? NumeroEmpresa,
-        DateTimeOffset CriadaEm, int Tentativas, string? TipoResposta);
+        DateTimeOffset CriadaEm, int Tentativas, string? TipoResposta)
+    {
+        /// <summary>Orientações de resposta entregues ao motor na decisão (decisão 81 a).</summary>
+        public List<ChaveFonte> Orientacoes { get; init; } = [];
+    }
 }

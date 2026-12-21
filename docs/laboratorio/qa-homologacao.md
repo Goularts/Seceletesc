@@ -103,3 +103,39 @@ Não bloqueiam QA-01 nem QA-02.
 - navegador: `src/Seceletesc.Web/e2e/qa-conhecimento.spec.ts`, rodado contra o laboratório com `E2E_URL=https://127.0.0.1:7443`. Última execução: 2026-12-14, aprovada (suíte completa: 21 aprovados, 1 pulado de propósito).
 
 **Regressões registradas:** REG-027 a REG-030. **Retrabalho:** RT-013.
+
+## QA Lote 05 (2026-12-17): estado, agrupamento por regras, detalhe e orientações de resposta
+
+**Antes:** a migração 0020 só acrescenta (nada é apagado; os grupos do lote 04 ficam no banco sem uso). No CMD, em `C:\dev\Seceletesc`: encerre o servidor aberto, rode `node ferramentas\laboratorio\laboratorio.cjs preparar` e depois `node ferramentas\laboratorio\laboratorio.cjs iniciar`.
+
+**Roteiro D: estado coerente (QA-22), como administrador**
+1. Conhecimento: a tabela tem as colunas **Conhecimento** (aprovado, em revisão, rejeitado, revogado, expirado) e **IA (política e uso)**, com dois selos: a autonomia na política e o uso. "Aprovado" nunca aparece como "Em uso pela IA" por si só.
+2. Abra um conhecimento aprovado cujo assunto não está entre os que a IA responde sozinha: aparece **Aguardando autorização da IA**, com a explicação de que a autorização é do administrador, na política.
+3. Políticas: clique no mesmo assunto (em "Outros assuntos do conhecimento"). O painel mostra o mesmo estado. Mude o tratamento no rascunho: aparece "vale só ao publicar".
+
+**Roteiro E: detalhe em duas partes (QA-24)**
+1. No detalhe do conhecimento, a parte de cima mostra o título legível, o conteúdo, a quem se aplica, o estado e as **Orientações de resposta**.
+2. **Detalhes** fica recolhido: abra para ver validade, quem propôs e aprovou, conversa de origem, ID controle e escopo, id, versão, datas e histórico.
+
+**Roteiro F: orientações de resposta (QA-25)**
+1. Num conhecimento aprovado, em **Nova orientação**, escolha a finalidade, escreva "Pergunte qual exame o cliente fez antes de explicar." e clique em **Sugerir orientação**. Ela entra **em revisão**.
+2. Tente "Peça o CPF do cliente" ou "Diga que fica pronto em 2 dias": o backend recusa (422).
+3. Crie uma segunda orientação. Clique numa delas e em **Aprovar v1**. Se o assunto não estiver autorizado, a orientação fica "aprovada, mas fora de uso", com o motivo: a orientação não dá autonomia.
+4. **Propor edição**: o texto novo aparece em **Edição pendente (v3)**, acima de **Aprovar v3** (cada aprovação gera uma versão, então a v1 aprovada virou v2). Aprove e abra **Histórico**: todas as versões e os eventos de auditoria.
+5. Ctrl + clique (Command no Mac) em duas orientações, **Revogar selecionadas**, informe o motivo e confirme. Como **atendente**, só aparece "Sugerir orientação".
+6. Num conhecimento CLI, NEG, EXC ou RES, o supervisor vê que só o administrador aprova ou revoga.
+
+**Roteiro G: assuntos agrupados (QA-23), como supervisor**
+1. Menu **Assuntos agrupados**: não há "Agrupar agora". Os grupos vêm de regras fixas (`agrupamento-v1`), sem IA.
+2. Abra "Sábados" e "Prazo do resultado" (o título é o nome mais frequente do grupo). Se os registros têm estados diferentes, o grupo diz "situações diferentes". Cada grupo mostra por que os itens estão juntos, as variações, as solicitações por ID controle e os conhecimentos com o nome registrado. "Prazo de retorno" fica em outro grupo.
+3. **Separar** um registro, escolher um grupo de destino e **Confirmar que equivale**. Em **Ajustes humanos**, **Desfazer**. Nada muda no Conhecimento, nas Políticas ou nas conversas.
+4. **Criar conhecimento a partir do grupo**: abre o formulário normal com o assunto preenchido e o conteúdo vazio, e o conhecimento entra em revisão.
+
+**Testes automáticos:**
+- domínio: `QaLote05Testes`;
+- integração: `Conhecimento/QaLote05Testes`;
+- arquitetura: `NaturezaConhecimentoTestes` e `FronteirasTestes`;
+- interface: `orientacoes.test.tsx`, `agrupamento.test.tsx`, `conhecimento-tabela.test.tsx`, `politicas.test.tsx`;
+- navegador: `e2e/qa-lote05.spec.ts`.
+
+Transferência para outro agente: `docs/desenvolvimento/qa/qa-lote05-handoff.md`.

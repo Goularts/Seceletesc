@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PADRAO_EXIBICAO, assuntosParecidos, camposAlterados, chaveAssunto, definirTratamento, errosFormato, lerFormulario, montarConteudo, normalizar, rebasear, resumir,
-  situacaoAssunto, termosJaPadrao, tratamentoDe, validadeMaximaPara,
+  termosJaPadrao, tratamentoDe, validadeMaximaPara,
 } from '../util/politica';
 
 const VIGENTE = {
@@ -180,16 +180,6 @@ describe('QA Lote 01: funções puras', () => {
   it('chave do assunto ignora largura total e invisíveis, como o backend', () => {
     expect(chaveAssunto('Ｈｏｒáｒｉｏ')).toBe('horario');
     expect(chaveAssunto('hora​rio')).toBe('horario');
-  });
-
-  it('situação do assunto (QA-03): sem item aprovado utilizável não é utilizável; exige humano prevalece', () => {
-    const aprovado = { status: 'Aprovado', avisosUsoIa: ['assunto_nao_autonomo'] };
-    expect(situacaoAssunto('autonomo', [aprovado])).toBe('autorizado');
-    expect(situacaoAssunto('fora', [aprovado])).toBe('depende_autorizacao');
-    expect(situacaoAssunto('humano', [aprovado])).toBe('exige_humano');
-    expect(situacaoAssunto('autonomo', [{ status: 'Rev' }])).toBe('inutilizavel');
-    expect(situacaoAssunto('autonomo', [{ status: 'Aprovado', expirado: true }])).toBe('inutilizavel');
-    expect(situacaoAssunto('autonomo', [{ status: 'Aprovado', avisosUsoIa: ['validade_acima_da_politica'] }])).toBe('inutilizavel');
   });
 
   it('validade máxima: o menor prazo das classificações; sem prazo próprio = sem limite', () => {

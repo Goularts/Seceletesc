@@ -251,6 +251,15 @@ public sealed class ProcessadorMensagemRecebida(
             var conhecimentos = elegiveis
                 .Select((f, i) => new ConhecimentoContexto(f.ItemId, f.Versao, f.Assunto, f.Conteudo) { Referencia = "F" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) })
                 .ToList();
+
+            // Orientações de resposta (decisão 81 a) dos itens entregues: só as aprovadas, vigentes, que acompanham o item
+            // elegível e cujo texto ainda passa nas recusas da política vigente. Instrução, nunca fonte citável.
+            // Só cordialidade não recebe orientações: é a única situação em que o validador aceita a resposta social, e ela
+            // não as usa (operacao-chatbot.md, seção 3; revisão final do lote 05, guardião 3).
+            var respondidas = MensagensRespondidas(historico, item.Value.TextoMascarado);
+            var orientacoes = Dominio.Envio.ValidadorEnvio.SoCordialidade(respondidas)
+                ? []
+                : await OrientacoesAsync(c, tx, elegiveis, conhecimentos, politica, conversa, agora, t).ConfigureAwait(false);
             // Fuso do cadastro da empresa (lista fechada, conferida na inicialização e no banco); sem cadastro, o do processo.
             var fusoEmpresa = await RepositorioNucleo.FusoDaEmpresaAsync(c, tx, t).ConfigureAwait(false);
             var temporal = fusoEmpresa is null
@@ -264,13 +273,15 @@ public sealed class ProcessadorMensagemRecebida(
                 RespostaSocialPermitida = politica.RespostaSocialPermitida,
                 EsclarecimentoPermitido = politica.EsclarecimentoPermitido,
                 EsclarecimentosFeitos = esclarecimentos,
+                Orientacoes = [.. orientacoes.Select(o => o.Contexto)],
             };
 
             var marco = await RepositorioNucleo.MarcoReativacaoAsync(c, tx, conversa.Id, t).ConfigureAwait(false);
             return new Preparo(conversa.Id, conversa.VersaoEstado, contexto, elegiveis.Select(f => f.Chave).ToHashSet(), politica, maisNovaConhecida, marco)
             {
                 Referencias = conhecimentos.ToDictionary(k => k.Referencia, k => new ChaveFonte(k.ItemId, k.Versao), StringComparer.Ordinal),
-                MensagensRespondidas = MensagensRespondidas(historico, item.Value.TextoMascarado),
+                MensagensRespondidas = respondidas,
+                OrientacoesEntregues = [.. orientacoes.Select(o => o.Chave)],
             };
         }, ct).ConfigureAwait(false);
 
@@ -369,6 +380,7 @@ public sealed class ProcessadorMensagemRecebida(
                     Temporal = preparo.Contexto.Temporal,
                     // Recontado com a conversa travada: a contagem do contexto do motor é só orientação.
                     EsclarecimentosAnteriores = await RepositorioNucleo.ContarEsclarecimentosAsync(c, tx, conversa.Id, conversa.VersaoEstado, t).ConfigureAwait(false),
+                    OrientacoesEntregues = [.. preparo.Contexto.Orientacoes.Select(o => o.Texto)],
                 });
             }
 
@@ -377,7 +389,7 @@ public sealed class ProcessadorMensagemRecebida(
                 resultado.Aprovado, resultado.Motivo?.ToString(), resultado.Detalhe, politica.Versao, preparo.Entregues!, citadas,
                 resultado.Aprovado ? rascunho!.Texto : null, t,
                 rascunho?.Tipo.ToString().ToLowerInvariant(), rascunho?.Intencao,
-                ChaveDoAssuntoNaPolitica(rascunho?.AssuntoDeclarado, politica)).ConfigureAwait(false);
+                ChaveDoAssuntoNaPolitica(rascunho?.AssuntoDeclarado, politica), preparo.OrientacoesEntregues).ConfigureAwait(false);
             await RepositorioNucleo.InserirExecucaoMotorAsync(c, tx, tenantId, conversa.Id, mensagemId, decisaoId,
                 resposta.Metadados, resposta.Falha, duracaoMotorMs, t).ConfigureAwait(false);
 
@@ -733,11 +745,55 @@ public sealed class ProcessadorMensagemRecebida(
         return lista;
     }
 
+    /// <summary>Máximos de orientações por item e no total enviadas ao motor (revisão preventiva do lote 05, arquiteto A6).</summary>
+    internal const int MaximoOrientacoesPorItem = 5;
+    internal const int MaximoOrientacoesTotal = 15;
+
+    private static async Task<List<(ChaveFonte Chave, OrientacaoContexto Contexto)>> OrientacoesAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyList<FonteConhecimento> elegiveis, IReadOnlyList<ConhecimentoContexto> conhecimentos,
+        Dominio.Politicas.PoliticaTenant politica, Dominio.Conversas.Conversa conversa, DateTimeOffset agora, CancellationToken ct)
+    {
+        var resultado = new List<(ChaveFonte, OrientacaoContexto)>();
+        var pais = elegiveis.ToDictionary(f => f.ItemId);
+        if (pais.Count == 0)
+        {
+            return resultado;
+        }
+
+        var referencias = conhecimentos.ToDictionary(k => k.ItemId, k => k.Referencia);
+        var candidatas = await RepositorioNucleo.ListarOrientacoesCandidatasAsync(c, tx, pais.Keys.ToList(), ct).ConfigureAwait(false);
+        foreach (var grupo in candidatas.GroupBy(o => o.ItemPaiId!.Value))
+        {
+            if (!pais.TryGetValue(grupo.Key, out var pai))
+            {
+                continue;
+            }
+
+            foreach (var o in grupo
+                .Where(o => ElegibilidadeConhecimento.AvaliarOrientacao(o, pai, politica, conversa, agora) is null
+                            && RegrasOrientacao.Problema(o.Conteudo, politica) is null)
+                .Take(MaximoOrientacoesPorItem))
+            {
+                if (resultado.Count == MaximoOrientacoesTotal)
+                {
+                    return resultado;
+                }
+
+                resultado.Add((o.Chave, new OrientacaoContexto(referencias[pai.ItemId], o.Finalidade ?? "outra", o.Conteudo)));
+            }
+        }
+
+        return resultado;
+    }
+
     private sealed record Preparo(Guid ConversaId, long VersaoLida, ContextoModelo? Contexto, IReadOnlySet<ChaveFonte>? Entregues, Dominio.Politicas.PoliticaTenant? Politica = null, Guid? MaisNovaConhecida = null, DateTimeOffset? Marco = null)
     {
         public IReadOnlyDictionary<string, ChaveFonte> Referencias { get; init; } = new Dictionary<string, ChaveFonte>();
 
         public IReadOnlyList<string> MensagensRespondidas { get; init; } = [];
+
+        /// <summary>Versões das orientações de resposta entregues ao motor (gravadas na decisão e revalidadas no envio).</summary>
+        public IReadOnlyList<ChaveFonte> OrientacoesEntregues { get; init; } = [];
 
         public static readonly Preparo JaTratada = new(Guid.Empty, -1, null, null);
         public static readonly Preparo SemAcao = new(Guid.Empty, -2, null, null);

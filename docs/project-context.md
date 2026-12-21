@@ -199,6 +199,10 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
     - nenhuma configuração de Comunicação amplia a autonomia;
     - métricas comparáveis entre provedores e modelos, e métrica inexistente nunca aparece como zero.
 80. Validade ampliada não reabre conhecimento (2026-12-16, retorno do QA Lote 01): conhecimento que deixou de ser utilizável por expiração, ou por passar do prazo máximo da política, não volta automaticamente a uso quando o prazo máximo é ampliado ou removido. Volta só com reavaliação e aprovação humana, com auditoria. A correção está no backlog (MEL-075); até ela entrar, o comportamento atual (volta automática) continua e a tela o descreve.
+81. Lote 05 (2026-12-17, consulta do QA Lote 05):
+    - a) Orientações de resposta vinculadas a um conhecimento são aprovadas e revogadas por quem pode aprovar aquele conhecimento: supervisor para PUB, INT e TMP; administrador para NEG, EXC, RES e CLI. O atendente só sugere. A orientação herda o escopo e as classificações do conhecimento, tem validade menor ou igual à dele e nunca vale além dele. Vai à IA como instrução, nunca como fato, e não altera autonomia, política, dados protegidos, permissões comerciais nem a aprovação de conhecimento.
+    - b) O agrupamento de solicitações e assuntos passa a ser só algorítmico (dicionário versionado e regras), igual com ou sem o Ollama; o Ollama fica desligado nessa função. Os grupos gravados pelo modelo no lote 04 ficam no banco, sem exclusão e sem uso na tela.
+    - c) Supervisor e administrador confirmam equivalências, associam e separam itens no agrupamento. Isso vale só na própria empresa e só muda a apresentação: nada é mesclado, renomeado ou alterado.
 
 ## Etapa atual
 

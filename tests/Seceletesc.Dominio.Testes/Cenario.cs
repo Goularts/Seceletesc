@@ -50,7 +50,8 @@ internal static class Cenario
         EscopoConhecimento? escopo = null,
         DateTimeOffset? validoAte = null,
         Guid? tenant = null,
-        int versao = 1) =>
+        int versao = 1,
+        NaturezaConhecimento natureza = NaturezaConhecimento.Fato) =>
         new(
             Guid.NewGuid(),
             versao,
@@ -61,7 +62,10 @@ internal static class Cenario
             new HashSet<Classificacao>(classificacoes ?? [Classificacao.Publico]),
             escopo ?? EscopoConhecimento.Empresa,
             validoAte,
-            "teste");
+            "teste")
+        {
+            Natureza = natureza,
+        };
 
     public static ContextoValidacao Contexto(Conversa conversa, PoliticaTenant politica, params FonteConhecimento[] fontes) =>
         new(

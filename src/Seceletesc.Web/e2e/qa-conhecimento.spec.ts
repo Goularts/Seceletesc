@@ -59,7 +59,7 @@ test.describe('QA-02: conhecimento a partir de uma conversa', () => {
     await expect(det.getByRole('heading', { level: 2 }).first()).toContainText(/em uso|aprovado/, { timeout: 15_000 });
     await expect(page.getByRole('alert').filter({ hasText: '422' })).toHaveCount(0);
     await expect(det).toContainText(waId);
-    await det.getByText(/versão\(ões\)/).click();
+    await det.getByTestId('detalhes-item').locator('summary').click(); // lote 05 (QA-24): histórico em "Detalhes"
     await expect(det).toContainText('aprovação da v1');
   });
 

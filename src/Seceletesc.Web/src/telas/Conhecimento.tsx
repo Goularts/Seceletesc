@@ -8,6 +8,8 @@ import { Carregado, Mono, NomeAssunto, Painel, ResultadoAcao, Selo, TextoExterno
 import { hrefRota } from '../util/rotas';
 import { curto, dataHora, ehGuid } from '../util/texto';
 import { lerFormulario, validadeMaximaPara } from '../util/politica';
+import { SelosEstado, TEXTO_AUTONOMIA, TEXTO_CONHECIMENTO, TEXTO_USO } from '../componentes/EstadoOperacional';
+import { Orientacoes } from './Orientacoes';
 
 /**
  * Conhecimento (QA-02): o que a secretária sabe, organizado por assunto. Cada item é uma "configuração" com conteúdo,
@@ -134,6 +136,25 @@ export function usoPelaIa(c: ResumoConhecimento): { rotulo: string; cor: Situaca
 }
 
 type Ordem = 'assunto' | 'abrangencia' | 'situacao' | 'uso' | 'criado';
+
+/** Título legível calculado pelo backend (QA-23); sem ele, o nome gravado. */
+export function tituloAssunto(c: ResumoConhecimento): string {
+  return c.assuntoTitulo?.trim() || c.assunto;
+}
+
+/** Autonomia (política) e uso, as duas dimensões da IA, com o motivo no título. */
+function SelosEstadoIa({ c }: { c: ResumoConhecimento }) {
+  if (!c.estado) return <span className="nota">—</span>;
+  const a = TEXTO_AUTONOMIA[c.estado.autonomia] ?? { texto: c.estado.autonomia, cor: 'neutro' as const };
+  const u = TEXTO_USO[c.estado.uso] ?? { texto: c.estado.uso, cor: 'neutro' as const };
+  const motivo = c.estado.motivos.map((m) => TEXTO_AVISO_USO[m] ?? m).join('; ');
+  return (
+    <>
+      <span title={'ajuda' in a ? a.ajuda : undefined}><Selo cor={a.cor}>{a.texto}</Selo></span>{' '}
+      <span title={motivo || ('condicao' in u ? u.condicao : undefined)}><Selo cor={u.cor}>{u.texto}</Selo></span>
+    </>
+  );
+}
 const POR_PAGINA = 25;
 
 function textoEscopoCurto(tipo: string | null | undefined): string {
@@ -190,26 +211,35 @@ function TabelaConhecimento({ itens, selecionado, conversas }: { itens: ResumoCo
   const filtrados = useMemo(() => {
     const b = busca.trim().toLocaleLowerCase('pt-BR').replace(/^#/, '');
     const linhas = itens.filter((c) => {
-      if (b && !c.assunto.toLocaleLowerCase('pt-BR').includes(b) && !c.id.startsWith(b)) return false;
+      if (b && !c.assunto.toLocaleLowerCase('pt-BR').includes(b) && !tituloAssunto(c).toLocaleLowerCase('pt-BR').includes(b) && !c.id.startsWith(b)) return false;
       if (assunto && c.assunto.trim().toLocaleLowerCase('pt-BR') !== assunto.toLocaleLowerCase('pt-BR')) return false;
       if (situacao === 'pendentes' && !(c.status === 'Rev' || c.temEdicaoPendente)) return false;
       if (situacao && situacao !== 'pendentes' && c.status !== situacao) return false;
       if (abrangencia && c.escopoTipo !== abrangencia) return false;
-      if (uso === 'pode' && !usoPelaIa(c).pode) return false;
-      if (uso === 'nao' && usoPelaIa(c).pode) return false;
+      if (uso && c.estado?.uso !== uso) return false;
       return true;
     });
     const valor = (c: ResumoConhecimento): string => {
       switch (ordem.campo) {
         case 'abrangencia': return textoEscopoCurto(c.escopoTipo);
-        case 'situacao': return situacaoAtual(c).rotulo;
-        case 'uso': return usoPelaIa(c).rotulo;
+        case 'situacao': return TEXTO_CONHECIMENTO[c.estado?.conhecimento ?? '']?.texto ?? c.status;
+        case 'uso': return `${TEXTO_USO[c.estado?.uso ?? '']?.texto ?? ''} ${TEXTO_AUTONOMIA[c.estado?.autonomia ?? '']?.texto ?? ''}`;
         case 'criado': return c.criadoEm;
-        default: return c.assunto;
+        default: return tituloAssunto(c);
       }
     };
     return [...linhas].sort((x, y) => (ordem.desc ? -1 : 1) * (valor(x).localeCompare(valor(y), 'pt-BR') || x.id.localeCompare(y.id)));
   }, [itens, busca, assunto, situacao, abrangencia, uso, ordem]);
+
+  // Títulos legíveis iguais para nomes originais diferentes: o original aparece (segurança M7).
+  const colisoes = useMemo(() => {
+    const porTitulo = new Map<string, Set<string>>();
+    for (const c of itens) {
+      const t = tituloAssunto(c).toLocaleLowerCase('pt-BR');
+      porTitulo.set(t, (porTitulo.get(t) ?? new Set()).add(c.assunto));
+    }
+    return new Set([...porTitulo].filter(([, nomes]) => nomes.size > 1).map(([t]) => t));
+  }, [itens]);
 
   const paginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   const atual = Math.min(pagina, paginas - 1);
@@ -255,35 +285,42 @@ function TabelaConhecimento({ itens, selecionado, conversas }: { itens: ResumoCo
         <label className="campo-bloco">Uso pela IA
           <select value={uso} onChange={(e) => filtro(() => setUso(e.target.value))}>
             <option value="">todos</option>
-            <option value="pode">pode ser usado</option>
-            <option value="nao">não utilizado</option>
+            <option value="em_uso">em uso pela IA</option>
+            <option value="nao_usado">não usado pela IA</option>
+            <option value="so_consulta_humana">só consulta humana</option>
           </select>
         </label>
       </div>
       <p className="nota">
-        Uma linha por configuração, com a versão vigente; versões, aprovações e auditoria ficam no detalhe. "Pode ser usado" vale só nas conversas do
-        escopo, e o validador confere de novo antes de cada envio. Hoje, ampliar o prazo máximo na política devolve ao uso o item que tinha passado do
+        Uma linha por configuração, com a versão vigente; versões, aprovações e auditoria ficam no detalhe. "Aprovado" é o estado do conhecimento;
+        "Em uso pela IA" vale só nas conversas do escopo, com o número ativo, e o backend confere de novo a cada resposta. Hoje, ampliar o prazo máximo na política devolve ao uso o item que tinha passado do
         prazo (decisão 80; a correção está planejada).
       </p>
       {visiveis.length === 0 ? <Vazio>Nenhuma configuração visível para este perfil com estes filtros.</Vazio> : (
         <table className="tabela compacta" aria-label="configurações de conhecimento">
           <thead>
-            <tr>{cab('assunto', 'Assunto')}{cab('abrangencia', 'Abrangência')}{cab('situacao', 'Situação atual')}{cab('uso', 'Uso pela IA')}{cab('criado', 'Criada')}<th>Ações</th></tr>
+            <tr>{cab('assunto', 'Assunto')}{cab('abrangencia', 'Abrangência')}{cab('situacao', 'Conhecimento')}{cab('uso', 'IA (política e uso)')}<th>Orientações</th>{cab('criado', 'Criada')}<th>Ações</th></tr>
           </thead>
           <tbody>
             {visiveis.map((c) => {
               const s = situacaoAtual(c);
-              const u = usoPelaIa(c);
+              const titulo = tituloAssunto(c);
               return (
                 <tr key={c.id} className={c.id === selecionado ? 'selecionada' : ''} aria-selected={c.id === selecionado}>
-                  <td><NomeAssunto nome={c.assunto} id={c.id} /></td>
+                  <td>
+                    <span className="nome-assunto-nome" title={c.assunto}><TextoExterno texto={titulo} /></span>
+                    {colisoes.has(titulo.toLocaleLowerCase('pt-BR')) && titulo !== c.assunto && <span className="nota"> (registrado como <TextoExterno texto={c.assunto} />)</span>}
+                  </td>
                   <td title={abrangenciaTexto(c.escopoTipo, c.escopoRef, c.escopoNumero, conversas)}>{textoEscopoCurto(c.escopoTipo)}</td>
                   <td>
-                    <Selo cor={s.cor}>{s.rotulo}</Selo>
+                    {c.estado
+                      ? <Selo cor={TEXTO_CONHECIMENTO[c.estado.conhecimento]?.cor ?? 'neutro'}>{TEXTO_CONHECIMENTO[c.estado.conhecimento]?.texto ?? c.estado.conhecimento}</Selo>
+                      : <Selo cor={s.cor}>{s.rotulo}</Selo>}
                     {c.temEdicaoPendente && <> <Selo cor="atencao">edição pendente</Selo></>}
                     <span className="nota mono"> v{c.versaoVigente}{c.ultimaVersao !== c.versaoVigente ? ` (última v${c.ultimaVersao})` : ''}</span>
                   </td>
-                  <td><Selo cor={u.cor}>{u.rotulo}</Selo>{u.motivo && <span className="nota"> {u.motivo}</span>}</td>
+                  <td><SelosEstadoIa c={c} /></td>
+                  <td>{c.orientacoesAprovadas ? `${c.orientacoesAprovadas} aprovada(s)` : '—'}</td>
                   <td className="mono">{dataHora(c.criadoEm)}</td>
                   <td><a href={hrefRota('conhecimento', c.id)} aria-label={`abrir ${c.assunto} #${c.id.slice(0, 8)}`}>Abrir</a></td>
                 </tr>
@@ -496,36 +533,32 @@ function DetalheCarregado({ d, conversas, aoMudar }: { d: DetalheConhecimento; c
   const ultima = versoes[versoes.length - 1];
   const pendente = ultima && !ultima.aprovadaPor && !ultima.rejeitadaPorNome && (d.item.status === 'Rev' || d.item.temEdicaoPendente) ? ultima : undefined;
   const exibida = vigente ?? ultima;
-  const s = situacaoDe(d.item, vigente?.classificacoes);
   const origem = conversas.find((c) => c.id === d.item.conversaOrigem && c.clienteId) ?? null;
 
   return (
     <div className="detalhe-conhecimento">
+      {/* QA-24, parte A: o que importa para operar (conteúdo, abrangência, uso pela IA, orientações e ações). */}
       <Painel
-        titulo={<><NomeAssunto nome={d.item.assunto} id={d.item.assuntoId} /> <Selo cor={s.cor}>{s.rotulo}</Selo>{d.item.temEdicaoPendente && <Selo cor="atencao">edição pendente</Selo>}</>}
+        titulo={<><span data-testid="titulo-detalhe"><TextoExterno texto={tituloAssunto(d.item)} /></span>{' '}
+          {d.item.estado && <Selo cor={TEXTO_CONHECIMENTO[d.item.estado.conhecimento]?.cor ?? 'neutro'}>{TEXTO_CONHECIMENTO[d.item.estado.conhecimento]?.texto ?? d.item.estado.conhecimento}</Selo>}</>}
         acoes={<a href={hrefRota('conhecimento')} className="botao-link">+ nova configuração</a>}
       >
+        <h3 className="rotulo-secao">Conteúdo e orientações</h3>
+        <p><SelosEstado estado={d.item.estado} />{d.item.temEdicaoPendente && <> <Selo cor="atencao">edição pendente</Selo></>}</p>
         <AvisoUsoIa item={d.item} />
         {exibida ? (
           <>
             <p className="nota">{vigente ? `Em vigor: v${vigente.versao}` : `Proposta: v${exibida.versao} (ainda não é usada)`}</p>
-            <p className="nota">Conhecimento aprovado não autoriza a IA a responder sozinha: isso depende dos assuntos autônomos da política, das permissões e do validador. INT e RES nunca vão ao cliente automaticamente.</p>
-            <div className="versao-conteudo"><TextoExterno texto={exibida.conteudo} /></div>
+            <div className="versao-conteudo" data-testid="conteudo-factual"><TextoExterno texto={exibida.conteudo} /></div>
             <dl className="propriedades">
-              <dt>abrangência</dt><dd><TextoExterno texto={abrangenciaTexto(exibida.escopoTipo, exibida.escopoRef, exibida.escopoNumero, conversas)} /></dd>
-              <dt>classificação</dt><dd>{exibida.classificacoes.length ? exibida.classificacoes.map((c) => <Selo key={c} cor="neutro">{NOME_CLASSIFICACAO[c] ?? c}</Selo>) : <span className="nota">a definir na aprovação</span>}</dd>
-              <dt>validade</dt><dd className="mono">{exibida.validoAte ? dataHora(exibida.validoAte) : 'indefinida (só PUB)'}</dd>
-              <dt>proposta por</dt><dd><TextoExterno texto={quem(v1?.propostaPorNome, v1?.propostaPor)} /> {v1 && <span className="mono">{dataHora(v1.criadaEm)}</span>}</dd>
-              {vigente && (<><dt>aprovada por</dt><dd><TextoExterno texto={quem(vigente.aprovadaPorNome, vigente.aprovadaPor)} /> <span className="mono">{dataHora(vigente.aprovadaEm)}</span></dd></>)}
-              {d.item.conversaOrigem && (
-                <><dt>conversa de origem</dt><dd>{origem
-                  ? <a href={hrefRota('atendimentos', d.item.conversaOrigem)}><TextoExterno texto={`${rotuloContato(origem)} · ID controle ${origem.numeroEmpresa ?? '—'}`} /></a>
-                  : <span className="nota">fora da sua visão</span>}</dd></>
-              )}
+              <dt>a quem se aplica</dt><dd><TextoExterno texto={abrangenciaTexto(exibida.escopoTipo, exibida.escopoRef, exibida.escopoNumero, conversas)} /></dd>
             </dl>
+            <p className="nota">Conhecimento aprovado não autoriza a IA a responder sozinha: isso depende dos assuntos autônomos da política, das permissões e do validador. INT e RES nunca vão ao cliente automaticamente.</p>
           </>
         ) : <Vazio>Sem versão visível.</Vazio>}
       </Painel>
+
+      <Orientacoes item={d.item} vigente={vigente} />
 
       {pendente && vigente && (
         <Painel titulo={<>Edição pendente <Mono>v{pendente.versao}</Mono></>}>
@@ -545,9 +578,30 @@ function DetalheCarregado({ d, conversas, aoMudar }: { d: DetalheConhecimento; c
       )}
       {!gestor && <Painel titulo="Ações"><p className="nota">Aprovar, editar, rejeitar e revogar são de supervisor ou administrador (o backend confere).</p></Painel>}
 
-      <Painel titulo="Histórico">
-        <details>
-          <summary>{versoes.length} versão(ões) e {d.auditoria.length} evento(s) de auditoria</summary>
+      {/* QA-24, parte B: dados de rastreio, recolhidos por padrão. */}
+      <Painel titulo="Detalhes">
+        <details data-testid="detalhes-item">
+          <summary>Validade, autoria, origem, identificação, versões e auditoria</summary>
+          {exibida && (
+            <dl className="propriedades">
+              <dt>assunto registrado</dt><dd><NomeAssunto nome={d.item.assunto} id={d.item.assuntoId} /></dd>
+              <dt>classificação</dt><dd>{exibida.classificacoes.length ? exibida.classificacoes.map((c) => <Selo key={c} cor="neutro">{NOME_CLASSIFICACAO[c] ?? c}</Selo>) : <span className="nota">a definir na aprovação</span>}</dd>
+              <dt>validade</dt><dd className="mono">{exibida.validoAte ? dataHora(exibida.validoAte) : 'indefinida (só PUB)'}</dd>
+              <dt>ID controle e escopo</dt><dd>{textoEscopoCurto(exibida.escopoTipo)}{exibida.escopoNumero ? <> · <Mono>{exibida.escopoNumero}</Mono></> : ''}</dd>
+              <dt>proposta por</dt><dd><TextoExterno texto={quem(v1?.propostaPorNome, v1?.propostaPor)} /> {v1 && <span className="mono">{dataHora(v1.criadaEm)}</span>}</dd>
+              {vigente && (<><dt>aprovada por</dt><dd><TextoExterno texto={quem(vigente.aprovadaPorNome, vigente.aprovadaPor)} /> <span className="mono">{dataHora(vigente.aprovadaEm)}</span></dd></>)}
+              {d.item.conversaOrigem && (
+                <><dt>conversa de origem</dt><dd>{origem
+                  ? <a href={hrefRota('atendimentos', d.item.conversaOrigem)}><TextoExterno texto={`${rotuloContato(origem)} · ID controle ${origem.numeroEmpresa ?? '—'}`} /></a>
+                  : <span className="nota">fora da sua visão</span>}</dd></>
+              )}
+              <dt>identificação</dt><dd className="mono">#{d.item.id}</dd>
+              <dt>versão</dt><dd className="mono">v{d.item.versaoVigente}{d.item.ultimaVersao !== d.item.versaoVigente ? ` (última v${d.item.ultimaVersao})` : ''}</dd>
+              <dt>criada em</dt><dd className="mono">{dataHora(d.item.criadoEm)}</dd>
+            </dl>
+          )}
+          <h4>Histórico</h4>
+          <p className="nota">{versoes.length} versão(ões) e {d.auditoria.length} evento(s) de auditoria</p>
           <ol className="versoes">
             {[...versoes].reverse().map((v) => (
               <li key={v.versao} className={v.versao === d.item.versaoVigente && d.item.status === 'Aprovado' ? 'vigente' : ''}>

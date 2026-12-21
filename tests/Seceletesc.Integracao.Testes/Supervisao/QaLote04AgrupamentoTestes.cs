@@ -353,8 +353,10 @@ public sealed class QaLote04AgrupamentoTestes(BancoFixture banco)
         var (atendente, chave) = await amb.CriarUsuarioAsync(PapelSupervisao.Atendente);
         await using var api = amb.Api();
         using var http = api.Cliente(chave);
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/supervisao/agrupamento")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync("/supervisao/agrupamento/executar", null)).StatusCode);
+
+        // Lote 05 (decisão 81 b): as rotas do agrupamento pelo modelo não são mais expostas, para nenhum papel.
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/supervisao/agrupamento")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsync("/supervisao/agrupamento/executar", null)).StatusCode);
 
         // No banco, a RLS esconde grupos e classificações do atendente.
         var visiveis = await AmbientePipeline.ExecutarComPapelAsync(amb.SupervisaoDs, amb.TenantId, atendente.Id, async (c, tx, t) =>
@@ -366,9 +368,8 @@ public sealed class QaLote04AgrupamentoTestes(BancoFixture banco)
         Assert.True(await ContarClassificacoesAsync(amb) > 0);
 
         using var adm = api.Cliente(amb.ChaveSupervisor);
-        var painel = await adm.GetFromJsonAsync<System.Text.Json.JsonElement>("/supervisao/agrupamento");
-        Assert.False(painel.GetProperty("disponivel").GetBoolean()); // a API não tem motor: classificador indisponível
-        Assert.Equal(1, painel.GetProperty("grupos").GetArrayLength());
+        Assert.Equal(HttpStatusCode.NotFound, (await adm.GetAsync("/supervisao/agrupamento")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adm.PostAsync("/supervisao/agrupamento/executar", null)).StatusCode);
     }
 
     [Fact]

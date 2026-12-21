@@ -119,8 +119,9 @@ test.describe('QA Lote 04', () => {
     await expect(tabela).toBeVisible();
     await foto(page, '19a-tabela');
     const filtros = page.locator('.filtros-conhecimento');
-    await filtros.getByLabel('Uso pela IA').selectOption('pode');
-    await expect(tabela.locator('tbody tr').first()).toContainText('pode ser usado');
+    // Lote 05 (QA-22): o filtro usa o estado calculado pelo backend.
+    await filtros.getByLabel('Uso pela IA').selectOption('em_uso');
+    await expect(tabela.locator('tbody tr').first()).toContainText('Em uso pela IA');
     await foto(page, '19b-filtro-uso');
     await filtros.getByLabel('Uso pela IA').selectOption('');
     await tabela.getByRole('button', { name: 'Assunto' }).click();
@@ -142,6 +143,9 @@ test.describe('QA Lote 04', () => {
   });
 
   test('QA-20 (12 a 15): agrupar com o Ollama, revisar e medir o atraso das respostas', async ({ page }) => {
+    // Superado pela decisão 81 b (QA Lote 05): o agrupamento passou a ser só algorítmico, sem o Ollama e sem "Agrupar
+    // agora". A tela nova é validada em qa-lote05.spec.ts. O teste fica como registro do comportamento homologado no lote 04.
+    test.skip(true, 'superado pela decisão 81 b; coberto por qa-lote05.spec.ts');
     test.setTimeout(900_000);
     await falharEmDialogo(page);
     await page.setViewportSize({ width: 1600, height: 1000 });
