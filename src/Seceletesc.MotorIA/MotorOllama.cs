@@ -14,7 +14,7 @@ namespace Seceletesc.MotorIA;
 /// tipificada. O raciocínio do modelo, se vier, é descartado sem ser lido nem guardado. Nunca tenta de novo nem troca
 /// de motor. Não envia nada ao cliente, não acessa banco e não muda estado.
 /// </summary>
-public sealed class MotorOllama : IMotorIA, IVerificadorMotor, IDisposable
+public sealed class MotorOllama : IMotorIA, IClassificadorSolicitacao, IVerificadorMotor, IDisposable
 {
     public const string Provedor = "ollama";
 
@@ -61,23 +61,40 @@ public sealed class MotorOllama : IMotorIA, IVerificadorMotor, IDisposable
         MaxResponseHeadersLength = 64,
     };
 
-    private MetadadosMotor MetadadosBase => new(Provedor, _opcoes.Modelo, _opcoes.Digest, VersaoInstrucao: MontadorPrompt.Versao);
+    private MetadadosMotor Metadados(string versaoInstrucao) => new(Provedor, _opcoes.Modelo, _opcoes.Digest, VersaoInstrucao: versaoInstrucao);
 
-    public async Task<RespostaMotor> GerarAsync(ContextoModelo contexto, CancellationToken ct)
+    public Task<RespostaMotor> GerarAsync(ContextoModelo contexto, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(contexto);
-        var sistema = MontadorPrompt.Sistema(contexto);
-        var dados = MontadorPrompt.Dados(contexto);
+        return ChamarAsync(MontadorPrompt.Sistema(contexto), MontadorPrompt.Dados(contexto), MontadorPrompt.Esquema(), MontadorPrompt.Versao, 0.2, ct);
+    }
+
+    public bool Disponivel => true;
+
+    /// <summary>
+    /// Classificação de solicitações (QA Lote 04, QA-20): mesma instância, mesmo modelo, mesmas proteções (digest
+    /// conferido, manipulador seguro, sem estado, sem raciocínio), com instrução e esquema próprios. Temperatura zero.
+    /// </summary>
+    public Task<RespostaMotor> ClassificarAsync(ContextoClassificacao contexto, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(contexto);
+        return ChamarAsync(MontadorClassificacao.Sistema(), MontadorClassificacao.Dados(contexto),
+            Dominio.Agrupamento.LeitorClassificacao.Esquema(), MontadorClassificacao.Versao, 0.0, ct);
+    }
+
+    private async Task<RespostaMotor> ChamarAsync(string sistema, string dados, string esquema, string versaoInstrucao, double temperatura, CancellationToken ct)
+    {
+        var metaBase = Metadados(versaoInstrucao);
 
         // Contexto que não cabe na janela é recusado antes da chamada (estimativa conservadora de ~3 caracteres por token).
         if ((sistema.Length + dados.Length) / 3 > OpcoesOllama.JanelaContexto - 1024)
         {
-            return RespostaMotor.Falhou(TipoFalhaMotor.ContextoTruncado, MetadadosBase);
+            return RespostaMotor.Falhou(TipoFalhaMotor.ContextoTruncado, metaBase);
         }
 
         if (await ConferirModeloAsync(ct).ConfigureAwait(false) is { } falhaModelo)
         {
-            return RespostaMotor.Falhou(falhaModelo, MetadadosBase);
+            return RespostaMotor.Falhou(falhaModelo, metaBase);
         }
 
         var corpo = new JsonObject
@@ -86,8 +103,8 @@ public sealed class MotorOllama : IMotorIA, IVerificadorMotor, IDisposable
             ["stream"] = false,
             ["think"] = false,
             ["keep_alive"] = "30m",
-            ["format"] = JsonNode.Parse(MontadorPrompt.Esquema()),
-            ["options"] = new JsonObject { ["num_ctx"] = OpcoesOllama.JanelaContexto, ["temperature"] = 0.2 },
+            ["format"] = JsonNode.Parse(esquema),
+            ["options"] = new JsonObject { ["num_ctx"] = OpcoesOllama.JanelaContexto, ["temperature"] = temperatura },
             ["messages"] = new JsonArray
             {
                 new JsonObject { ["role"] = "system", ["content"] = sistema },
@@ -98,7 +115,7 @@ public sealed class MotorOllama : IMotorIA, IVerificadorMotor, IDisposable
         var (status, json) = await EnviarAsync(HttpMethod.Post, "api/chat", corpo.ToJsonString(), ct).ConfigureAwait(false);
         if (status is null)
         {
-            return RespostaMotor.Falhou(json is null ? TipoFalhaMotor.Indisponivel : TipoFalhaMotor.RespostaProvedorInvalida, MetadadosBase);
+            return RespostaMotor.Falhou(json is null ? TipoFalhaMotor.Indisponivel : TipoFalhaMotor.RespostaProvedorInvalida, metaBase);
         }
 
         if (status != HttpStatusCode.OK)
@@ -108,14 +125,14 @@ public sealed class MotorOllama : IMotorIA, IVerificadorMotor, IDisposable
                 HttpStatusCode.NotFound => TipoFalhaMotor.ModeloAusente,
                 HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable or HttpStatusCode.InternalServerError => TipoFalhaMotor.Sobrecarga,
                 _ => TipoFalhaMotor.RespostaProvedorInvalida,
-            }, MetadadosBase);
+            }, metaBase);
         }
 
-        return Interpretar(json!.Value);
+        return Interpretar(json!.Value, metaBase);
     }
 
     /// <summary>Lê o envelope do Ollama: só os campos esperados; o conteúdo segue bruto para o leitor estrito.</summary>
-    private RespostaMotor Interpretar(JsonElement raiz)
+    private RespostaMotor Interpretar(JsonElement raiz, MetadadosMotor metaBase)
     {
         if (raiz.ValueKind != JsonValueKind.Object
             || !raiz.TryGetProperty("model", out var modelo) || modelo.ValueKind != JsonValueKind.String || modelo.GetString() != _opcoes.Modelo
@@ -123,11 +140,11 @@ public sealed class MotorOllama : IMotorIA, IVerificadorMotor, IDisposable
             || !raiz.TryGetProperty("message", out var msg) || msg.ValueKind != JsonValueKind.Object
             || !msg.TryGetProperty("content", out var conteudo) || conteudo.ValueKind != JsonValueKind.String)
         {
-            return RespostaMotor.Falhou(TipoFalhaMotor.RespostaProvedorInvalida, MetadadosBase);
+            return RespostaMotor.Falhou(TipoFalhaMotor.RespostaProvedorInvalida, metaBase);
         }
 
         var tokensEntrada = Inteiro(raiz, "prompt_eval_count");
-        var meta = MetadadosBase with
+        var meta = metaBase with
         {
             TokensEntrada = tokensEntrada,
             TokensSaida = Inteiro(raiz, "eval_count"),

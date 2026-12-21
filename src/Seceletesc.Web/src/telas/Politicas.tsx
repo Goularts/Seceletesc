@@ -4,9 +4,11 @@ import type { Resultado } from '../api/http';
 import type { AssuntoCatalogo, PisoPolitica, ResumoConhecimento, VersaoPoliticaResumo } from '../api/tipos';
 import { Mono, Painel, Recusa, Selo, TextoExterno } from '../componentes/base';
 import {
-  ROTULO_CAMPO, errosFormato, lerFormulario, linhasParaLista, montarConteudo, rebasear, resumir, termosJaPadrao,
-  type CampoPolitica, type FormPolitica,
+  REGRA_CEP, REGRA_EMAIL, ROTULO_CAMPO, errosFormato, lerFormulario, montarConteudo, rebasear, regraDominio, regraTermo, resumir,
+  type CampoPolitica, type FormPolitica, type RegraLista,
 } from '../util/politica';
+import { Ajuda } from '../componentes/Ajuda';
+import { ListaEtiquetas } from '../componentes/ListaEtiquetas';
 import { CaixaComAjuda, PainelAssuntos, PainelClassificacoes, PainelValidade } from './PoliticasPaineis';
 
 /**
@@ -142,7 +144,18 @@ function EditorPolitica() {
     if (retorno?.tipo !== 'conflito') setRetorno(null);
   };
   const resumo = resumir(carga.inicial, form);
-  const erros = errosFormato(form);
+  // QA-17: registro inválido em qualquer lista impede publicar (o backend recusaria com a mesma regra).
+  const regras: [CampoPolitica, RegraLista][] = [
+    ['termosCompromisso', regraTermo(piso?.termosCompromissoPadrao ?? [])],
+    ['emailsInstitucionais', REGRA_EMAIL],
+    ['cepsInstitucionais', REGRA_CEP],
+    ['dominiosPermitidos', regraDominio(piso?.sufixosPublicos ?? [], piso?.infraestruturaCompartilhada ?? [])],
+  ];
+  const erros = [
+    ...errosFormato(form).filter((e) => !e.startsWith('cada CEP')),
+    ...regras.flatMap(([campo, r]) => ((form[campo] as string[]).some((v) => v.trim() && r.problema(r.normalizar(v)))
+      ? [`${ROTULO_CAMPO[campo]}: há registro inválido (destacado na lista)`] : [])),
+  ];
   const primeira = carga.versao === 0;
   const podePublicar = erros.length === 0 && (primeira || resumo.diferencas.length > 0);
 
@@ -206,32 +219,57 @@ function EditorPolitica() {
       <PainelValidade form={form} mudar={mudar} />
 
       <Painel titulo="Termos, contatos e links">
-        <details>
-          <summary>Termos de compromisso padrão ({piso ? piso.termosCompromissoPadrao.length : '…'}): sempre valem e não podem ser removidos</summary>
-          {piso ? <p className="nota">{piso.termosCompromissoPadrao.join(', ')}</p> : <p className="nota">indisponível neste servidor</p>}
+        <p className="nota">
+          Cada categoria é uma lista própria de etiquetas. Digite e adicione; clique numa etiqueta para ver ou editar; Ctrl + clique (Command no Mac)
+          ou "Seleção múltipla" para escolher várias. Tudo fica no rascunho até publicar, e cada publicação vira uma versão no histórico.
+        </p>
+        <details className="termos-padrao">
+          <summary>Termos de compromisso padrão ({piso ? piso.termosCompromissoPadrao.length : '…'}): sempre valem e não podem ser removidos nem editados</summary>
+          {piso ? <div className="etiquetas">{piso.termosCompromissoPadrao.map((t) => <span key={t} className="etiqueta etiqueta-fixa"><TextoExterno texto={t} /></span>)}</div>
+            : <p className="nota">indisponível neste servidor</p>}
         </details>
-        <CampoLista rotulo={ROTULO_CAMPO.termosCompromisso} valor={form.termosCompromisso} aoMudar={(v) => mudar('termosCompromisso', v)}>
-          Termo que só pode aparecer numa resposta se estiver na fonte citada. A política só acrescenta à lista padrão.
-        </CampoLista>
-        {piso && termosJaPadrao(form, piso.termosCompromissoPadrao).length > 0 && (
-          <p className="nota">Já estão na lista padrão (não precisam ser repetidos): <TextoExterno texto={termosJaPadrao(form, piso.termosCompromissoPadrao).join(', ')} />.</p>
-        )}
-        <CampoLista rotulo={ROTULO_CAMPO.emailsInstitucionais} valor={form.emailsInstitucionais} aoMudar={(v) => mudar('emailsInstitucionais', v)}>
-          Só endereços da empresa, nunca de pessoas ou clientes (decisão 29). Um e-mail listado pode sair numa resposta quando constar numa fonte aprovada.
-        </CampoLista>
-        <CampoLista rotulo={ROTULO_CAMPO.cepsInstitucionais} valor={form.cepsInstitucionais} aoMudar={(v) => mudar('cepsInstitucionais', v)}>
-          CEPs dos endereços da empresa (8 dígitos). Qualquer outro CEP é tratado como dado do cliente.
-        </CampoLista>
-        <CampoLista rotulo={ROTULO_CAMPO.dominiosPermitidos} valor={form.dominiosPermitidos} aoMudar={(v) => mudar('dominiosPermitidos', v)}>
-          Só limitam quais links podem aparecer numa resposta; as demais validações continuam. Vazio = nenhum link.
-        </CampoLista>
+        <div className="grade-listas">
+          <ListaEtiquetas
+            titulo={ROTULO_CAMPO.termosCompromisso} testid="lista-termos" rotuloEntrada="Novo termo" exemplo="ex.: garantimos"
+            valores={form.termosCompromisso} aoMudar={(v) => mudar('termosCompromisso', v)} regra={regras[0][1]}
+            ajuda="Palavras ou expressões de compromisso que a IA só pode usar se estiverem na fonte aprovada citada. Os termos adicionais só ampliam as restrições da lista padrão, nunca a enfraquecem. Sem maiúsculas e acentos na comparação."
+          />
+          <ListaEtiquetas
+            titulo={ROTULO_CAMPO.emailsInstitucionais} testid="lista-emails" rotuloEntrada="Novo e-mail" exemplo="contato@empresa.com.br"
+            valores={form.emailsInstitucionais} aoMudar={(v) => mudar('emailsInstitucionais', v)} regra={regras[1][1]}
+            ajuda="Só endereços da empresa, nunca de pessoas ou clientes (decisão 29). Um e-mail listado pode sair numa resposta automática quando constar numa fonte aprovada citada; qualquer outro e-mail é tratado como dado protegido."
+          />
+          <ListaEtiquetas
+            titulo={ROTULO_CAMPO.cepsInstitucionais} testid="lista-ceps" rotuloEntrada="Novo CEP" exemplo="01310-100"
+            valores={form.cepsInstitucionais} aoMudar={(v) => mudar('cepsInstitucionais', v)} regra={regras[2][1]}
+            ajuda="CEPs dos endereços da empresa, com 8 dígitos (o hífen é opcional ao digitar). Qualquer outro CEP é tratado como dado do cliente e não sai numa resposta automática."
+          />
+          <ListaEtiquetas
+            titulo={ROTULO_CAMPO.dominiosPermitidos} testid="lista-dominios" rotuloEntrada="Novo domínio" exemplo="empresa.com.br"
+            valores={form.dominiosPermitidos} aoMudar={(v) => mudar('dominiosPermitidos', v)} regra={regras[3][1]}
+            ajuda="Sites que podem aparecer em links numa resposta. O domínio libera também os subdomínios dele (empresa.com.br libera agenda.empresa.com.br) e qualquer página dentro dele: não liste sites onde terceiros publicam conteúdo. Sufixos públicos (com.br, github.io) são recusados. Vazio = nenhum link. As demais validações continuam."
+          />
+        </div>
       </Painel>
 
       <Painel titulo="Fila e prazos">
-        <div className="grade-validade">
-          <CampoNumero rotulo={ROTULO_CAMPO.atrasoAvisoMinutos} valor={form.atrasoAvisoMinutos} aoMudar={(v) => mudar('atrasoAvisoMinutos', v)} min={1} max={1440} />
-          <CampoNumero rotulo={ROTULO_CAMPO.atrasoEscalonamentoMinutos} valor={form.atrasoEscalonamentoMinutos} aoMudar={(v) => mudar('atrasoEscalonamentoMinutos', v)} min={1} max={1440} />
-          <CampoNumero rotulo={ROTULO_CAMPO.validadeMensagemAutomaticaSegundos} valor={form.validadeMensagemAutomaticaSegundos} aoMudar={(v) => mudar('validadeMensagemAutomaticaSegundos', v)} min={30} max={3600} />
+        <p className="nota">Prazos do processamento automático. Valem ao publicar; nenhum envia mensagem ao cliente por conta própria.</p>
+        <div className="grade-prazos">
+          <CampoPrazo
+            rotulo="Aviso de atraso na fila" unidade="minutos" min={1} max={1440} publicado={carga.inicial.atrasoAvisoMinutos}
+            valor={form.atrasoAvisoMinutos} aoMudar={(v) => mudar('atrasoAvisoMinutos', v)}
+            ajuda={'O que controla: quando registrar que uma mensagem do cliente esperou demais para a IA tratá-la. Quando vale: no momento em que a IA pega a mensagem na fila; o atraso conta desde o recebimento. Exemplo: com 5, uma mensagem tratada 7 minutos depois de chegar ganha o registro "mensagem atrasada" na linha do tempo, e a IA ainda responde. Ao atingir: só o registro; não avisa o cliente, não transfere e não notifica ninguém. Mensagens pendentes: vale também para as que já estão na fila, porque a política é lida na hora do tratamento. Precisa ser menor ou igual ao encaminhamento.'}
+          />
+          <CampoPrazo
+            rotulo="Encaminhar a humano por atraso" unidade="minutos" min={1} max={1440} publicado={carga.inicial.atrasoEscalonamentoMinutos}
+            valor={form.atrasoEscalonamentoMinutos} aoMudar={(v) => mudar('atrasoEscalonamentoMinutos', v)}
+            ajuda={'O que controla: a partir de quanto tempo de espera a IA deixa de responder uma mensagem (resposta atrasada não é pertinente). Quando vale: quando a IA pega a mensagem na fila; não é um cronômetro, então com o processamento parado nada acontece até ele voltar. Exemplo: com 15, uma mensagem que só é tratada 20 minutos depois de chegar não recebe resposta automática e a conversa vai para atendimento humano. Ao atingir: transfere para humano (motivo "mensagem atrasada"); o cliente recebe só o aviso de encaminhamento aprovado, se estiver ligado. Mensagens pendentes: vale também para as que já estão na fila. Máximo de 24 horas.'}
+          />
+          <CampoPrazo
+            rotulo="Validade da mensagem automática" unidade="segundos" min={30} max={3600} publicado={carga.inicial.validadeMensagemAutomaticaSegundos}
+            valor={form.validadeMensagemAutomaticaSegundos} aoMudar={(v) => mudar('validadeMensagemAutomaticaSegundos', v)}
+            ajuda={'O que controla: por quanto tempo uma resposta automática já aprovada pode esperar na fila de envio. Vale também para o aviso de encaminhamento. Quando vale: o prazo é gravado na resposta no momento em que ela entra na fila de envio. Exemplo: com 300, uma resposta que não saiu em 5 minutos (por exemplo, por limite de envio) não é mais enviada. Ao atingir: a resposta é cancelada como "mensagem automática vencida" e a conversa vai para atendimento humano. Mensagens pendentes: não muda as respostas que já estão na fila; vale para as próximas. A resposta humana tem validade própria de 10 minutos, fora da política.'}
+          />
         </div>
       </Painel>
 
@@ -315,19 +353,25 @@ function ResumoPublicacao({ carga, form, resumo, children }: { carga: Carga; for
   );
 }
 
-function CampoLista({ rotulo, valor, aoMudar, children }: { rotulo: string; valor: string[]; aoMudar: (v: string[]) => void; children?: ReactNode }) {
+/** Prazo com unidade, limites e valor publicado à vista (QA-18). Não muda nada sozinho: só o rascunho. */
+function CampoPrazo({ rotulo, unidade, valor, aoMudar, min, max, publicado, ajuda }: {
+  rotulo: string; unidade: string; valor: number; aoMudar: (v: number) => void; min: number; max: number; publicado: number; ajuda: string;
+}) {
+  const invalido = !Number.isInteger(valor) || valor < min || valor > max;
   return (
-    <label className="campo-bloco">{rotulo} <span className="nota">(um por linha)</span>
-      <textarea rows={Math.min(8, Math.max(2, valor.length + 1))} value={valor.join('\n')} onChange={(e) => aoMudar(linhasParaLista(e.target.value))} />
-      {children && <span className="nota">{children}</span>}
-    </label>
-  );
-}
-
-function CampoNumero({ rotulo, valor, aoMudar, min, max }: { rotulo: string; valor: number; aoMudar: (v: number) => void; min: number; max: number }) {
-  return (
-    <label className="campo-bloco">{rotulo}
-      <input type="number" min={min} max={max} step={1} value={Number.isFinite(valor) ? valor : ''} onChange={(e) => aoMudar(e.target.value === '' ? Number.NaN : Number(e.target.value))} />
-    </label>
+    <div className={`campo-prazo${invalido ? ' campo-invalido' : ''}`}>
+      <div className="titulo-com-ajuda">
+        <label htmlFor={`prazo-${rotulo}`} className="rotulo-prazo">{rotulo}</label>
+        <Ajuda rotulo={rotulo} texto={ajuda} />
+      </div>
+      <div className="entrada-unidade">
+        <input id={`prazo-${rotulo}`} type="number" min={min} max={max} step={1} value={Number.isFinite(valor) ? valor : ''}
+          aria-describedby={`limites-${rotulo}`} aria-invalid={invalido}
+          onChange={(e) => aoMudar(e.target.value === '' ? Number.NaN : Number(e.target.value))} />
+        <span className="unidade">{unidade}</span>
+      </div>
+      <p className="nota" id={`limites-${rotulo}`}>de {min} a {max} {unidade} · publicado: {publicado} {unidade}</p>
+      {invalido && <p className="aviso-recusa" role="alert">Use um número inteiro de {min} a {max} {unidade}.</p>}
+    </div>
   );
 }

@@ -163,6 +163,9 @@ public static class EndpointsSupervisao
             {
                 classificacoesNuncaAutomaticas = PoliticaTenant.ClassificacoesNuncaAutomaticas.Select(c => c.ToString()).Order(StringComparer.Ordinal),
                 termosCompromissoPadrao = PoliticaTenant.TermosCompromissoPadrao,
+                // QA-17: a tela confere os domínios com a mesma lista do backend (fonte única).
+                sufixosPublicos = RegrasListasPolitica.SufixosPublicos.Order(StringComparer.Ordinal),
+                infraestruturaCompartilhada = RegrasListasPolitica.InfraestruturaCompartilhada.Order(StringComparer.Ordinal),
             });
         });
 
@@ -181,6 +184,9 @@ public static class EndpointsSupervisao
         g.MapGet("/empresa", async (HttpContext h, ServicoCadastro s, CancellationToken ct) => Results.Ok(await s.ObterAsync(Usuario(h), ct)));
         g.MapPut("/empresa", async (HttpContext h, ServicoCadastro s, PedidoCadastroEmpresa p, CancellationToken ct) =>
             Responder(await s.GravarAsync(Usuario(h), p.VersaoEsperada, p.NomeFantasia, p.FusoHorario, ct)));
+
+        // Agrupamento de solicitações (QA-20): rotas próprias, só supervisor e administrador.
+        EndpointsAgrupamento.MapAgrupamento(g);
     }
 
     private static async Task ExigirHttpsAsync(HttpContext http, RequestDelegate next)
@@ -248,7 +254,7 @@ public static class EndpointsSupervisao
     public static UsuarioSupervisao Usuario(HttpContext h) =>
         h.Items[ItemUsuario] as UsuarioSupervisao ?? throw new InvalidOperationException("Rota de supervisão sem autenticação.");
 
-    private static IResult Responder(ResultadoOperacao r, int statusOk = StatusCodes.Status200OK) => r.Situacao switch
+    internal static IResult Responder(ResultadoOperacao r, int statusOk = StatusCodes.Status200OK) => r.Situacao switch
     {
         SituacaoOperacao.Ok => Results.Json(new { versao = r.Versao, id = r.Id, detalhe = r.Detalhe }, statusCode: statusOk),
         SituacaoOperacao.NaoEncontrada => Results.NotFound(),

@@ -130,8 +130,11 @@ test.describe('QA Lote 03', () => {
     const itemId = href!.split('/').pop()!;
     // Atribui ao atendente para ele poder orientar (o backend confere a atribuição).
     await page.getByLabel('Atribuir a (id do usuário)').fill(atendente.id);
-    await page.getByRole('button', { name: 'Atribuir', exact: true }).click();
-    await page.waitForTimeout(800);
+    // Espera a resposta da atribuição (antes: 800 ms fixos, intermitente com o Ollama ocupado).
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && /\/atribuir/.test(r.url()) && r.ok()),
+      page.getByRole('button', { name: 'Atribuir', exact: true }).click(),
+    ]);
 
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: test.info().project.use.baseURL, viewport: { width: 1600, height: 1000 } });
     const p2 = await ctx.newPage();

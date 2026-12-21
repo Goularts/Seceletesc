@@ -728,10 +728,19 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             return "termos de compromisso e domínios permitidos não podem ser vazios";
         }
 
-        // A lista aceita subdomínios: "com" ou "br" liberariam qualquer site. Exige um domínio de verdade.
-        if (p.DominiosPermitidos.FirstOrDefault(d => !d.Trim('.').Contains('.', StringComparison.Ordinal)) is { } generico)
+        // A lista aceita subdomínios: "com", "com.br" ou "github.io" liberariam qualquer site. Regra única com o envio e a
+        // tela (QA Lote 04, QA-17): formato ASCII, sem xn--, sem sufixo público.
+        foreach (var d in p.DominiosPermitidos)
         {
-            return $"domínio permitido genérico demais: '{generico}'";
+            if (RegrasListasPolitica.ProblemaDominio(d) is { } problemaDominio)
+            {
+                return $"domínio permitido '{d}' recusado: {problemaDominio}";
+            }
+        }
+
+        if (p.TermosCompromisso.Any(t => RegrasListasPolitica.ProblemaTermo(t) is not null))
+        {
+            return "termo de compromisso vazio depois da normalização (só espaços ou caracteres invisíveis)";
         }
 
         // Nenhum texto da política guarda dado protegido em claro (invariante 23).
@@ -763,7 +772,7 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             }
         }
 
-        if (p.CepsInstitucionais.Any(c => c.Length != 8))
+        if (p.CepsInstitucionais.Any(c => RegrasListasPolitica.ProblemaCep(c) is not null))
         {
             return "cada CEP institucional precisa ter 8 dígitos";
         }

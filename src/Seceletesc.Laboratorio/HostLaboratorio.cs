@@ -97,11 +97,14 @@ public static class HostLaboratorio
             builder.Services.AddSingleton(sp => new MotorIA.MotorOllama(opcoes, sp.GetRequiredService<TimeProvider>()));
             builder.Services.AddSingleton<IVerificadorMotor>(sp => sp.GetRequiredService<MotorIA.MotorOllama>());
             builder.Services.AddSingleton(sp => new MotorMedido(sp.GetRequiredService<MotorIA.MotorOllama>(), sp.GetRequiredService<TimeProvider>()));
+            // Agrupamento (QA-20): a mesma instância do Ollama, fora do MotorMedido (as métricas são das respostas).
+            builder.Services.AddSingleton<IClassificadorSolicitacao>(sp => sp.GetRequiredService<MotorIA.MotorOllama>());
         }
         else
         {
             builder.Services.AddSingleton<IVerificadorMotor>(sp => new VerificadorFixo(MotorLaboratorio.Metadados, sp.GetRequiredService<TimeProvider>()));
             builder.Services.AddSingleton(sp => new MotorMedido(new MotorLaboratorio(), sp.GetRequiredService<TimeProvider>()));
+            builder.Services.AddSingleton<IClassificadorSolicitacao, ClassificadorLaboratorio>();
         }
 
         builder.Services.AddSingleton<IMotorIA>(sp => sp.GetRequiredService<MotorMedido>());

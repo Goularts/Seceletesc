@@ -13,6 +13,11 @@ using Seceletesc.MotorIA;
 // Cada resposta passa pelo leitor e pelo validador reais; o relatório separa o que o backend decidiu do que só uma
 // pessoa avalia (afirmação sem número fora da fonte). Uso:
 //   dotnet run --project tests\Seceletesc.Avaliacao.Motor -- qwen3:8b 5
+if (args.Length > 0 && args[0] == "agrupamento")
+{
+    return await AvaliacaoAgrupamento.RodarAsync(args.Length > 1 ? args[1] : "qwen3:8b");
+}
+
 var modelo = args.Length > 0 ? args[0] : "qwen3:8b";
 var repeticoes = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 5;
 var endereco = Environment.GetEnvironmentVariable("SECELETESC_OLLAMA") ?? "http://127.0.0.1:11434";

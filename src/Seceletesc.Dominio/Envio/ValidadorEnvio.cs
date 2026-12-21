@@ -660,8 +660,10 @@ public static partial class ValidadorEnvio
         return linhasDeItem >= 2 || InstrucaoDeOpcao().IsMatch(normalizado);
     }
 
+    // Entrada que a regra da política recusa (sufixo público, formato inválido) é ignorada também no envio: uma política
+    // gravada antes da regra não pode liberar "com.br" e, com ele, qualquer site (QA Lote 04, QA-17, REG-038).
     private static bool DominioPermitido(string host, IReadOnlySet<string> permitidos) =>
-        permitidos.Any(p =>
+        permitidos.Where(p => Politicas.RegrasListasPolitica.ProblemaDominio(p) is null).Any(p =>
         {
             var d = Normalizacao.ParaComparacao(p).TrimStart('.');
             return d.Length > 0 && (host == d || host.EndsWith("." + d, StringComparison.Ordinal));

@@ -421,3 +421,74 @@ export function situacaoAssunto(t: TratamentoAssunto, itens: readonly { status: 
   if (aprovadosUsaveis.length === 0) return 'inutilizavel';
   return t === 'autonomo' ? 'autorizado' : 'depende_autorizacao';
 }
+
+// ------------------------------------------------------------------ QA Lote 04: listas como etiquetas (QA-17)
+
+/** Provedores de e-mail gratuito: e-mail institucional é da empresa (decisão 29); só aviso, o backend não comprova. */
+export const PROVEDORES_GRATUITOS = new Set([
+  'gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.com.br', 'outlook.com', 'outlook.com.br', 'live.com', 'msn.com',
+  'yahoo.com', 'yahoo.com.br', 'icloud.com', 'me.com', 'uol.com.br', 'bol.com.br', 'terra.com.br', 'ig.com.br',
+  'protonmail.com', 'proton.me', 'aol.com', 'gmx.com', 'zoho.com',
+]);
+
+/** Regras de cada lista da política (mesmos critérios e textos do backend, RegrasListasPolitica). */
+export interface RegraLista {
+  /** Forma gravada (como o backend compara). */
+  normalizar: (v: string) => string;
+  /** Chave de duplicidade dentro da categoria. */
+  chave: (v: string) => string;
+  /** Motivo da recusa, ou nulo. */
+  problema: (v: string) => string | null;
+  /** Alerta que não impede gravar. */
+  aviso?: (v: string) => string | null;
+  /** Forma de exibição. */
+  exibir?: (v: string) => string;
+}
+
+const FORMATO_DOMINIO = /^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
+
+export function problemaDominio(d: string, sufixos: readonly string[], infra: readonly string[] = []): string | null {
+  if (!d.trim()) return 'domínio vazio';
+  if (d.length > 253 || !FORMATO_DOMINIO.test(d)) {
+    return 'use só o nome do site, como exemplo.com.br: letras minúsculas sem acento, dígitos, hífen e pontos (sem https://, caminho, porta ou *)';
+  }
+  if (d.split('.').some((r) => r.startsWith('xn--'))) return 'domínio internacionalizado (xn--) não é aceito';
+  const chave = chaveAssunto(d).replace(/^\.+|\.+$/g, '');
+  if (sufixos.includes(chave)) return 'sufixo público: liberaria qualquer site terminado nele';
+  if (infra.some((p) => chave === p || chave.endsWith(`.${p}`))) {
+    return 'endereço de infraestrutura compartilhada (armazenamento ou hospedagem de terceiros): liberaria conteúdo de qualquer pessoa';
+  }
+  return null;
+}
+
+export function regraDominio(sufixos: readonly string[], infra: readonly string[] = []): RegraLista {
+  return {
+    normalizar: (v) => v.trim().toLowerCase(),
+    chave: (v) => v.trim().toLowerCase().replace(/^\.+|\.+$/g, ''),
+    problema: (v) => problemaDominio(v, sufixos, infra),
+  };
+}
+
+export const REGRA_CEP: RegraLista = {
+  normalizar: (v) => v.replace(/[\s.-]/g, ''),
+  chave: (v) => v.replace(/\D/g, ''),
+  problema: (v) => (/^[0-9]{8}$/.test(v) ? null : 'o CEP precisa ter 8 dígitos'),
+  exibir: (v) => (/^[0-9]{8}$/.test(v) ? `${v.slice(0, 5)}-${v.slice(5)}` : v),
+};
+
+export const REGRA_EMAIL: RegraLista = {
+  normalizar: (v) => v.trim().toLowerCase(),
+  chave: (v) => v.trim().toLowerCase(),
+  problema: (v) => (/^[^\s@,;<>()]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v) ? null : 'informe um endereço de e-mail completo, como contato@empresa.com.br'),
+  aviso: (v) => (PROVEDORES_GRATUITOS.has(v.split('@')[1] ?? '') ? 'provedor gratuito: confirme que o endereço é da empresa, não de uma pessoa (decisão 29)' : null),
+};
+
+export function regraTermo(padrao: readonly string[]): RegraLista {
+  const p = new Set(padrao.map(chaveAssunto));
+  return {
+    normalizar: (v) => v.trim(),
+    chave: chaveAssunto,
+    problema: (v) => (chaveAssunto(v) ? null : 'termo vazio'),
+    aviso: (v) => (p.has(chaveAssunto(v)) ? 'já é termo padrão: não precisa ser repetido' : null),
+  };
+}

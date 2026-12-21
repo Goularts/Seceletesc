@@ -1,7 +1,7 @@
 import { chamar, type OpcoesChamada, type Resultado } from './http';
 import { ehGuid, ehIdExecucao } from '../util/texto';
 import type {
-  Ambiente, AssuntoCatalogo, CadastroEmpresa, Cenario, DetalheConhecimento, DetalheConversa, Execucao, Indicadores, LimitesDisparo,
+  Ambiente, AssuntoCatalogo, CadastroEmpresa, Cenario, DetalheConhecimento, DetalheConversa, DetalheGrupoSolicitacao, Execucao, PainelAgrupamento, ResultadoAgrupamento, Indicadores, LimitesDisparo,
   LinhaDoTempo, MedicoesMotor, SituacaoMotor, MensagemNaoEnviada, ModoMotor, NumeroLab, OcorrenciaWhatsApp, PedidoDisparo, PedidoFalha,
   PermissoesConhecimento, PisoPolitica, PoliticaPublicada, ResultadoAcao, ResumoConhecimento, ResumoConversa, SessaoCliente, SessaoUsuario, VersaoPoliticaResumo,
 } from './tipos';
@@ -126,6 +126,29 @@ export class ApiSupervisao {
   }
   rejeitar(id: string, motivo: string) { return this.#conhecimento<ResultadoAcao>(id, '/rejeitar', { metodo: 'POST', corpo: { motivo } }); }
   revogar(id: string, motivo: string) { return this.#conhecimento<ResultadoAcao>(id, '/revogar', { metodo: 'POST', corpo: { motivo } }); }
+
+  // ------------------------------------------------------------------ agrupamento (QA-20; supervisor e administrador)
+  agrupamento() { return this.#chamar<PainelAgrupamento>('/supervisao/agrupamento'); }
+  agrupar() { return this.#chamar<ResultadoAgrupamento>('/supervisao/agrupamento/executar', { metodo: 'POST' }); }
+  grupoSolicitacao(id: string) {
+    return ehGuid(id) ? this.#chamar<DetalheGrupoSolicitacao>(`/supervisao/agrupamento/grupos/${id}`) : ID_INVALIDO<DetalheGrupoSolicitacao>();
+  }
+  confirmarGrupo(id: string, rotulo: string | null) {
+    return ehGuid(id) ? this.#chamar<ResultadoAcao>(`/supervisao/agrupamento/grupos/${id}/confirmar`, { metodo: 'POST', corpo: { rotulo } }) : ID_INVALIDO<ResultadoAcao>();
+  }
+  vincularConhecimentoAoGrupo(id: string, item: string) {
+    return ehGuid(id) && ehGuid(item)
+      ? this.#chamar<ResultadoAcao>(`/supervisao/agrupamento/grupos/${id}/conhecimento`, { metodo: 'POST', corpo: { item } })
+      : ID_INVALIDO<ResultadoAcao>();
+  }
+  separarSolicitacoes(solicitacoes: string[], rotulo: string) {
+    return solicitacoes.every((x) => ehGuid(x))
+      ? this.#chamar<ResultadoAcao>('/supervisao/agrupamento/separar', { metodo: 'POST', corpo: { solicitacoes, rotulo } })
+      : ID_INVALIDO<ResultadoAcao>();
+  }
+  removerSolicitacao(mensagem: string) {
+    return ehGuid(mensagem) ? this.#chamar<ResultadoAcao>(`/supervisao/agrupamento/solicitacoes/${mensagem}/remover`, { metodo: 'POST' }) : ID_INVALIDO<ResultadoAcao>();
+  }
 
   // ------------------------------------------------------------------ política (administrador)
   /** 404 = a empresa ainda não tem política (toda mensagem vai para humano). */
