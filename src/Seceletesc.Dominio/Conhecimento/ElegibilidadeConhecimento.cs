@@ -119,6 +119,76 @@ public static class ElegibilidadeConhecimento
         && escopo.NumeroEmpresa is { } numero
         && string.Equals(numero, conversa.NumeroEmpresa, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Por que a IA não vai usar um item (critério A6 do marco mvp-secretaria-ia), sem depender de conversa: as mesmas
+    /// regras da elegibilidade e da lista de assuntos da política. Vazio = pode ser usado (nas conversas do escopo).
+    /// Só informa a tela; a decisão continua em <see cref="Avaliar"/> e no validador.
+    /// </summary>
+    /// <param name="classificacoes">Da versão vigente aprovada; nulo se ainda não houver.</param>
+    public static IReadOnlyList<string> AvisosDeUso(
+        string status, string assunto, IReadOnlySet<Classificacao>? classificacoes, DateTimeOffset? validoAte, DateTimeOffset? aprovadaEm,
+        string? escopoTipo, bool expirado, PoliticaTenant politica, bool clienteSemNumero = false)
+    {
+        ArgumentNullException.ThrowIfNull(assunto);
+        ArgumentNullException.ThrowIfNull(politica);
+        var avisos = new List<string>();
+        if (status != nameof(StatusConhecimento.Aprovado))
+        {
+            avisos.Add(status == "Rev" ? "aguarda_aprovacao" : "fora_de_uso");
+        }
+
+        var a = Comum.Normalizacao.ParaComparacao(assunto);
+        if (politica.AssuntosExigemHumano.Any(x => Comum.Normalizacao.ParaComparacao(x) == a))
+        {
+            avisos.Add("assunto_exige_humano");
+        }
+        else if (!politica.AssuntosAutonomos.Any(x => Comum.Normalizacao.ParaComparacao(x) == a))
+        {
+            avisos.Add("assunto_nao_autonomo");
+        }
+
+        if (escopoTipo == nameof(TipoEscopo.Proposta))
+        {
+            avisos.Add("escopo_proposta");
+        }
+
+        if (status != nameof(StatusConhecimento.Aprovado) || classificacoes is null)
+        {
+            return avisos;
+        }
+
+        if (expirado)
+        {
+            avisos.Add("expirado");
+        }
+        else if (validoAte is null && !(classificacoes.Count > 0 && classificacoes.All(c => c == Classificacao.Publico)))
+        {
+            avisos.Add("sem_validade");
+        }
+        else if (ExcedeValidadeDaPolitica(classificacoes, validoAte, aprovadaEm, politica))
+        {
+            avisos.Add("validade_acima_da_politica");
+        }
+
+        if (classificacoes.Count == 0 || !classificacoes.All(politica.ClassificacoesPermitidasRespostaAutomatica.Contains))
+        {
+            avisos.Add("classificacao_nao_permitida");
+        }
+
+        // Escopo de cliente aprovado antes da decisão 39 (sem número): não é mais usado (revisão final, seguranca 11).
+        if (clienteSemNumero)
+        {
+            avisos.Add("cliente_sem_numero");
+        }
+
+        if (classificacoes.Contains(Classificacao.Cliente) && !politica.EnviarConhecimentoClienteAoModelo)
+        {
+            avisos.Add("conhecimento_de_cliente_minimizado");
+        }
+
+        return avisos;
+    }
+
     public static bool EhElegivel(FonteConhecimento fonte, PoliticaTenant politica, Conversa conversa, DateTimeOffset agora) =>
         Avaliar(fonte, politica, conversa, agora) is null;
 

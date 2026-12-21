@@ -75,7 +75,7 @@ public static class HostLaboratorio
         }
 
         app.Services.GetRequiredService<EntradaSimulada>().Base = new Uri(enderecos.FirstOrDefault(e => e.StartsWith("https://", StringComparison.Ordinal)) ?? enderecos[0]);
-        Console.WriteLine("Laboratório no ar (motor simulado, transporte sem rede): " + string.Join(", ", enderecos));
+        Console.WriteLine($"Laboratório no ar (motor {EndpointsLaboratorio.DescricaoMotor(app.Configuration)}, transporte sem rede): " + string.Join(", ", enderecos));
         await app.WaitForShutdownAsync().ConfigureAwait(false);
         return 0;
     }
@@ -89,8 +89,23 @@ public static class HostLaboratorio
 
         builder.Services.AddSingleton(lab);
         builder.Services.AddSingleton(_ => new TransporteLaboratorio(lab.Pasta));
-        builder.Services.AddSingleton(sp => new MotorMedido(new MotorLaboratorio(), sp.GetRequiredService<TimeProvider>()));
+        // Motor escolhido explicitamente na configuração do laboratório (já conferida): o simulado ou o Ollama local.
+        // Ollama indisponível nunca cai no simulado (decisão 67): vira falha técnica registrada e vai para um humano.
+        if (ComposicaoApi.ProvedorMotor(builder.Configuration) == MotorIA.MotorOllama.Provedor)
+        {
+            var opcoes = MotorIA.OpcoesOllama.Criar(builder.Configuration["Motor:Ollama:Endereco"], builder.Configuration["Motor:Ollama:Modelo"]);
+            builder.Services.AddSingleton(sp => new MotorIA.MotorOllama(opcoes, sp.GetRequiredService<TimeProvider>()));
+            builder.Services.AddSingleton<IVerificadorMotor>(sp => sp.GetRequiredService<MotorIA.MotorOllama>());
+            builder.Services.AddSingleton(sp => new MotorMedido(sp.GetRequiredService<MotorIA.MotorOllama>(), sp.GetRequiredService<TimeProvider>()));
+        }
+        else
+        {
+            builder.Services.AddSingleton<IVerificadorMotor>(sp => new VerificadorFixo(MotorLaboratorio.Metadados, sp.GetRequiredService<TimeProvider>()));
+            builder.Services.AddSingleton(sp => new MotorMedido(new MotorLaboratorio(), sp.GetRequiredService<TimeProvider>()));
+        }
+
         builder.Services.AddSingleton<IMotorIA>(sp => sp.GetRequiredService<MotorMedido>());
+        builder.Services.AddSingleton(sp => new SituacaoMotorCache(sp.GetRequiredService<IVerificadorMotor>(), sp.GetRequiredService<TimeProvider>()));
 
         // Só o manipulador primário do HttpClient da Graph muda: o gateway real e a trava da credencial continuam.
         builder.Services.AddHttpClient(nameof(GatewayWhatsAppCloud))

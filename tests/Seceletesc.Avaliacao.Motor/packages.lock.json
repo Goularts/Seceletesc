@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "seceletesc.dominio": {
+        "type": "Project"
+      },
+      "seceletesc.motoria": {
+        "type": "Project",
+        "dependencies": {
+          "Seceletesc.Dominio": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

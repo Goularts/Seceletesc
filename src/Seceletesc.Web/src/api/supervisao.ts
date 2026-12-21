@@ -2,7 +2,7 @@ import { chamar, type OpcoesChamada, type Resultado } from './http';
 import { ehGuid, ehIdExecucao } from '../util/texto';
 import type {
   Ambiente, Cenario, DetalheConhecimento, DetalheConversa, Execucao, Indicadores, LimitesDisparo,
-  LinhaDoTempo, MedicoesMotor, MensagemNaoEnviada, ModoMotor, NumeroLab, OcorrenciaWhatsApp, PedidoDisparo, PedidoFalha,
+  LinhaDoTempo, MedicoesMotor, SituacaoMotor, MensagemNaoEnviada, ModoMotor, NumeroLab, OcorrenciaWhatsApp, PedidoDisparo, PedidoFalha,
   PermissoesConhecimento, ResultadoAcao, ResumoConhecimento, ResumoConversa, SessaoCliente, SessaoUsuario,
 } from './tipos';
 
@@ -47,6 +47,7 @@ export class ApiSupervisao {
   numeros() { return this.#chamar<NumeroLab[]>('/supervisao/laboratorio/numeros', { podeNaoExistir: true }); }
   modosMotor() { return this.#chamar<ModoMotor[]>('/supervisao/laboratorio/motor/modos', { podeNaoExistir: true }); }
   medicoesMotor() { return this.#chamar<MedicoesMotor>('/supervisao/laboratorio/motor/medicoes', { podeNaoExistir: true }); }
+  situacaoMotor() { return this.#chamar<SituacaoMotor>('/supervisao/laboratorio/motor/situacao', { podeNaoExistir: true }); }
   abrirSessaoCliente(numero: string, waId: string) {
     return this.#chamar<SessaoCliente>('/supervisao/laboratorio/simulador/sessoes', { metodo: 'POST', corpo: { numero, waId }, podeNaoExistir: true });
   }

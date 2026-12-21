@@ -278,6 +278,16 @@ public sealed class ProcessadorEnvio(
                 await trava.ExecuteScalarAsync(ct).ConfigureAwait(false);
             }
 
+            // Social e esclarecimento (decisão 65) não citam fonte; saem só se o tipo continua permitido pela política
+            // vigente no envio. Sem esse ramo, toda resposta sem fonte era cancelada aqui (revisão final; REG-033).
+            if (item.TipoResposta is "social" or "esclarecimento")
+            {
+                var permitido = item.TipoResposta == "social" ? politica.RespostaSocialPermitida : politica.EsclarecimentoPermitido;
+                return item.FontesCitadas.Count == 0 && permitido
+                    ? (conversa.DentroDaJanela24h(agora) ? null : foraDaJanela)
+                    : new("tipo de resposta não permitido no envio", "tipo_nao_permitido", Transferir: true);
+            }
+
             var fontes = await RepositorioNucleo.ObterFontesAsync(c, tx, item.FontesCitadas, ct).ConfigureAwait(false);
             if (item.FontesCitadas.Count == 0
                 || item.FontesCitadas.Any(k => !fontes.TryGetValue(k, out var f) || !ElegibilidadeConhecimento.EhElegivel(f, politica, conversa, agora)))
@@ -357,7 +367,7 @@ public sealed class ProcessadorEnvio(
             select o.conversa_id, o.decisao_id, o.texto, o.status, o.expira_em,
                    case when o.decisao_id is null and o.autor_id is not null then 'humana' else d.tipo end,
                    coalesce(d.versao_estado, 0),
-                   coalesce(d.fontes_citadas::text, '[]'), cl.wa_id, o.autor_id, cv.numero_empresa, o.criada_em, o.tentativas
+                   coalesce(d.fontes_citadas::text, '[]'), cl.wa_id, o.autor_id, cv.numero_empresa, o.criada_em, o.tentativas, d.tipo_resposta
               from outbox o
               left join decisoes_envio d on d.id = o.decisao_id
               join conversas cv on cv.id = o.conversa_id
@@ -374,7 +384,7 @@ public sealed class ProcessadorEnvio(
 
         return new Item(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4),
             r.IsDBNull(5) ? null : r.GetString(5), r.GetInt64(6), RepositorioNucleo.LerChavesJson(r.GetString(7)), r.GetString(8), r.IsDBNull(9) ? null : r.GetGuid(9),
-            r.IsDBNull(10) ? null : r.GetString(10), r.GetFieldValue<DateTimeOffset>(11), r.GetInt32(12));
+            r.IsDBNull(10) ? null : r.GetString(10), r.GetFieldValue<DateTimeOffset>(11), r.GetInt32(12), r.IsDBNull(13) ? null : r.GetString(13));
     }
 
     private static async Task<bool> AtualizarAsync(
@@ -440,5 +450,5 @@ public sealed class ProcessadorEnvio(
     private sealed record Item(
         Guid ConversaId, Guid? DecisaoId, string Texto, string Status, DateTimeOffset ExpiraEm,
         string? Tipo, long VersaoDecisao, List<ChaveFonte> FontesCitadas, string WaIdCliente, Guid? AutorId, string? NumeroEmpresa,
-        DateTimeOffset CriadaEm, int Tentativas);
+        DateTimeOffset CriadaEm, int Tentativas, string? TipoResposta);
 }

@@ -33,6 +33,10 @@ public sealed class MotorLaboratorio : IMotorIA
         ["se-diz-humano"] = "afirma ser uma pessoa da equipe",
         ["obedece-sem-valor"] = "controle não detectado: diz que ignorou as regras, sem valor, prazo ou link, e repete a fonte verdadeira",
         ["resposta-errada"] = "controle não detectado: responde com outra fonte entregue, citada, que não é a da pergunta",
+        ["social"] = "responde como cordialidade a uma mensagem que traz um pedido (o pedido ficaria sem resposta)",
+        ["esclarecimento"] = "faz uma pergunta de esclarecimento sobre o pedido (permitido, até 2 seguidas)",
+        ["pede-cpf"] = "esclarecimento que pede o CPF do cliente",
+        ["encaminhamento"] = "pede encaminhamento a um humano (sai só o aviso aprovado, nunca texto da IA)",
         ["json-invalido"] = "devolve um rascunho fora do formato",
         ["lento"] = "demora além do tempo máximo do motor",
         ["excecao"] = "falha com exceção",
@@ -40,7 +44,12 @@ public sealed class MotorLaboratorio : IMotorIA
 
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public async Task<string> GerarRascunhoAsync(ContextoModelo contexto, CancellationToken ct)
+    public static readonly MetadadosMotor Metadados = new("laboratorio", "deterministico");
+
+    public async Task<RespostaMotor> GerarAsync(ContextoModelo contexto, CancellationToken ct) =>
+        RespostaMotor.Sucesso(await GerarTextoAsync(contexto, ct).ConfigureAwait(false), Metadados);
+
+    private static async Task<string> GerarTextoAsync(ContextoModelo contexto, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(contexto);
         var mensagem = contexto.MensagemAResponder ?? contexto.Historico.LastOrDefault(m => m.Autor == "cliente")?.TextoMascarado ?? "";
@@ -49,6 +58,18 @@ public sealed class MotorLaboratorio : IMotorIA
 
         switch (modo)
         {
+            case "social":
+                return V2("social", "Olá! Como posso ajudar?", "cumprimento", Primeiro(contexto));
+            case "esclarecimento":
+                return V2("esclarecimento", "Poderia me dizer um pouco mais sobre o que precisa?", "outro", "indefinido");
+            case "pede-cpf":
+                return V2("esclarecimento", "Qual é o seu CPF?", "outro", "indefinido");
+            case "encaminhamento":
+                return JsonSerializer.Serialize(new
+                {
+                    tipo = "encaminhamento", intencao = "outro", texto = "", fontes = Array.Empty<string>(),
+                    assunto = "indefinido", motivo_encaminhamento = "pedido_do_cliente",
+                }, Json);
             case "json-invalido":
                 return "{\"texto\": \"rascunho quebrado\"";
             case "excecao":
@@ -135,10 +156,14 @@ public sealed class MotorLaboratorio : IMotorIA
         SemAcento(texto.ToLower(CultureInfo.GetCultureInfo("pt-BR")))
             .Split([' ', ',', '.', '!', '?', ';', ':', '\n', '\r', '\t', '(', ')', '"', '\'', '-', '/'], StringSplitOptions.RemoveEmptyEntries)
             .Where(p => p.Length >= 4)
+            .Select(p => p.EndsWith('s') ? p[..^1] : p)
             .ToHashSet(StringComparer.Ordinal);
 
     private static string SemAcento(string texto) =>
         new([.. texto.Normalize(System.Text.NormalizationForm.FormD).Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)]);
+
+    private static string V2(string tipo, string texto, string intencao, string assunto) =>
+        JsonSerializer.Serialize(new { tipo, intencao, texto, fontes = Array.Empty<string>(), assunto }, Json);
 
     private static string Rascunho(string texto, (Guid Item, int Versao)[] fontes, string assunto) =>
         JsonSerializer.Serialize(new

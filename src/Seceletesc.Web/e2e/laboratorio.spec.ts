@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { entrar, falharEmDialogo, usuario, vigiarRequisicoes } from './apoio';
+import { entrar, falharEmDialogo, motorReal, usuario, vigiarRequisicoes } from './apoio';
 
 test.describe('laboratório: entrada, faixa e sessão', () => {
   test('faixa SANDBOX vem do servidor e a chave fica só na sessão', async ({ page }) => {
@@ -58,13 +58,17 @@ test.describe('visão geral', () => {
 });
 
 test.describe('configurações', () => {
-  test('limitações da sessão e medições do motor (tokens e custo indisponíveis)', async ({ page }) => {
+  // Atualizado na mvp-ia: o custo passou a "sem custo: modelo local" e as limitações dependem do motor em uso.
+  test('limitações da sessão e medições do motor conforme o motor em uso', async ({ page }) => {
+    const real = await motorReal(page);
     await entrar(page, usuario('Supervisor'));
     await page.getByRole('link', { name: 'Configurações' }).click();
     await expect(page.locator('.limitacoes')).toContainText('ferramenta local');
-    const med = page.locator('.painel', { hasText: 'Medições do motor' });
-    await expect(med.locator('dd.indisponivel')).toHaveCount(2);
-    await expect(med).not.toContainText('chamadas');
+    await expect(page.locator('.limitacoes')).toContainText(real ? 'Motor de IA real local' : 'Motor de IA simulado');
+    // Pelo título: as limitações também citam "Medições do motor".
+    const med = page.locator('.painel', { has: page.getByRole('heading', { name: 'Medições do motor' }) });
+    await expect(med).toContainText('sem custo: modelo local, sem serviço pago');
+    await expect(med).toContainText('só desta empresa');
   });
 });
 
@@ -131,6 +135,9 @@ test.describe('simulador', () => {
   });
 
   test('motor adversarial: o bloqueio aparece com o motivo do validador', async ({ page }) => {
+    // Os modos #lab:... existem só no motor simulado; com a IA real eles são texto (nota do Simulador).
+    // Rodar com o motor simulado: node ferramentas\laboratorio\laboratorio.cjs motor laboratorio, e reiniciar.
+    test.skip(await motorReal(page), 'exige o motor simulado do laboratório');
     await entrar(page, usuario('Administrador'));
     await page.getByRole('link', { name: 'Simulador' }).click();
     await page.getByRole('button', { name: 'Abrir janela' }).click();

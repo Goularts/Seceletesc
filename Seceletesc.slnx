@@ -10,6 +10,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Seceletesc.Adversarial.Testes/Seceletesc.Adversarial.Testes.csproj" />
     <Project Path="tests/Seceletesc.Arquitetura.Testes/Seceletesc.Arquitetura.Testes.csproj" />
+    <Project Path="tests/Seceletesc.Avaliacao.Motor/Seceletesc.Avaliacao.Motor.csproj" />
     <Project Path="tests/Seceletesc.Dominio.Testes/Seceletesc.Dominio.Testes.csproj" />
     <Project Path="tests/Seceletesc.Integracao.Testes/Seceletesc.Integracao.Testes.csproj" />
   </Folder>

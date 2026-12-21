@@ -30,6 +30,13 @@ export async function entrar(page: Page, u: UsuarioLab) {
   await expect(page.getByTestId('identidade')).toContainText(u.tenant);
 }
 
+/** Motor em uso no servidor (rota pública do laboratório): os testes do motor simulado não valem com a IA real. */
+export async function motorReal(page: Page): Promise<boolean> {
+  const r = await page.request.get('/laboratorio/ambiente');
+  if (!r.ok()) return false;
+  return /Ollama/i.test(String((await r.json()).motor ?? ''));
+}
+
 export async function falharEmDialogo(page: Page) {
   page.on('dialog', async (d) => {
     await d.dismiss();

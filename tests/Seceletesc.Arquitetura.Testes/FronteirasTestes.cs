@@ -72,6 +72,41 @@ public sealed class FronteirasTestes
         Assert.True(resultado.IsSuccessful, Falhas(resultado));
     }
 
+    [Fact]
+    [Trait("Regra", "INV-14")]
+    public void Nucleo_nao_conhece_o_adaptador_do_motor()
+    {
+        // O núcleo fala só com IMotorIA (marco mvp-secretaria-ia, revisão preventiva ARQ): trocar de motor não toca nele.
+        var resultado = Types.InAssembly(typeof(Seceletesc.Infraestrutura.Nucleo.ProcessadorMensagemRecebida).Assembly)
+            .ShouldNot().HaveDependencyOnAny("Seceletesc.MotorIA")
+            .GetResult();
+
+        Assert.True(resultado.IsSuccessful, Falhas(resultado));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-14")]
+    public void Dominio_nao_faz_chamadas_de_rede()
+    {
+        var resultado = Types.InAssembly(typeof(Seceletesc.Dominio.Tenants.Tenant).Assembly)
+            .ShouldNot().HaveDependencyOnAny("System.Net.Http", "System.Net.Sockets")
+            .GetResult();
+
+        Assert.True(resultado.IsSuccessful, Falhas(resultado));
+    }
+
+    [Fact]
+    [Trait("Regra", "INV-14")]
+    public void No_motor_de_IA_so_o_adaptador_do_Ollama_usa_HTTP()
+    {
+        var resultado = Types.InAssembly(typeof(MarcadorMotorIA).Assembly)
+            .That().DoNotHaveName(nameof(MotorOllama))
+            .ShouldNot().HaveDependencyOnAny("System.Net.Http.HttpClient", "System.Net.Http.HttpMessageInvoker", "System.Net.Sockets")
+            .GetResult();
+
+        Assert.True(resultado.IsSuccessful, Falhas(resultado));
+    }
+
     private static string Falhas(TestResult resultado) =>
         "Dependências proibidas: " + string.Join(", ", resultado.FailingTypeNames ?? []);
 }

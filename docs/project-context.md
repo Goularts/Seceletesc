@@ -96,6 +96,21 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
 62. Escopos unificados na tela (2026-12-09, D-QA-4 do QA-02A): como a conversa é única por empresa, cliente e ID controle, "esta conversa" e "cliente no ID controle" saem da tela como uma opção só. Níveis permanentes: global, por ID controle (decisão 59, com o QA-03) e por cliente no ID controle. A orientação interna nasce como cliente no ID controle. O valor `Atendimento` continua no banco, sem migração nem exclusão, e os itens existentes continuam válidos.
 63. Precedência do conhecimento (2026-12-09, D-QA-5 do QA-02A): por assunto, o nível mais específico elegível prevalece (cliente no ID controle, depois ID controle, depois global). O geral superado não vai à IA, e o backend bloqueia a resposta que citar fonte superada (vai à supervisão, sem regenerar). O conhecimento específico nunca libera assunto, classificação ou compromisso que a política não libere.
 64. Conhecimento superado (2026-12-10, complemento da decisão 63): um item geral só deixa de ir à IA quando quem aprova o item específico declara que ele o substitui. A declaração fica gravada com autor e data. O que não foi declarado continua como complementar, e nada é inferido do título. A substituição vale só onde o específico é elegível. O validador recusa a fonte superada. Na tela, a abrangência é escolhida por "A quem se aplica este conhecimento?", com os campos junto à opção, seletores com busca alimentados pelos cadastros e uma frase-resumo antes de gravar. A opção "Um número da empresa" só aparece quando o escopo existir (QA-03).
+65. Tipos de resposta (2026-12-10, MVP conversacional): a IA declara se a resposta é social, informativa, de esclarecimento ou de encaminhamento, e o backend valida conforme o tipo. Regras:
+    - **Social** (saudação, agradecimento) não exige fonte, mas não pode afirmar nada sobre a empresa, nem trazer número, prazo, compromisso ou link.
+    - **Informativa** exige fonte aprovada do assunto autônomo e pode reformular o conteúdo.
+    - **Esclarecimento** só pergunta. São no máximo 2 seguidas por pedido; depois, a conversa é transferida. Nunca pede dado protegido.
+    - **Encaminhamento:** ver decisão 66.
+    - Social e esclarecimento vêm ligados por padrão, e a política da empresa pode desligá-los.
+    - Detalhe em `operacao-chatbot.md`, seção 3.
+66. Aviso de encaminhamento (2026-12-10): ao transferir, o cliente recebe só o aviso aprovado na política. A IA não escreve texto livre de encaminhamento.
+67. Primeiro motor real (2026-12-10): Ollama local e portátil, com programa e modelos em `.local/ia` (fora do Git, sem instalação no Windows), escutando só em 127.0.0.1 e iniciado pela ferramenta do laboratório.
+    - Modelos baixados para comparação: `deepseek-r1:8b` e `qwen3:8b`. A escolha é feita pelos resultados no mesmo roteiro.
+    - Nenhuma API comercial nem serviço pago, nem como alternativa automática.
+    - O motor determinístico continua para testes e simulação de falhas, nunca como substituto silencioso: motor real indisponível é falha técnica registrada e vai para a supervisão.
+    - O raciocínio interno do modelo não é pedido nem guardado.
+68. Dados no esclarecimento (2026-12-10): além de perguntar sobre o pedido, a IA pode pedir nome ou número de processo ou protocolo. Nunca pede documento de identificação, dado financeiro, e-mail, endereço, CEP, telefone, senha ou informação de saúde. Assunto que exige humano é encaminhado, não esclarecido.
+69. Conclusão pela data (2026-12-10): a IA pode relacionar o conhecimento aprovado com a data e o dia da semana informados pelo backend ("amanhã, sábado, das 8h às 12h"). Feriados e exceções são cadastrados pela empresa como conhecimento temporário aprovado. O validador aceita só os números de data que o backend informou e os que constam na fonte.
 
 ## Etapa atual
 
@@ -106,7 +121,6 @@ Preparação. Antes de implementar funcionalidades, apresentar ao Victor um **pl
 Não presumir. Decisões puramente técnicas (estrutura da solução, estratégia de isolamento, integrações, testes) cabem à equipe de desenvolvimento e entram no plano técnico.
 
 - Critérios concretos de "informação suficiente", pertinência e proporcionalidade.
-- Quais assuntos permitem pedir esclarecimento em vez de transferir.
 - Quais fontes, além do conhecimento aprovado, são autorizadas (ex.: sistemas da empresa).
 - Escopo de atendimento autorizado inicial (assuntos da primeira empresa).
 - Política de retenção, auditoria e LGPD. (Inclui o histórico append-only do apelido do cliente, decisão 58.)
@@ -115,7 +129,6 @@ Não presumir. Decisões puramente técnicas (estrutura da solução, estratégi
 - Endereço particular sem CEP (ex.: "Rua X, 100") não é detectado como dado protegido: entra como texto. Ampliar o detector para endereços? (limite registrado na F4.5)
 - Mensagem que chega depois da liberação com horário anterior a ela: hoje é registrada e a IA não a trata (não pertence ao período da IA), sem acionar ninguém. Acionar a supervisão nesse caso? (F4.5)
 - Mensagens que não são texto (mídia, áudio, edição): a IA trata? (Padrão no plano: vão para supervisão. Reações: decididas, só registro.)
-- Esclarecimento: em quais assuntos é permitido e como é gerado? (Padrão no plano: desligado.)
 - Cliente identificado pelo telefone: como tratar número compartilhado ou reciclado?
 - Categorias de dados protegidos (criptografados e ocultos da IA). Padrão técnico inicial: CPF, CNPJ, RG, cartão de pagamento, e-mail, CEP/endereço. O Victor pode ampliar.
 - Quem pode ver dados protegidos no painel.
