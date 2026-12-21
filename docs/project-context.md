@@ -198,6 +198,7 @@ Resumo numerado das regras A e B: `docs/business-rules/invariants.md`.
     - a prévia ilustrativa da Comunicação se distingue de um teste executado pelo modelo real;
     - nenhuma configuração de Comunicação amplia a autonomia;
     - métricas comparáveis entre provedores e modelos, e métrica inexistente nunca aparece como zero.
+80. Validade ampliada não reabre conhecimento (2026-12-16, retorno do QA Lote 01): conhecimento que deixou de ser utilizável por expiração, ou por passar do prazo máximo da política, não volta automaticamente a uso quando o prazo máximo é ampliado ou removido. Volta só com reavaliação e aprovação humana, com auditoria. A correção está no backlog (MEL-075); até ela entrar, o comportamento atual (volta automática) continua e a tela o descreve.
 
 ## Etapa atual
 

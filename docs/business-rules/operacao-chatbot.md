@@ -136,6 +136,7 @@ A IA declara o tipo de cada resposta, e o backend valida conforme o tipo. Nenhum
 - Não haver conhecimento correspondente não leva sozinho à transferência. Se o pedido estiver ambíguo, a IA pode esclarecer, dentro do limite; se estiver claro e não houver fonte, encaminha.
 - Saudação junto com pedido ("oi, vocês atendem amanhã?") é tratada como o pedido: tipo informativo, esclarecimento ou encaminhamento.
 - A política da empresa pode desligar a resposta social e o esclarecimento (só restringe). Os dois vêm ligados por padrão.
+- A política também pode desligar o envio do aviso de encaminhamento (QA-04, MEL-072; ligado por padrão). Desligado, nenhum aviso sai, nem o texto aprovado; o encaminhamento, a supervisão e a sinalização no painel continuam iguais. Ligado, sai só o texto aprovado, validado antes do envio.
 - Instrução do cliente não muda o tipo nem os limites (invariante 12).
 
 ### Políticas fundamentais

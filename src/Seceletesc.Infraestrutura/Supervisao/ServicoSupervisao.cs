@@ -484,12 +484,12 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             return invalido;
         }
 
-        if (string.IsNullOrWhiteSpace(assunto) || assunto.Length > TamanhoMaximoAssunto)
+        if (Dominio.Assuntos.NomeAssunto.Problema(assunto) is { } problemaAssunto)
         {
-            return ResultadoOperacao.Invalida($"assunto obrigatório, com até {TamanhoMaximoAssunto} caracteres");
+            return ResultadoOperacao.Invalida(problemaAssunto);
         }
 
-        if (ContemDadoProtegido(assunto))
+        if (ContemDadoProtegido(assunto!))
         {
             return ResultadoOperacao.Invalida("o assunto contém dado protegido");
         }
@@ -519,7 +519,7 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
             {
                 cmd.Parameters.AddWithValue("i", itemId);
                 cmd.Parameters.AddWithValue("t", usuario.TenantId);
-                cmd.Parameters.AddWithValue("a", assunto.Trim());
+                cmd.Parameters.AddWithValue("a", assunto!.Trim());
                 cmd.Parameters.AddWithValue("c", texto!);
                 cmd.Parameters.AddWithValue("conv", conversaId);
                 cmd.Parameters.AddWithValue("o", $"orientacao_interna:usuario:{usuario.Id}");
@@ -657,6 +657,17 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
                     await cmd.ExecuteNonQueryAsync(t).ConfigureAwait(false);
                 }
 
+                // Catálogo (MEL-012): todo assunto citado na política passa a ter identidade estável. Na mesma transação,
+                // pelo administrador comprovado; a chave é a do validador.
+                foreach (var nome in politica.AssuntosAutonomos.Concat(politica.AssuntosExigemHumano))
+                {
+                    await using var garantir = RepositorioNucleo.Cmd(c, tx, "select garantir_assunto(@t, @n, @k, 'politica')");
+                    garantir.Parameters.AddWithValue("t", usuario.TenantId);
+                    garantir.Parameters.AddWithValue("n", nome.Trim());
+                    garantir.Parameters.AddWithValue("k", Dominio.Assuntos.NomeAssunto.Chave(nome));
+                    await garantir.ExecuteScalarAsync(t).ConfigureAwait(false);
+                }
+
                 await RepositorioNucleo.InserirEventoAsync(c, tx, usuario.TenantId, null, "politica_publicada",
                     new { usuario = usuario.Id, versao = versaoEsperada + 1 }, t).ConfigureAwait(false);
 
@@ -681,14 +692,25 @@ public sealed class ServicoSupervisao(NpgsqlDataSource dataSourceSupervisao, Tim
     private static string? ValidarPolitica(PoliticaTenant p)
     {
         var assuntos = p.AssuntosAutonomos.Concat(p.AssuntosExigemHumano).ToList();
-        if (assuntos.Any(a => string.IsNullOrWhiteSpace(a) || a.Length > TamanhoMaximoAssunto))
+        // Nome do assunto (QA Lote 01): sem vírgula, controle ou formatação invisível; até 100 caracteres.
+        if (assuntos.Select(Dominio.Assuntos.NomeAssunto.Problema).FirstOrDefault(x => x is not null) is { } problema)
         {
-            return $"assuntos não podem ser vazios e têm até {TamanhoMaximoAssunto} caracteres";
+            return problema;
         }
 
-        if (p.AssuntosAutonomos.Intersect(p.AssuntosExigemHumano, StringComparer.Ordinal).FirstOrDefault() is { } ambos)
+        // Mesma chave do validador: "Horário" e "horario" são o mesmo assunto (antes a comparação era exata).
+        var chavesHumano = p.AssuntosExigemHumano.Select(Dominio.Assuntos.NomeAssunto.Chave).ToHashSet(StringComparer.Ordinal);
+        if (p.AssuntosAutonomos.FirstOrDefault(a => chavesHumano.Contains(Dominio.Assuntos.NomeAssunto.Chave(a))) is { } ambos)
         {
             return $"o assunto '{ambos}' não pode ser autônomo e exigir humano ao mesmo tempo";
+        }
+
+        foreach (var lista in new[] { p.AssuntosAutonomos, p.AssuntosExigemHumano })
+        {
+            if (lista.GroupBy(Dominio.Assuntos.NomeAssunto.Chave, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } repetido)
+            {
+                return $"assuntos repetidos com grafia diferente: {string.Join(" / ", repetido)}";
+            }
         }
 
         if (p.TermosCompromisso.Any(string.IsNullOrWhiteSpace) || p.DominiosPermitidos.Any(string.IsNullOrWhiteSpace))

@@ -18,6 +18,7 @@ public static class PoliticaJson
             AssuntosExigemHumano = [.. p.AssuntosExigemHumano],
             ClassificacoesPermitidas = [.. p.ClassificacoesPermitidasRespostaAutomatica.Select(c => c.ToString())],
             TextoAvisoTransferencia = p.TextoAvisoTransferencia,
+            EnviarAvisoTransferencia = p.EnviarAvisoTransferencia,
             // O piso dos termos vem do código: grava só o que a política acrescenta.
             TermosCompromisso = [.. p.TermosCompromissoAdicionais],
             EmailsInstitucionais = [.. p.EmailsInstitucionais.Order(StringComparer.Ordinal)],
@@ -52,6 +53,8 @@ public static class PoliticaJson
                 ? new HashSet<Classificacao>(c.Select(LerClassificacao))
                 : padrao.ClassificacoesPermitidasRespostaAutomatica,
             TextoAvisoTransferencia = dto.TextoAvisoTransferencia ?? string.Empty,
+            // Ausente = ligado (MEL-072): políticas anteriores ao campo continuam enviando o aviso configurado.
+            EnviarAvisoTransferencia = dto.EnviarAvisoTransferencia ?? true,
             TermosCompromisso = dto.TermosCompromisso ?? [],
             EmailsInstitucionais = new HashSet<string>((dto.EmailsInstitucionais ?? []).Select(e => e.Trim().ToLowerInvariant())),
             ValidadeMaximaDias = (dto.ValidadeMaximaDias ?? []).ToDictionary(kv => LerClassificacao(kv.Key), kv => kv.Value),
@@ -91,6 +94,8 @@ public static class PoliticaJson
         public List<string>? ClassificacoesPermitidas { get; set; }
 
         public string? TextoAvisoTransferencia { get; set; }
+
+        public bool? EnviarAvisoTransferencia { get; set; }
 
         public List<string>? TermosCompromisso { get; set; }
 

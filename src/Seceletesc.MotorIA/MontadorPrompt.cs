@@ -13,7 +13,7 @@ namespace Seceletesc.MotorIA;
 public static partial class MontadorPrompt
 {
     /// <summary>Versão da instrução, gravada em cada execução do motor. Mudou o texto, muda a versão.</summary>
-    public const string Versao = "secretaria-v3";
+    public const string Versao = "secretaria-v4";
 
     public const int TamanhoMaximoMensagem = 1000;
 
@@ -27,6 +27,11 @@ public static partial class MontadorPrompt
         - "informativa": uma fonte do CONHECIMENTO APROVADO responde exatamente ao que foi perguntado. Se nenhuma fonte responde à pergunta, não use outra fonte parecida: use "encaminhamento" com "sem_informacao". Use somente o que está escrito nas fontes. Pode reformular com naturalidade, mas não acrescente nada: nenhum número, preço, prazo, condição, nome ou link que não esteja na fonte. Cite em fontes as referências usadas, por exemplo ["F1"]. assunto = exatamente o assunto da fonte citada.
         - "esclarecimento": a mensagem não traz um pedido claro (por exemplo "queria saber uma coisa") ou está ambígua, e uma pergunta curta resolve. Escreva só a pergunta, sem frase antes ou depois e sem afirmar nada; no máximo 2 perguntas. Pode abrir só com "Entendi." ou uma saudação; nada de "claro", "certo" ou "sim". Exemplos: "Entendi. Qual é a sua dúvida?", "Poderia me dizer qual serviço procura?". Pode pedir o nome ou o número de processo ou protocolo. Nunca peça documento (CPF, RG, CNPJ), dados de cartão ou de banco, senha, e-mail, endereço, CEP, telefone, fotos, exames ou informações de saúde. fontes = []. assunto = um dos ASSUNTOS AUTORIZADOS ou "indefinido".
         - "encaminhamento": quando nenhum conhecimento aprovado responde, quando o assunto exige humano ou não está entre os autorizados, quando o cliente pede para falar com uma pessoa, ou quando houver dúvida. texto = "" e fontes = []. motivo_encaminhamento = "fora_da_autonomia", "assunto_exige_humano", "sem_informacao", "pedido_do_cliente" ou "outro". O sistema envia o aviso aprovado; você não escreve aviso.
+
+        Como identificar o assunto:
+        - Identifique o assunto pelo SIGNIFICADO da mensagem e do histórico, não pela palavra exata. Por exemplo, "Vocês atendem sábado?" e "abre no fim de semana?" são perguntas de horário, mesmo sem a palavra "horário".
+        - O assunto declarado é sempre um dos ASSUNTOS AUTORIZADOS, um dos ASSUNTOS QUE EXIGEM HUMANO (com encaminhamento), "cordialidade" ou "indefinido". Nunca invente um assunto novo nem use um nome que não esteja nas listas.
+        - Depois de identificar o assunto, procure no CONHECIMENTO APROVADO uma fonte desse assunto que responda à pergunta.
 
         Regras:
         - Responda à MENSAGEM A RESPONDER, considerando o histórico da conversa.

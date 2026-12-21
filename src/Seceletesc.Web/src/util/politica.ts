@@ -14,6 +14,8 @@ export interface FormPolitica {
   assuntosExigemHumano: string[];
   respostaSocialPermitida: boolean;
   esclarecimentoPermitido: boolean;
+  /** QA-04 (MEL-072): desligado, nenhum aviso sai; o encaminhamento e a sinalização seguem iguais. */
+  enviarAvisoTransferencia: boolean;
   textoAvisoTransferencia: string;
   classificacoesPermitidas: string[];
   enviarConhecimentoClienteAoModelo: boolean;
@@ -40,6 +42,7 @@ export const PADRAO_EXIBICAO: FormPolitica = {
   assuntosExigemHumano: [],
   respostaSocialPermitida: true,
   esclarecimentoPermitido: true,
+  enviarAvisoTransferencia: true,
   textoAvisoTransferencia: '',
   classificacoesPermitidas: ['Publico'],
   enviarConhecimentoClienteAoModelo: false,
@@ -60,6 +63,7 @@ export const ROTULO_CAMPO: Record<CampoPolitica, string> = {
   assuntosExigemHumano: 'Assuntos que sempre exigem humano',
   respostaSocialPermitida: 'Resposta social (saudação, agradecimento)',
   esclarecimentoPermitido: 'Pedido de esclarecimento',
+  enviarAvisoTransferencia: 'Enviar aviso padrão ao cliente quando o atendimento for encaminhado',
   textoAvisoTransferencia: 'Aviso de encaminhamento ao cliente',
   classificacoesPermitidas: 'Classificações liberadas para resposta automática',
   enviarConhecimentoClienteAoModelo: 'Enviar conhecimento de cliente à IA',
@@ -103,6 +107,7 @@ export function lerFormulario(json: Record<string, unknown>): FormPolitica {
     assuntosExigemHumano: lista(json.assuntosExigemHumano, p.assuntosExigemHumano),
     respostaSocialPermitida: typeof json.respostaSocialPermitida === 'boolean' ? json.respostaSocialPermitida : p.respostaSocialPermitida,
     esclarecimentoPermitido: typeof json.esclarecimentoPermitido === 'boolean' ? json.esclarecimentoPermitido : p.esclarecimentoPermitido,
+    enviarAvisoTransferencia: json.enviarAvisoTransferencia !== false,
     textoAvisoTransferencia: typeof json.textoAvisoTransferencia === 'string' ? json.textoAvisoTransferencia : p.textoAvisoTransferencia,
     classificacoesPermitidas: lista(json.classificacoesPermitidas, p.classificacoesPermitidas),
     enviarConhecimentoClienteAoModelo: json.enviarConhecimentoClienteAoModelo === true,
@@ -240,6 +245,8 @@ export function resumir(inicial: FormPolitica, editado: FormPolitica): Resumo {
     assuntosExigemHumano: retirou(a.assuntosExigemHumano, b.assuntosExigemHumano),
     respostaSocialPermitida: !a.respostaSocialPermitida && b.respostaSocialPermitida,
     esclarecimentoPermitido: !a.esclarecimentoPermitido && b.esclarecimentoPermitido,
+    // Ligar o aviso só deixa sair o texto aprovado (destacado como "muda o que o cliente recebe"), não amplia a IA.
+    enviarAvisoTransferencia: false,
     textoAvisoTransferencia: false,
     classificacoesPermitidas: acrescentou(a.classificacoesPermitidas, b.classificacoesPermitidas),
     enviarConhecimentoClienteAoModelo: !a.enviarConhecimentoClienteAoModelo && b.enviarConhecimentoClienteAoModelo,
@@ -253,7 +260,7 @@ export function resumir(inicial: FormPolitica, editado: FormPolitica): Resumo {
     validadeMensagemAutomaticaSegundos: b.validadeMensagemAutomaticaSegundos > a.validadeMensagemAutomaticaSegundos,
   };
   return {
-    diferencas: camposAlterados(inicial, editado).map((k) => ({ campo: k, antes: texto(a[k], k), depois: texto(b[k], k), amplia: amplia[k], mudaCliente: k === 'textoAvisoTransferencia' })),
+    diferencas: camposAlterados(inicial, editado).map((k) => ({ campo: k, antes: texto(a[k], k), depois: texto(b[k], k), amplia: amplia[k], mudaCliente: k === 'textoAvisoTransferencia' || k === 'enviarAvisoTransferencia' })),
     reduzValidade: v.reduz,
   };
 }
@@ -282,6 +289,7 @@ export function errosFormato(f: FormPolitica): string[] {
   const e: string[] = [];
   const n = normalizar(f);
   if ([...n.assuntosAutonomos, ...n.assuntosExigemHumano].some((a) => a.length > 100)) e.push('assunto com mais de 100 caracteres');
+  if ([...n.assuntosAutonomos, ...n.assuntosExigemHumano].some((a) => a.includes(','))) e.push('nome de assunto com vírgula (cada assunto é uma etiqueta)');
   if (!Number.isInteger(f.atrasoAvisoMinutos) || f.atrasoAvisoMinutos < 1) e.push('aviso de atraso: a partir de 1 minuto');
   if (!Number.isInteger(f.atrasoEscalonamentoMinutos) || f.atrasoEscalonamentoMinutos > 1440) e.push('encaminhamento por atraso: até 1440 minutos (24 h)');
   if (f.atrasoAvisoMinutos > f.atrasoEscalonamentoMinutos) e.push('o aviso de atraso precisa ser menor ou igual ao encaminhamento');
@@ -296,7 +304,8 @@ export function errosFormato(f: FormPolitica): string[] {
 
 /** Comparação de assunto como no uso (sem maiúsculas, acentos nem espaços extras). */
 export function chaveAssunto(a: string): string {
-  return a.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  // Como Normalizacao.ParaComparacao no backend: largura total, invisíveis e acentos não distinguem assuntos.
+  return a.normalize('NFKC').replace(/\p{Cf}/gu, '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 /** Assuntos diferentes na escrita mas iguais no uso, dentro de uma lista ou entre as duas. */
@@ -315,4 +324,100 @@ export function assuntosParecidos(f: FormPolitica): string[][] {
 /** Texto em várias linhas (um item por linha) para lista. */
 export function linhasParaLista(t: string): string[] {
   return t.split(/\r?\n/);
+}
+
+// ------------------------------------------------------------------ QA Lote 01: classificações (QA-05)
+
+/** Nome completo e explicação de cada classificação, para quem não conhece as siglas. */
+export const CLASSIFICACAO_DETALHE: Record<string, { nome: string; ajuda: string }> = {
+  Publico: { nome: 'Público (PUB)', ajuda: 'Informação que a empresa divulga a qualquer cliente: horário, endereço, serviços. Pode ter validade indefinida.' },
+  Temporario: { nome: 'Temporário (TMP)', ajuda: 'Informação com prazo: feriado, mudança de horário, campanha. Sempre com data de validade.' },
+  Cliente: { nome: 'Do cliente (CLI)', ajuda: 'Informação de um cliente específico, válida só para ele e só no número de atendimento indicado.' },
+  Negociacao: { nome: 'Negociação (NEG)', ajuda: 'Condição já negociada e aprovada pelo administrador para um cliente ou atendimento. A IA só informa; nunca negocia.' },
+  Excecao: { nome: 'Exceção (EXC)', ajuda: 'Exceção aprovada pelo administrador, só dentro do escopo autorizado. A IA só informa; nunca concede.' },
+  Interno: { nome: 'Interno (INT)', ajuda: 'Uso interno da equipe. Nunca vai ao cliente automaticamente (políticas fundamentais).' },
+  Restrito: { nome: 'Restrito (RES)', ajuda: 'Acesso restrito. Nunca vai ao cliente automaticamente (políticas fundamentais).' },
+};
+
+/** Grupos da tela: liberáveis, liberáveis com condições adicionais e proibidas para resposta automática. */
+export const GRUPOS_CLASSIFICACAO = {
+  autorizaveis: ['Publico', 'Temporario'],
+  comCondicoes: ['Cliente', 'Negociacao', 'Excecao'],
+  proibidas: ['Interno', 'Restrito'],
+} as const;
+
+/** Condições além da caixa marcada (o backend confere todas). */
+export const CONDICOES_CLASSIFICACAO: Record<string, string> = {
+  Cliente: 'também exige "Enviar conhecimento de cliente à IA" ligado, e vale só para o mesmo cliente no mesmo número.',
+  Negociacao: 'só aprovada pelo administrador, com cliente ou atendimento definido e validade.',
+  Excecao: 'só aprovada pelo administrador, com cliente ou atendimento definido e validade.',
+};
+
+// ------------------------------------------------------------------ QA Lote 01: validade máxima (QA-06)
+
+/** Opções prontas de prazo máximo, em dias. "Outro" abre um campo numérico. */
+export const PRAZOS_PRONTOS: { dias: number; rotulo: string }[] = [
+  { dias: 7, rotulo: '7 dias' }, { dias: 30, rotulo: '30 dias' }, { dias: 90, rotulo: '90 dias' },
+  { dias: 180, rotulo: '6 meses' }, { dias: 365, rotulo: '1 ano' }, { dias: 730, rotulo: '2 anos' },
+];
+
+/** Texto do prazo máximo para a tela. */
+export function textoPrazo(dias: number | undefined): string {
+  if (dias === undefined) return 'sem limite próprio';
+  const pronto = PRAZOS_PRONTOS.find((p) => p.dias === dias);
+  return pronto ? pronto.rotulo : `${dias} dias`;
+}
+
+/** Data máxima permitida (ISO) para um item aprovado hoje, dada a política; nulo = sem limite próprio. */
+export function validadeMaximaPara(classificacoes: readonly string[], validadeMaximaDias: Record<string, number>, agora: Date = new Date()): Date | null {
+  const prazos = classificacoes.map((c) => validadeMaximaDias[c]).filter((d): d is number => typeof d === 'number');
+  if (prazos.length === 0) return null;
+  return new Date(agora.getTime() + Math.min(...prazos) * 86_400_000);
+}
+
+// ------------------------------------------------------------------ QA Lote 01: assuntos como etiquetas (QA-02/03)
+
+export type TratamentoAssunto = 'autonomo' | 'humano' | 'fora';
+
+/** Tratamento de um assunto no rascunho ("exige humano" prevalece, como no backend). */
+export function tratamentoDe(f: FormPolitica, nome: string): TratamentoAssunto {
+  const k = chaveAssunto(nome);
+  if (f.assuntosExigemHumano.some((x) => chaveAssunto(x) === k)) return 'humano';
+  if (f.assuntosAutonomos.some((x) => chaveAssunto(x) === k)) return 'autonomo';
+  return 'fora';
+}
+
+/** Muda o tratamento de vários assuntos no rascunho (sem publicar). "fora" tira das duas listas. */
+export function definirTratamento(f: FormPolitica, nomes: readonly string[], t: TratamentoAssunto): FormPolitica {
+  const ks = new Set(nomes.map(chaveAssunto));
+  const sem = (l: string[]) => l.filter((x) => !ks.has(chaveAssunto(x)));
+  const autonomos = sem(f.assuntosAutonomos);
+  const humanos = sem(f.assuntosExigemHumano);
+  if (t === 'autonomo') autonomos.push(...nomes);
+  if (t === 'humano') humanos.push(...nomes);
+  return { ...f, assuntosAutonomos: autonomos, assuntosExigemHumano: humanos };
+}
+
+/**
+ * Situação de uso de um assunto para a seção "cadastrados em atendimento" (QA-03): calculada a partir do tratamento
+ * no rascunho e dos avisos do backend sobre os itens. Só informa; quem decide é o backend.
+ */
+export type SituacaoAssunto = 'autorizado' | 'depende_autorizacao' | 'exige_humano' | 'inutilizavel';
+
+export const TEXTO_SITUACAO_ASSUNTO: Record<SituacaoAssunto, string> = {
+  autorizado: 'autorizado',
+  depende_autorizacao: 'depende de autorização',
+  exige_humano: 'requer humano',
+  inutilizavel: 'não utilizável',
+};
+
+/** Avisos do item que não dependem do tratamento do assunto (validade, escopo, classificação...). */
+const AVISOS_DO_ASSUNTO = new Set(['assunto_nao_autonomo', 'assunto_exige_humano']);
+
+export function situacaoAssunto(t: TratamentoAssunto, itens: readonly { status: string; avisosUsoIa?: string[]; expirado?: boolean }[]): SituacaoAssunto {
+  if (t === 'humano') return 'exige_humano';
+  const aprovadosUsaveis = itens.filter((i) => i.status === 'Aprovado' && !i.expirado
+    && (i.avisosUsoIa ?? []).every((a) => AVISOS_DO_ASSUNTO.has(a)));
+  if (aprovadosUsaveis.length === 0) return 'inutilizavel';
+  return t === 'autonomo' ? 'autorizado' : 'depende_autorizacao';
 }

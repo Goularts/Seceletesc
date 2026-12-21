@@ -15,6 +15,9 @@ public sealed record PedidoPolitica(int VersaoEsperada, JsonElement Conteudo);
 
 public sealed record PedidoMotivo(string? Motivo);
 
+/// <summary>Cadastro da empresa (MEL-035): nome fantasia e fuso, com a versão que o administrador viu (0 = primeira).</summary>
+public sealed record PedidoCadastroEmpresa(int VersaoEsperada, string? NomeFantasia, string? FusoHorario);
+
 public sealed record PedidoAtribuir(Guid? Responsavel);
 
 /// <summary>Apelido do cliente da conversa (decisão 58). Vazio ou nulo remove.</summary>
@@ -165,6 +168,19 @@ public static class EndpointsSupervisao
 
         g.MapPut("/politica",async (HttpContext h, ServicoSupervisao s, PedidoPolitica p, CancellationToken ct) =>
             Responder(await s.PublicarPoliticaAsync(Usuario(h), p.VersaoEsperada, p.Conteudo.ValueKind == JsonValueKind.Object ? p.Conteudo.GetRawText() : null, ct)));
+
+        // Histórico do tratamento dos assuntos (só administrador, como a página de Políticas).
+        g.MapGet("/politica/versoes", async (HttpContext h, ServicoCadastro s, CancellationToken ct) =>
+            await s.HistoricoPoliticaAsync(Usuario(h), ct) is { } l ? Results.Ok(l) : Results.Problem("o histórico da política é do administrador", statusCode: StatusCodes.Status403Forbidden));
+
+        // Catálogo de assuntos (MEL-012), só administrador.
+        g.MapGet("/assuntos", async (HttpContext h, ServicoCadastro s, CancellationToken ct) =>
+            await s.ListarAssuntosAsync(Usuario(h), ct) is { } l ? Results.Ok(l) : Results.Problem("o catálogo de assuntos é do administrador", statusCode: StatusCodes.Status403Forbidden));
+
+        // Cadastro da empresa (MEL-035): todos os papéis da empresa leem; só o administrador grava.
+        g.MapGet("/empresa", async (HttpContext h, ServicoCadastro s, CancellationToken ct) => Results.Ok(await s.ObterAsync(Usuario(h), ct)));
+        g.MapPut("/empresa", async (HttpContext h, ServicoCadastro s, PedidoCadastroEmpresa p, CancellationToken ct) =>
+            Responder(await s.GravarAsync(Usuario(h), p.VersaoEsperada, p.NomeFantasia, p.FusoHorario, ct)));
     }
 
     private static async Task ExigirHttpsAsync(HttpContext http, RequestDelegate next)

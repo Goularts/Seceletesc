@@ -61,6 +61,9 @@ public enum MotivoBloqueio
 
     /// <summary>Falha técnica do motor (indisponível, tempo esgotado, resposta do provedor inválida...).</summary>
     FalhaTecnicaMotor,
+
+    /// <summary>A política desligou o aviso padrão de encaminhamento (MEL-072): não é falha, nada sai.</summary>
+    AvisoDesligado,
 }
 
 public sealed record ResultadoValidacao(bool Aprovado, MotivoBloqueio? Motivo, string? Detalhe)
@@ -586,6 +589,12 @@ public static partial class ValidadorEnvio
     {
         ArgumentNullException.ThrowIfNull(conversa);
         ArgumentNullException.ThrowIfNull(politica);
+
+        // A empresa desligou o aviso (MEL-072): nada sai, o encaminhamento segue sem ele.
+        if (!politica.EnviarAvisoTransferencia)
+        {
+            return ResultadoValidacao.Bloquear(MotivoBloqueio.AvisoDesligado);
+        }
 
         if (string.IsNullOrWhiteSpace(politica.TextoAvisoTransferencia))
         {
