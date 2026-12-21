@@ -24,7 +24,7 @@ Revisão de código, segurança e regras: o portão indica os revisores obrigat�
 npm ci --ignore-scripts
 ```
 
-Instala o Ruflo `3.80.6` no projeto (`node_modules/`, fora do Git) com todas as dependências travadas em `package-lock.json`, sem rodar scripts de instalação. O portão chama esse binário pelo Node **sem shell** e com ambiente mínimo (sem conexões, tokens nem chaves do terminal). Sem a instalação, cai para `npx ruflo@3.80.6` com o texto filtrado. Testes do portão que não dependem de rede: `node ferramentas\portao	estes-unitarios.cjs` (também no CI).
+Instala o Ruflo `3.80.6` no projeto (`node_modules/`, fora do Git) com todas as dependências travadas em `package-lock.json`, sem rodar scripts de instalação. O portão chama esse binário pelo Node **sem shell** e com ambiente mínimo (sem conexões, tokens nem chaves do terminal). Sem a instalação, cai para `npx ruflo@3.80.6` com o texto filtrado. Testes do portão que não dependem de rede: `node ferramentas\portao\testes-unitarios.cjs` (também no CI).
 
 ## Fontes
 

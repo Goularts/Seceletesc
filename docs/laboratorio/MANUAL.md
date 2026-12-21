@@ -196,4 +196,4 @@ Troque de perfil no topo e compare:
 | pede a chave de novo | a aba foi fechada; cole a chave outra vez |
 | janela do cliente diz "sessão expirada (401)" | remova a janela e abra outra no Simulador |
 | "tempo real desligado" no topo | a tela continua funcionando; recarregue a página para reconectar |
-| quero começar do zero | `node ferramentas\laboratorio\laboratorio.cjs recriar`: apaga só o banco do laboratório e gera chaves novas |
+| quero começar do zero | `node ferramentas\laboratorio\laboratorio.cjs recriar`: apaga só o banco do laboratório e gera chaves novas. **Só com autorização explícita do Victor** (decisão 82): o portão pede confirmação |

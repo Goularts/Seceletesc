@@ -35,6 +35,9 @@ const SENSIVEIS = [
   { re: /EnvioHabilitado/i, motivo: 'chave global de envio do WhatsApp' },
   { re: /\bgraph\.facebook\.com\b/i, motivo: 'chamada à API da Meta' },
   { re: /\b(?:drop\s+(?:database|schema|table)|truncate\s+table)\b/i, motivo: 'operação destrutiva no banco' },
+  // Decisão 82: recriar o banco do laboratório apaga os dados de homologação e exige autorização a cada vez, em
+  // qualquer forma (sozinho, com argumentos, encadeado ou por outro caminho até a ferramenta). Fora da D-LAB-1.
+  { re: /laboratorio(?:\.cjs)?["']?[^\n]*?(?:^|[\s"'=,;(])recriar(?![\w-])/i, motivo: 'recriação do banco do laboratório (apaga os dados de homologação; decisão 82)' },
 ];
 
 /**
@@ -44,8 +47,9 @@ const SENSIVEIS = [
  */
 const DELEGADOS = [
   // Só espaço e tabulação (nunca quebra de linha, que o shell executa como outro comando) e no máximo um argumento,
-  // da lista fechada de comandos da ferramenta (revisão final da F5, achado de segurança 1).
-  { re: /^[ \t]*node[ \t]+(?:\.[\\/])?ferramentas[\\/]laboratorio[\\/]laboratorio\.cjs(?:[ \t]+(?:preparar|iniciar|recriar|situacao))?[ \t]*$/, delegacao: 'D-LAB-1' },
+  // da lista fechada de comandos da ferramenta (revisão final da F5, achado de segurança 1). `recriar` saiu da lista
+  // pela decisão 82 e pede confirmação (SENSIVEIS).
+  { re: /^[ \t]*node[ \t]+(?:\.[\\/])?ferramentas[\\/]laboratorio[\\/]laboratorio\.cjs(?:[ \t]+(?:preparar|iniciar|situacao))?[ \t]*$/, delegacao: 'D-LAB-1' },
 ];
 
 /** Quebras de linha e separadores de linha Unicode: um comando com qualquer um deles nunca é delegado. */

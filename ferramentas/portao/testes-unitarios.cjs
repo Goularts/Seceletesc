@@ -189,7 +189,7 @@ caso('autorização: todo comando de administração do código está classifica
 
 // Delegação D-LAB-1 (decisão 55): só o comando exato da ferramenta do laboratório, sozinho e com argumentos simples.
 caso('autorização: delegação D-LAB-1 reconhece só a ferramenta do laboratório, sem encadeamento', () => {
-  for (const cmd of ['node ferramentas\\laboratorio\\laboratorio.cjs preparar', 'node ferramentas/laboratorio/laboratorio.cjs recriar',
+  for (const cmd of ['node ferramentas\\laboratorio\\laboratorio.cjs preparar', 'node ferramentas/laboratorio/laboratorio.cjs situacao',
     'node ./ferramentas/laboratorio/laboratorio.cjs iniciar', 'node ferramentas\\laboratorio\\laboratorio.cjs']) {
     const k = autorizacao.classificar(cmd);
     assert.ok(k && k.tipo === 'delegado' && k.delegacao === 'D-LAB-1', cmd);
@@ -216,6 +216,34 @@ caso('autorização: delegação D-LAB-1 reconhece só a ferramenta do laborató
   assert.equal(autorizacao.classificar('dotnet run -- habilitar-envio --tenant lab-x').tipo, 'autorizacao');
   assert.equal(autorizacao.classificar('node ferramentas/laboratorio/laboratorio.cjs situacao\ngh pr merge 5 --admin').tipo, 'autorizacao');
   assert.equal(autorizacao.classificar('node ferramentas/laboratorio/laboratorio.cjs situacao\ngh pr create --draft').tipo, 'pr');
+});
+
+// Decisão 82: recriar o banco do laboratório pede autorização a cada vez, em qualquer forma; o resto da D-LAB-1 continua.
+caso('autorização: recriar o banco do laboratório pede confirmação, sem mudar o resto da D-LAB-1', () => {
+  for (const cmd of ['node ferramentas/laboratorio/laboratorio.cjs recriar', 'node ferramentas\\laboratorio\\laboratorio.cjs recriar',
+    'node ./ferramentas/laboratorio/laboratorio.cjs recriar', '  node ferramentas/laboratorio/laboratorio.cjs\trecriar  ',
+    'node "C:\\dev\\Seceletesc\\ferramentas\\laboratorio\\laboratorio.cjs" recriar', 'node ferramentas/laboratorio/laboratorio RECRIAR',
+    'cd C:\\dev\\Seceletesc && node ferramentas\\laboratorio\\laboratorio.cjs recriar',
+    'node ferramentas/laboratorio/laboratorio.cjs situacao; node ferramentas/laboratorio/laboratorio.cjs recriar',
+    'node ferramentas/laboratorio/laboratorio.cjs preparar\nnode ferramentas/laboratorio/laboratorio.cjs recriar',
+    'node ferramentas/laboratorio/laboratorio.cjs recriar > saida.txt', 'node ferramentas/laboratorio/laboratorio.cjs "recriar"']) {
+    const k = autorizacao.classificar(cmd);
+    assert.ok(k && k.tipo === 'autorizacao' && /laboratório/.test(k.motivo), `deveria pedir confirmação: ${JSON.stringify(cmd)}`);
+  }
+  // Negativos: o resto da delegação continua, e palavras parecidas ou outros contextos não pedem confirmação.
+  for (const cmd of ['node ferramentas/laboratorio/laboratorio.cjs preparar', 'node ferramentas/laboratorio/laboratorio.cjs iniciar',
+    'node ferramentas/laboratorio/laboratorio.cjs situacao', 'node ferramentas/laboratorio/laboratorio.cjs']) {
+    assert.equal(autorizacao.classificar(cmd).tipo, 'delegado', cmd);
+  }
+  for (const cmd of ['git log --grep recriar', 'grep -rn recriar docs', 'node ferramentas/laboratorio/laboratorio.cjs reconhecer',
+    'node ferramentas/laboratorio/laboratorio.cjs recriarx', 'node ferramentas/laboratorio/laboratorio.cjs recriar-teste']) {
+    const k = autorizacao.classificar(cmd);
+    assert.ok(!k || !/recriação/.test(k.motivo || ''), `não deveria ser tratado como recriação: ${cmd}`);
+  }
+  // Recriar junto de abrir PR: o PR sem plano continua negado, e a recriação fica registrada como sensível.
+  const pr = autorizacao.classificar('node ferramentas/laboratorio/laboratorio.cjs recriar && gh pr create --draft');
+  assert.equal(pr.tipo, 'pr');
+  assert.ok(/laboratório/.test(pr.sensivel));
 });
 
 caso('governança: risco mínimo das áreas, proporcionalidade do risco baixo e critério vazio', () => {

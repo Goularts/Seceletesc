@@ -177,6 +177,7 @@ Linha de base, anterior ao laboratório: F0 a M2 (núcleo de envio, supervisão 
 | MEL-085 | Detalhe do Conhecimento: conteúdo e orientações × detalhes administrativos | CON | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-24 (2026-12-17) |
 | MEL-086 | Orientações de resposta incrementais por conhecimento | CON | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-25 (2026-12-17), decisão 81 a |
 | MEL-087 | Pacote de transferência técnica por lote (handoff para outro agente) | GOV | Aguardando homologação (lote 05) | P2 | P-LOTE05 QA-26 (2026-12-17) |
+| MEL-088 | Continuidade entre agentes: entrada universal, estado operacional, mapa técnico, protocolo e prompt de retomada | GOV | Homologada (aprovada pelo Victor em 2026-12-21; concluída ao integrar na master) | P1 | P-CONT (2026-12-17) |
 
 ## 6. Duplicidades, sobreposições e conflitos
 
@@ -805,7 +806,7 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
      - Squash ou rebase criariam cópias dos commits, que as branches de cima ainda contêm, e gerariam conflito.
      - Depois de cada merge, a PR seguinte passa a apontar para a `master` e recebe a `master` por merge, sem rebase.
      - A proteção exige a branch atualizada, e o CI roda de novo.
-  5. Nenhum marco novo com código (onda 2 em diante) antes do merge do #16, para não aumentar a pilha. A onda 1 é só documento.
+  5. ~~Nenhum marco novo com código (onda 2 em diante) antes do merge do #16, para não aumentar a pilha. A onda 1 é só documento.~~ **Superado em 2026-12-21 (P-DIV, decisão do Victor):** o desenvolvimento empilhado está permitido, com dependências declaradas, governança, testes e revisão (`governanca-orquestracao.md`, seção 3, "Desenvolvimento empilhado"). O merge continua dependendo de autorização explícita do Victor, em ordem, a partir do #16.
 
 **MEL-062: primeira conversa real (A10) e CI da pilha (A12)**
 - A10: o Victor conversa pelo laboratório com o `qwen3:8b`, com captura.
@@ -944,6 +945,21 @@ Os registros **MEL-046 a MEL-050** espelham pendências funcionais já listadas 
   - a memória do Ruflo tem 291 entradas: cópias do Git, 38 resultados de testes (cerca de 380 bytes cada), 8 registros de marcos com resumo técnico e 1 da prova. Nenhuma conversa nem dado pessoal;
   - a cópia local dos pedidos usada na auditoria ficou numa pasta temporária fora do repositório.
 
+**MEL-088: continuidade entre agentes (P-CONT)**
+- Origem: pedido do Victor "Continuidade entre agentes e independência de contexto" (2026-12-17), com prioridade máxima, antes de qualquer lote novo.
+- Solicitação (sanitizada): poder alternar entre Claude Code, Codex, Grok ou outro agente, inclusive no limite de uso, sem perder decisões, progresso nem contexto. O Git é a fonte persistente. Os documentos são:
+  - ponto de entrada universal (`docs/CONTEXTO-PARA-AGENTES.md`);
+  - estado operacional verificado (`docs/desenvolvimento/ESTADO-ATUAL.md`), que distingue implementado, testado, homologado e integrado;
+  - mapa técnico por domínio (`MAPA-TECNICO.md`);
+  - protocolo de troca com checkpoints no repositório (`PROTOCOLO-HANDOFF.md`);
+  - prompt universal (`PROMPT-RETOMADA.md`).
+
+  Leitura em camadas, sem repetir regras nem copiar conversas. Atualização incremental ao fim de cada entrega (G14). Sem agente, serviço ou banco novos; Ruflo e ferramentas são só complemento. Teste real de transferência obrigatório.
+- Complementa o MEL-087, que é o pacote de um lote só, e o MEL-067 (registros desatualizados).
+- Relacionadas: MEL-065, MEL-068 e decisão 72 (sem transcrições).
+- Homologação: aprovada pelo Victor em 2026-12-21 (P-DIV), com as três divergências resolvidas no mesmo pedido.
+- Teste de transferência (2026-12-17): agente novo, sem este histórico, do mesmo fornecedor (Claude), porque nem Codex nem Grok estão instalados na máquina. Resultado no `ESTADO-ATUAL.md`, seção 10: os 10 itens foram respondidos corretamente, e as lacunas apontadas foram corrigidas. Falta o teste entre fornecedores diferentes.
+
 ## 8. Agrupamento e sequência sugerida
 
 A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
@@ -960,7 +976,7 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
 |---|---|---|---|---|
 | 0. Estabilização e homologação | regularização da pilha (push, PRs em rascunho por camada, merge em ordem); migração 0015 no laboratório; atualização confiável do laboratório (o `iniciar` já recompila a interface desatualizada; o aviso de migração pendente é MEL-052, onda 2); evidências (e2e, capturas, critérios 312, 316, 317); homologação do QA-01 e do QA-02, da IA real (A10) e da página de Políticas (P8); defeitos efetivos encontrados | 061, 062, 067, 018, 019, 037, 038, 025, 028 a 031, 043, 001, 002, 005, 006, 009, 051, 065, 066 | sem escopo funcional novo; defeito encontrado vira correção pontual com registro | o Victor (homologação, push e merges autorizados) |
 | 1. Planejamento global de UX/UI | navegação; organização dos módulos; layout; componentes reutilizáveis; hierarquia; fluxos operacionais; Kanban; notificações; configuração da IA; cadastros; conhecimento; **Políticas** (o que pode), **Conhecimento** (o que sabe), **Assuntos e tratamentos** (como age), **Comunicação** (como conversa) | 024, 007, 013, 026, 042, 016, 015 | **documento** para avaliação, em paralelo à onda 0; nada implementado antes da avaliação | decisões 59, 62 a 66 e 70 |
-| 2. Experiência operacional (Etapas B e C) | Kanban; ordenação pela primeira mensagem pendente; busca e filtros; mensagens operacionais específicas; estados de envio; notificações; desempenho da IA; atualização confiável da interface | 026, 027, 040, 041, 042, 044, 052 | um marco, seguindo o desenho aprovado da onda 1 | onda 1 avaliada; merge do #16 (para não aumentar a pilha); CF-6 |
+| 2. Experiência operacional (Etapas B e C) | Kanban; ordenação pela primeira mensagem pendente; busca e filtros; mensagens operacionais específicas; estados de envio; notificações; desempenho da IA; atualização confiável da interface | 026, 027, 040, 041, 042, 044, 052 | um marco, seguindo o desenho aprovado da onda 1 | onda 1 avaliada; CF-6 (o "merge do #16" saiu das dependências em 2026-12-21: desenvolvimento empilhado permitido) |
 | 3. Cadastros | Minha empresa; Números de atendimento; identificação e personalização dos registros; o que os escopos de conhecimento exigem dos cadastros | 035, 036, 038, 039 | marcos já desenhados (`qa-01a-empresa`, `qa-01b-numeros`), ajustados à navegação da onda 1 | homologação do QA-01; onda 1 |
 | 4. Configuração da inteligência | QA-02A (abrangência, precedência, substituição explícita); QA-03 (assuntos, classificação, tratamentos, autonomia, encaminhamento, esclarecimento); Comunicação | 020 a 023, 012 a 017, 007, 008 | marcos definidos depois de avaliar as dependências reais | ondas 1 e 3; homologação do QA-02 |
 | 5. Homologação integrada | o produto como um todo, com o motor real e as configurações feitas pela interface; QA-04 a QA-07 | 063, 045, 053, 054 | roteiros do QA | ondas anteriores |
@@ -968,7 +984,7 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
 
 **Bloqueios principais:**
 - a homologação do QA-01 e do QA-02 (onda 0) segura as ondas 3 e 4;
-- a pilha de branches sem merge (#16, mvp-ia, políticas e backlog) aumenta o risco de conflito a cada marco novo. Regularização em MEL-061: nenhum marco com código antes do merge do #16.
+- a pilha de branches sem merge (#16 a #25) aumenta o risco de conflito a cada marco novo. ~~Regularização em MEL-061: nenhum marco com código antes do merge do #16.~~ Desde 2026-12-21 (P-DIV) o desenvolvimento empilhado é permitido, com dependências, governança, testes e revisão; o risco é tratado com a base declarada em cada plano e o merge em ordem quando o Victor autorizar.
 
 ## 9. Supervisor de Melhorias (responsabilidade)
 
@@ -1067,6 +1083,8 @@ A ordem de registro não é a ordem de execução. Critérios, nesta ordem:
   - MEL-082: remover o código do agrupamento do lote 04 (`ServicoAgrupamento`, classificador do Ollama) depois da homologação, sem apagar os dados;
   - MEL-084: ler o painel do agrupamento numa transação só e reconhecer "regra geral × exceção";
   - MEL-086: trocar a busca por texto do teste de natureza por verificação mais forte.
+- 2026-12-17 (P-CONT): MEL-088 novo. Complementa o MEL-087 (pacote por lote) com a estrutura permanente de continuidade; sem duplicidade. Regra G14 acrescentada à governança.
+- 2026-12-21 (P-DIV): estrutura de continuidade aprovada pelo Victor (MEL-088). As três divergências do `ESTADO-ATUAL.md` resolvidas: (1) o portão passa a pedir confirmação para `laboratorio.cjs recriar` em qualquer forma (decisão 82), com testes positivos e negativos; (2) a regra do MEL-061 "nenhum marco com código antes do merge do #16" foi superada: desenvolvimento empilhado permitido, com dependências, governança, testes e revisão, e merge só com autorização; (3) título do PR #16 corrigido (sem "rascunho"). Sem merge, sem recriação do banco.
 
 ## Apêndice A: subagente Supervisor de Melhorias
 

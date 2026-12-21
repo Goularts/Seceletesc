@@ -1,5 +1,7 @@
 # Estado real do projeto (auditoria de 2026-11-25, F4.5)
 
+> **Estado atual: `docs/desenvolvimento/ESTADO-ATUAL.md`** (desde 2026-12-17). Este arquivo fica como retrato histórico.
+>
 > **Retrato histórico.** Desde então vieram o laboratório com interface (F5, PR #16) e o motor real local (Ollama). O estado atual de cada funcionalidade está em `docs/desenvolvimento/backlog-melhorias.md`.
 
 ## Atualização de 2026-12-14 (MEL-067)
