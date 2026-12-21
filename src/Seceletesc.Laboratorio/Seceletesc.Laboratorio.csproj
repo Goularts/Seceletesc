@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Host do Laboratório de Atendimento (F5, decisões 55 a 57). Reaproveita a composição da API (mesmos serviços,
+    travas e rotas) e troca só o motor de IA (simulado, determinístico) e o transporte HTTP da Graph (sem rede).
+    Só sobe no ambiente Laboratorio, com o banco marcado e a instância registrada pela ferramenta local.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Seceletesc.Api\Seceletesc.Api.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <StartupObject>Seceletesc.Laboratorio.HostLaboratorio</StartupObject>
+    <!-- O appsettings da API não entra aqui: a configuração do laboratório vem só da pasta .local/laboratorio. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Seceletesc.Integracao.Testes" />
+  </ItemGroup>
+
+</Project>

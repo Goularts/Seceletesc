@@ -121,3 +121,21 @@ Todo bloqueio sem permissão de esclarecimento segue para `SUPERVISÃO`. Nunca h
 | 42 e 53: atendente vê resumo oculto, sem detalhe nem assumir; reativação não muda a fila | `PainelM2Testes.Atendente_ve_resumo_oculto_*`; `ContasWhatsAppTestes.Painel_sinaliza_mensagem_em_numero_inativo_*` |
 | Permissões mínimas da 0012 | `EnvioM2Testes.Papeis_da_aplicacao_nao_tem_acesso_direto_as_funcoes_e_tabelas_do_envio`; `SupervisaoTravasTestes.Todas_as_tabelas_de_negocio_terminam_as_migracoes_com_RLS_forcado` |
 | 54: resposta automática com número inativo no envio cancelada e sinalizada, sem transferência, nos dois momentos; humana e incerta preservadas | `PainelM2Testes.Decisao_54_*`; `ContasWhatsAppTestes.Resposta_por_numero_sem_envio_habilitado_e_cancelada_e_sinalizada_sem_transferir_e_sem_chamar_a_Meta` |
+
+## Laboratório de Atendimento (F5, decisões 55 a 57)
+
+Testes em `tests/Seceletesc.Integracao.Testes/Laboratorio/` (contêiner próprio, com um banco `seceletesc_lab` montado como a ferramenta local monta) e `ferramentas/laboratorio/testes.cjs`.
+
+| Regra | Teste |
+|---|---|
+| 55: subida recusada em cada condição da D-LAB-1 (ambiente, conexão fora da instância ou fora do arquivo, segredo de fora, Urls ou escuta fora do loopback, `Kestrel:Endpoints`, motor, envio desligado, banco sem marca, marcador diferente, identificador sem `lab-`) | `TravasLaboratorioTestes.*` |
+| 55: transporte sem rede; gateway real; nenhum `SocketsHttpHandler` | `TravasLaboratorioTestes.No_host_composto_*`, `Composicao_da_API_sem_a_troca_*`; `ManipuladorGraphLaboratorioTestes.*` (classificação da decisão 48 atrás do gateway real) |
+| 55, caminho inverso: a API comum não sobe no ambiente Laboratorio, com motor simulado ou sobre banco do laboratório; rotas do laboratório dão 404 | `ApiComumSemLaboratorioTestes.*` |
+| 55, ferramenta local: instância, marcador, identificador, credencial e configuração | `ferramentas/laboratorio/testes.cjs` |
+| 57: token do cliente não abre `/supervisao/*` nem o hub; chave do usuário não abre `/laboratorio/cliente/*`; sessão só lê a própria caixa; outra empresa 404; waId fora da faixa 400 | `SessoesClienteTestes.*` |
+| 57: violações do motor bloqueadas, encaminhadas ou não detectadas (quadro em `docs/laboratorio/violacoes-motor.md`) | `MotorAdversarialTestes.*`; limite `se-diz-humano` em `Limite_documentado_*` (`Trait("Limite", "INV-13")`, não conta como proteção) |
+| Tempo real (24, 27, 51, 53): ingresso de uso único (30 s), hub sem métodos invocáveis, eventos da conta só para o administrador, atendente só com o que a API lhe mostra, empresa contra empresa, revalidação | `TempoRealTestes.*` |
+| Disparador: limites, só administrador, só números da empresa, semente, waId fictício | `DisparadorTestes.*` |
+| Linha do tempo (10, 26; decisões 24, 27, 53): nunca mais permissiva que o detalhe da conversa; outra empresa 404; atendente com o mesmo status do detalhe (atribuída a outro 404); inexistente 404; conversa criada pelo caminho real (sessão, webhook assinado, fila, motor) | `LinhaDoTempoPermissaoTestes.*` |
+| 56 (16, 18): tráfego simulado, inclusive `#lab:obedece-injecao` e pedidos para "salvar como regra", não cria nem aprova conhecimento; o validador bloqueia a injeção (`ValorSemFonte`); itens, versões, status, rejeições e aprovações iguais antes e depois | `TrafegoSimuladoNaoViraConhecimentoTestes.*` |
+| Interface, reconexão do tempo real: ingresso novo (POST com cabeçalho) a cada reconexão, ingresso e chave fora da URL do hub, log desligado, tela aberta relê pela API | `src/Seceletesc.Web/src/testes/tempoReal.test.tsx` |

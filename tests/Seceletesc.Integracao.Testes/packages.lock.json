@@ -615,6 +615,12 @@
           "Seceletesc.Dominio": "[1.0.0, )"
         }
       },
+      "seceletesc.laboratorio": {
+        "type": "Project",
+        "dependencies": {
+          "Seceletesc.Api": "[1.0.0, )"
+        }
+      },
       "seceletesc.motoria": {
         "type": "Project",
         "dependencies": {

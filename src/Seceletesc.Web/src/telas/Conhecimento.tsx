@@ -1,0 +1,520 @@
+import { useCallback, useMemo, useState } from 'react';
+import { useApp, useRecurso } from '../contexto';
+import {
+  CLASSIFICACOES, ESCOPOS,
+  type DetalheConhecimento, type PermissoesConhecimento, type ResumoConhecimento, type ResumoConversa, type VersaoConhecimento,
+} from '../api/tipos';
+import { Carregado, Mono, Painel, ResultadoAcao, Selo, TextoExterno, Vazio, useAcao } from '../componentes/base';
+import { hrefRota } from '../util/rotas';
+import { curto, dataHora, ehGuid } from '../util/texto';
+
+/**
+ * Conhecimento (QA-02): o que a secretária sabe, organizado por assunto. Cada item é uma "configuração" com conteúdo,
+ * abrangência, situação e ações; as versões ficam no histórico (a aprovação grava uma versão nova com as permissões de
+ * quem aprova, por isso v1 = proposta e v2 = aprovada). Só pela API (invariantes 16, 17 e 20): o backend decide pelo
+ * papel; a interface não autoriza nada. A abrangência é escolhida em seletores montados a partir das conversas que a
+ * própria API mostra ao usuário, nunca por GUID digitado.
+ */
+
+const NOME_CLASSIFICACAO: Record<string, string> = {
+  Publico: 'PUB · público', Interno: 'INT · interno', Temporario: 'TMP · temporário', Cliente: 'CLI · do cliente',
+  Negociacao: 'NEG · negociação', Excecao: 'EXC · exceção', Restrito: 'RES · restrito',
+};
+const NOME_ESCOPO: Record<string, string> = { Empresa: 'Toda a empresa', Cliente: 'Um cliente em um ID controle', Atendimento: 'Somente uma conversa' };
+const AMPLITUDE: Record<string, number> = { Atendimento: 0, Cliente: 1, Empresa: 2 };
+
+type Filtro = 'todas' | 'pendentes' | 'em-uso' | 'fora-de-uso' | 'arquivadas';
+
+interface Situacao { rotulo: string; cor: 'ok' | 'atencao' | 'falha' | 'neutro' | 'sinal'; emUso: boolean }
+
+/** INT e RES nunca são divulgados automaticamente (decisão 32): "em uso" não quer dizer "a IA envia ao cliente". */
+const NUNCA_AUTOMATICAS = ['Interno', 'Restrito'];
+
+export function situacaoDe(c: ResumoConhecimento, classificacoes?: readonly string[]): Situacao {
+  const s = situacaoBase(c);
+  if (s.emUso && classificacoes?.some((x) => NUNCA_AUTOMATICAS.includes(x))) {
+    return { ...s, rotulo: 'aprovado · nunca enviado automaticamente ao cliente', cor: 'neutro' };
+  }
+  return s;
+}
+
+function situacaoBase(c: ResumoConhecimento): Situacao {
+  if (c.status === 'Revogado') return { rotulo: 'revogado (arquivado)', cor: 'falha', emUso: false };
+  if (c.status === 'Rejeitado') return { rotulo: 'rejeitado (arquivado)', cor: 'falha', emUso: false };
+  if (c.status === 'Rev') return { rotulo: 'em revisão · não é usado', cor: 'atencao', emUso: false };
+  if (c.status === 'Aprovado' && (c.expirado || c.precisaReavaliacao)) {
+    return { rotulo: c.expirado ? 'fora de uso · validade vencida' : 'fora de uso · precisa reavaliação', cor: 'sinal', emUso: false };
+  }
+  if (c.status === 'Aprovado') return { rotulo: 'em uso', cor: 'ok', emUso: true };
+  return { rotulo: c.status, cor: 'neutro', emUso: false };
+}
+
+function passaFiltro(c: ResumoConhecimento, f: Filtro): boolean {
+  const s = situacaoDe(c);
+  switch (f) {
+    case 'pendentes': return c.status === 'Rev' || c.temEdicaoPendente;
+    case 'em-uso': return s.emUso;
+    case 'fora-de-uso': return c.status === 'Aprovado' && !s.emUso;
+    case 'arquivadas': return c.status === 'Rejeitado' || c.status === 'Revogado';
+    default: return true;
+  }
+}
+
+/** Rótulo do contato: apelido, senão o número (telefone). Só a partir das linhas que a API mostrou por inteiro. */
+function rotuloContato(c: ResumoConversa): string {
+  return c.apelidoCliente ? `${c.apelidoCliente} · ${c.waIdCliente}` : c.waIdCliente;
+}
+
+/** Abrangência por extenso, resolvida só pelas conversas visíveis ao usuário (revisão preventiva, seguranca 10). */
+export function abrangenciaTexto(tipo: string | null | undefined, ref: string | null | undefined, numero: string | null | undefined, conversas: ResumoConversa[]): string {
+  if (tipo === 'Empresa') return 'Toda a empresa';
+  if (tipo === 'Cliente') {
+    const c = conversas.find((x) => x.clienteId && x.clienteId === ref);
+    return `Cliente (apelido) ${c ? rotuloContato(c) : 'fora da sua visão'} · ID controle ${numero ?? '—'}`;
+  }
+  if (tipo === 'Atendimento') {
+    const c = conversas.find((x) => x.id === ref && x.clienteId);
+    return c ? `Somente a conversa com ${rotuloContato(c)} · ID controle ${c.numeroEmpresa ?? '—'}` : 'Somente uma conversa (fora da sua visão)';
+  }
+  return tipo ?? '—';
+}
+
+export function Conhecimento({ id }: { id: string | null }) {
+  const { api } = useApp();
+  const [filtro, setFiltro] = useState<Filtro>('todas');
+  const [reavaliacao, setReavaliacao] = useState(false);
+  const lista = useRecurso(useCallback(() => api.conhecimentos(undefined, reavaliacao), [api, reavaliacao]));
+  const conversasRes = useRecurso(useCallback(() => api.conversas(), [api]));
+  const conversas = conversasRes.dados ?? [];
+
+  return (
+    <div className="grade-conhecimento">
+      <Painel
+        titulo="Conhecimento por assunto"
+        acoes={
+          <div className="filtros">
+            <select aria-label="situação" value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)}>
+              <option value="todas">todas</option>
+              <option value="pendentes">pendentes de revisão</option>
+              <option value="em-uso">em uso</option>
+              <option value="fora-de-uso">fora de uso</option>
+              <option value="arquivadas">arquivadas</option>
+            </select>
+            <label className="inline"><input type="checkbox" checked={reavaliacao} onChange={(e) => setReavaliacao(e.target.checked)} /> precisa reavaliação</label>
+            <a href={hrefRota('conhecimento')} className="botao-link">+ nova configuração</a>
+          </div>
+        }
+      >
+        <Carregado res={lista.res}>
+          {(cs) => <ListaPorAssunto itens={cs.filter((c) => passaFiltro(c, filtro))} selecionado={id} conversas={conversas} />}
+        </Carregado>
+      </Painel>
+      {id && ehGuid(id)
+        ? <DetalheItem key={id} id={id} conversas={conversas} aoMudar={lista.reler} />
+        : <FormularioNova assuntos={[...new Set((lista.dados ?? []).map((c) => c.assunto))]} conversas={conversas} aoSugerir={lista.reler} />}
+    </div>
+  );
+}
+
+function ListaPorAssunto({ itens, selecionado, conversas }: { itens: ResumoConhecimento[]; selecionado: string | null; conversas: ResumoConversa[] }) {
+  const grupos = useMemo(() => {
+    const m = new Map<string, ResumoConhecimento[]>();
+    for (const c of itens) {
+      const chave = c.assunto.trim().toLocaleLowerCase('pt-BR');
+      m.set(chave, [...(m.get(chave) ?? []), c]);
+    }
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'));
+  }, [itens]);
+
+  if (grupos.length === 0) return <Vazio>Nenhuma configuração visível para este perfil com este filtro.</Vazio>;
+  return (
+    <div className="assuntos">
+      {grupos.map(([chave, cs]) => (
+        <section key={chave} className="assunto" aria-label={`assunto ${cs[0].assunto}`}>
+          <h3><TextoExterno texto={cs[0].assunto} /> <span className="nota">{cs.length} configuração(ões)</span></h3>
+          <table className="tabela compacta">
+            <thead><tr><th>abrangência</th><th>situação</th><th>versão</th><th>criada</th></tr></thead>
+            <tbody>
+              {cs.map((c) => {
+                const s = situacaoDe(c);
+                return (
+                  <tr key={c.id} className={c.id === selecionado ? 'selecionada' : ''}>
+                    <td><a href={hrefRota('conhecimento', c.id)}><TextoExterno texto={abrangenciaTexto(c.escopoTipo, c.escopoRef, c.escopoNumero, conversas)} /></a></td>
+                    <td>
+                      <Selo cor={s.cor}>{s.rotulo}</Selo>
+                      {c.temEdicaoPendente && <Selo cor="atencao">edição pendente</Selo>}
+                    </td>
+                    <td className="mono">v{c.versaoVigente}{c.ultimaVersao !== c.versaoVigente ? ` (última v${c.ultimaVersao})` : ''}</td>
+                    <td className="mono">{dataHora(c.criadoEm)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ abrangência e permissões
+
+interface OpcaoCliente { clienteId: string; numero: string; rotulo: string }
+
+function opcoesCliente(conversas: ResumoConversa[]): OpcaoCliente[] {
+  const m = new Map<string, OpcaoCliente>();
+  for (const c of conversas) {
+    if (!c.clienteId || !c.numeroEmpresa) continue; // telefone oculto: fora do seletor (decisão 53)
+    const k = `${c.clienteId}|${c.numeroEmpresa}`;
+    if (!m.has(k)) m.set(k, { clienteId: c.clienteId, numero: c.numeroEmpresa, rotulo: `${rotuloContato(c)} · ID controle ${c.numeroEmpresa}` });
+  }
+  return [...m.values()].sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+}
+
+function SeletorAbrangencia({ valor, aoMudar, conversas, origem }: {
+  valor: PermissoesConhecimento; aoMudar: (p: PermissoesConhecimento) => void; conversas: ResumoConversa[]; origem?: ResumoConversa | null;
+}) {
+  const clientes = opcoesCliente(conversas);
+  const visiveis = conversas.filter((c) => c.clienteId);
+  const escolherTipo = (t: string) => {
+    if (t === 'Empresa') aoMudar({ ...valor, escopoTipo: 'Empresa', escopoRef: null, escopoNumero: null });
+    else if (t === 'Cliente') {
+      const o = origem?.clienteId && origem.numeroEmpresa ? { clienteId: origem.clienteId, numero: origem.numeroEmpresa } : clientes[0];
+      aoMudar({ ...valor, escopoTipo: 'Cliente', escopoRef: o?.clienteId ?? null, escopoNumero: o?.numero ?? null });
+    } else aoMudar({ ...valor, escopoTipo: 'Atendimento', escopoRef: origem?.id ?? visiveis[0]?.id ?? null, escopoNumero: null });
+  };
+  return (
+    <fieldset className="abrangencia">
+      <legend>Abrangência</legend>
+      {ESCOPOS.map((e) => (
+        <label key={e} className="inline">
+          <input type="radio" name="abrangencia" checked={valor.escopoTipo === e} onChange={() => escolherTipo(e)} /> {NOME_ESCOPO[e]}
+        </label>
+      ))}
+      {origem && (
+        <p className="nota">
+          Atalhos da conversa de origem:{' '}
+          <button type="button" className="link" onClick={() => aoMudar({ ...valor, escopoTipo: 'Atendimento', escopoRef: origem.id, escopoNumero: null })}>esta conversa</button>
+          {origem.clienteId && origem.numeroEmpresa && (
+            <> · <button type="button" className="link" onClick={() => aoMudar({ ...valor, escopoTipo: 'Cliente', escopoRef: origem.clienteId ?? null, escopoNumero: origem.numeroEmpresa })}>este cliente neste ID controle</button></>
+          )}
+        </p>
+      )}
+      {valor.escopoTipo === 'Cliente' && (
+        <label>Cliente e ID controle
+          <select aria-label="cliente e ID controle" value={`${valor.escopoRef ?? ''}|${valor.escopoNumero ?? ''}`}
+            onChange={(e) => { const [ref, num] = e.target.value.split('|'); aoMudar({ ...valor, escopoRef: ref || null, escopoNumero: num || null }); }}>
+            {!clientes.some((o) => o.clienteId === valor.escopoRef && o.numero === valor.escopoNumero) && <option value={`${valor.escopoRef ?? ''}|${valor.escopoNumero ?? ''}`}>(fora da sua visão)</option>}
+            {clientes.map((o) => <option key={`${o.clienteId}|${o.numero}`} value={`${o.clienteId}|${o.numero}`}>{o.rotulo}</option>)}
+          </select>
+        </label>
+      )}
+      {valor.escopoTipo === 'Atendimento' && (
+        <label>Conversa
+          <select aria-label="conversa" value={valor.escopoRef ?? ''} onChange={(e) => aoMudar({ ...valor, escopoRef: e.target.value || null })}>
+            {!visiveis.some((c) => c.id === valor.escopoRef) && <option value={valor.escopoRef ?? ''}>(fora da sua visão)</option>}
+            {visiveis.map((c) => <option key={c.id} value={c.id}>{rotuloContato(c)} · ID controle {c.numeroEmpresa ?? '—'}</option>)}
+          </select>
+        </label>
+      )}
+      <p className="nota">As opções vêm das 200 conversas mais recentes que você pode ver. O backend confere tudo de novo.</p>
+    </fieldset>
+  );
+}
+
+function FormularioPermissoes({ valor, aoMudar, conversas, origem }: {
+  valor: PermissoesConhecimento; aoMudar: (p: PermissoesConhecimento) => void; conversas: ResumoConversa[]; origem?: ResumoConversa | null;
+}) {
+  return (
+    <fieldset className="permissoes">
+      <legend>Permissões</legend>
+      <div className="classificacoes" aria-label="classificações">
+        {CLASSIFICACOES.map((c) => (
+          <label key={c} className="inline">
+            <input
+              type="checkbox"
+              checked={valor.classificacoes.includes(c)}
+              onChange={(e) => aoMudar({ ...valor, classificacoes: e.target.checked ? [...valor.classificacoes, c] : valor.classificacoes.filter((x) => x !== c) })}
+            />
+            {NOME_CLASSIFICACAO[c] ?? c}
+          </label>
+        ))}
+      </div>
+      <SeletorAbrangencia valor={valor} aoMudar={aoMudar} conversas={conversas} origem={origem} />
+      <label>Válido até (obrigatório fora de PUB)
+        <input type="datetime-local" value={paraCampoData(valor.validoAte)} onChange={(e) => aoMudar({ ...valor, validoAte: e.target.value ? new Date(e.target.value).toISOString() : null })} />
+      </label>
+    </fieldset>
+  );
+}
+
+function paraCampoData(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function FormularioNova({ assuntos, conversas, aoSugerir }: { assuntos: string[]; conversas: ResumoConversa[]; aoSugerir: () => void }) {
+  const { api } = useApp();
+  const [assunto, setAssunto] = useState('');
+  const [conteudo, setConteudo] = useState('');
+  const [perm, setPerm] = useState<PermissoesConhecimento>({ classificacoes: ['Publico'], escopoTipo: 'Empresa', escopoRef: null, validoAte: null, escopoNumero: null });
+  const sugerir = useAcao(useCallback(() => api.sugerir(assunto, conteudo, perm), [api, assunto, conteudo, perm]), aoSugerir);
+  return (
+    <Painel titulo="Nova configuração (entra em revisão)">
+      <form className="formulario" onSubmit={(e) => { e.preventDefault(); void sugerir.rodar(); }}>
+        <label>Assunto
+          <input value={assunto} maxLength={100} list="assuntos-existentes" onChange={(e) => setAssunto(e.target.value)} />
+          <datalist id="assuntos-existentes">{assuntos.map((a) => <option key={a} value={a} />)}</datalist>
+        </label>
+        <label>Conteúdo<textarea rows={4} value={conteudo} maxLength={4000} onChange={(e) => setConteudo(e.target.value)} /></label>
+        <FormularioPermissoes valor={perm} aoMudar={setPerm} conversas={conversas} />
+        <p className="nota">Nada é usado sem aprovação humana; a configuração fica em revisão. Saber um assunto não autoriza a IA a responder sobre ele: isso é da política de assuntos.</p>
+        <button type="submit" disabled={sugerir.ocupado}>Criar configuração</button>
+        <ResultadoAcao res={sugerir.res} okTexto="configuração registrada pelo backend (em revisão)" />
+      </form>
+    </Painel>
+  );
+}
+
+// ------------------------------------------------------------------ detalhe
+
+function permissoesDe(v: VersaoConhecimento | undefined): PermissoesConhecimento {
+  return v
+    ? { classificacoes: [...v.classificacoes], escopoTipo: v.escopoTipo, escopoRef: v.escopoRef, validoAte: v.validoAte, escopoNumero: v.escopoNumero }
+    : { classificacoes: [], escopoTipo: null, escopoRef: null, validoAte: null, escopoNumero: null };
+}
+
+function DetalheItem({ id, conversas, aoMudar }: { id: string; conversas: ResumoConversa[]; aoMudar: () => void }) {
+  const { api } = useApp();
+  const det = useRecurso(useCallback(() => api.conhecimento(id), [api, id]));
+  const reler = () => { det.reler(); aoMudar(); };
+  return <Carregado res={det.res}>{(d) => <DetalheCarregado key={`${d.item.ultimaVersao}-${d.item.status}`} d={d} conversas={conversas} aoMudar={reler} />}</Carregado>;
+}
+
+/** O que cada versão é, pela origem gravada pelo backend. */
+function tipoVersao(v: VersaoConhecimento): string {
+  if (v.origem.startsWith('aprovacao:')) {
+    const base = /:base:(\d+)/.exec(v.origem)?.[1];
+    return base ? `aprovação da v${base}` : 'aprovação';
+  }
+  if (v.origem.startsWith('edicao:')) return 'edição proposta';
+  if (v.origem.startsWith('orientacao_interna:')) return 'proposta (orientação interna)';
+  if (v.origem.startsWith('sugestao:')) return 'proposta';
+  return 'proposta';
+}
+
+function quem(nome: string | null | undefined, id: string | null | undefined): string {
+  return nome ?? (id ? curto(id) : '—');
+}
+
+function DetalheCarregado({ d, conversas, aoMudar }: { d: DetalheConhecimento; conversas: ResumoConversa[]; aoMudar: () => void }) {
+  const { sessao } = useApp();
+  const gestor = sessao.papel === 'Supervisor' || sessao.papel === 'Administrador';
+  const admin = sessao.papel === 'Administrador';
+  const versoes = [...d.versoes].sort((a, b) => a.versao - b.versao);
+  const v1 = versoes.find((v) => v.versao === 1);
+  const vigente = d.item.status === 'Aprovado' ? versoes.find((v) => v.versao === d.item.versaoVigente) : undefined;
+  const ultima = versoes[versoes.length - 1];
+  const pendente = ultima && !ultima.aprovadaPor && !ultima.rejeitadaPorNome && (d.item.status === 'Rev' || d.item.temEdicaoPendente) ? ultima : undefined;
+  const exibida = vigente ?? ultima;
+  const s = situacaoDe(d.item, vigente?.classificacoes);
+  const origem = conversas.find((c) => c.id === d.item.conversaOrigem && c.clienteId) ?? null;
+
+  return (
+    <div className="detalhe-conhecimento">
+      <Painel
+        titulo={<><TextoExterno texto={d.item.assunto} /> <Selo cor={s.cor}>{s.rotulo}</Selo>{d.item.temEdicaoPendente && <Selo cor="atencao">edição pendente</Selo>}</>}
+        acoes={<a href={hrefRota('conhecimento')} className="botao-link">+ nova configuração</a>}
+      >
+        {exibida ? (
+          <>
+            <p className="nota">{vigente ? `Em vigor: v${vigente.versao}` : `Proposta: v${exibida.versao} (ainda não é usada)`}</p>
+            <p className="nota">Conhecimento aprovado não autoriza a IA a responder sozinha: isso depende dos assuntos autônomos da política, das permissões e do validador. INT e RES nunca vão ao cliente automaticamente.</p>
+            <div className="versao-conteudo"><TextoExterno texto={exibida.conteudo} /></div>
+            <dl className="propriedades">
+              <dt>abrangência</dt><dd><TextoExterno texto={abrangenciaTexto(exibida.escopoTipo, exibida.escopoRef, exibida.escopoNumero, conversas)} /></dd>
+              <dt>classificação</dt><dd>{exibida.classificacoes.length ? exibida.classificacoes.map((c) => <Selo key={c} cor="neutro">{NOME_CLASSIFICACAO[c] ?? c}</Selo>) : <span className="nota">a definir na aprovação</span>}</dd>
+              <dt>validade</dt><dd className="mono">{exibida.validoAte ? dataHora(exibida.validoAte) : 'indefinida (só PUB)'}</dd>
+              <dt>proposta por</dt><dd><TextoExterno texto={quem(v1?.propostaPorNome, v1?.propostaPor)} /> {v1 && <span className="mono">{dataHora(v1.criadaEm)}</span>}</dd>
+              {vigente && (<><dt>aprovada por</dt><dd><TextoExterno texto={quem(vigente.aprovadaPorNome, vigente.aprovadaPor)} /> <span className="mono">{dataHora(vigente.aprovadaEm)}</span></dd></>)}
+              {d.item.conversaOrigem && (
+                <><dt>conversa de origem</dt><dd>{origem
+                  ? <a href={hrefRota('atendimentos', d.item.conversaOrigem)}><TextoExterno texto={`${rotuloContato(origem)} · ID controle ${origem.numeroEmpresa ?? '—'}`} /></a>
+                  : <span className="nota">fora da sua visão</span>}</dd></>
+              )}
+            </dl>
+          </>
+        ) : <Vazio>Sem versão visível.</Vazio>}
+      </Painel>
+
+      {pendente && vigente && (
+        <Painel titulo={<>Edição pendente <Mono>v{pendente.versao}</Mono></>}>
+          <div className="versao-conteudo"><TextoExterno texto={pendente.conteudo} /></div>
+          <p className="nota">Proposta por <TextoExterno texto={quem(pendente.propostaPorNome, pendente.propostaPor)} /> em <Mono>{dataHora(pendente.criadaEm)}</Mono>. A versão em vigor continua valendo até a aprovação.</p>
+        </Painel>
+      )}
+
+      {gestor && (pendente || d.item.status === 'Rev') && (
+        <Aprovacao d={d} v1={v1} vigente={vigente} proposta={pendente ?? ultima} conversas={conversas} origem={origem} admin={admin} aoMudar={aoMudar} />
+      )}
+      {gestor && d.item.status === 'Aprovado' && !d.item.temEdicaoPendente && exibida && (
+        <Edicao d={d} base={exibida} conversas={conversas} origem={origem} aoMudar={aoMudar} />
+      )}
+      {gestor && (d.item.status === 'Rev' || d.item.temEdicaoPendente || d.item.status === 'Aprovado') && (
+        <Encerramento d={d} admin={admin} aoMudar={aoMudar} />
+      )}
+      {!gestor && <Painel titulo="Ações"><p className="nota">Aprovar, editar, rejeitar e revogar são de supervisor ou administrador (o backend confere).</p></Painel>}
+
+      <Painel titulo="Histórico">
+        <details>
+          <summary>{versoes.length} versão(ões) e {d.auditoria.length} evento(s) de auditoria</summary>
+          <ol className="versoes">
+            {[...versoes].reverse().map((v) => (
+              <li key={v.versao} className={v.versao === d.item.versaoVigente && d.item.status === 'Aprovado' ? 'vigente' : ''}>
+                <div className="versao-meta">
+                  <Mono>v{v.versao}</Mono> <strong>{tipoVersao(v)}</strong>
+                  <span>por <TextoExterno texto={quem(v.propostaPorNome ?? v.aprovadaPorNome, v.propostaPor ?? v.aprovadaPor)} /> em <Mono>{dataHora(v.criadaEm)}</Mono></span>
+                  {v.aprovadaPor ? <Selo cor="ok">aprovada por <TextoExterno texto={quem(v.aprovadaPorNome, v.aprovadaPor)} /></Selo> : <Selo cor="atencao">não aprovada</Selo>}
+                  {v.rejeitadaPorNome && <Selo cor="falha">rejeitada por <TextoExterno texto={v.rejeitadaPorNome} /> em {dataHora(v.rejeitadaEm)}</Selo>}
+                </div>
+                <div className="versao-meta">
+                  {v.classificacoes.map((c) => <Selo key={c} cor="neutro">{NOME_CLASSIFICACAO[c] ?? c}</Selo>)}
+                  <span><TextoExterno texto={abrangenciaTexto(v.escopoTipo, v.escopoRef, v.escopoNumero, conversas)} /></span>
+                  <span>validade <Mono>{v.validoAte ? dataHora(v.validoAte) : '—'}</Mono></span>
+                </div>
+                {v.motivoRejeicao && <p className="nota">motivo da rejeição: <TextoExterno texto={v.motivoRejeicao} /></p>}
+                <div className="versao-conteudo"><TextoExterno texto={v.conteudo} /></div>
+              </li>
+            ))}
+          </ol>
+          <ol className="lista-simples">
+            {d.auditoria.map((a, i) => <li key={i}><Mono>{dataHora(a.ocorridoEm)}</Mono> <TextoExterno texto={a.tipo} /></li>)}
+          </ol>
+        </details>
+      </Painel>
+    </div>
+  );
+}
+
+/** Ampliação em relação à origem (v1): mais amplo, ou o mesmo tipo com outra referência. */
+export function ehAmpliacao(origem: PermissoesConhecimento | undefined, nova: PermissoesConhecimento): boolean {
+  if (!origem?.escopoTipo || !nova.escopoTipo) return false;
+  if (origem.escopoTipo === 'Empresa') return false;
+  if ((AMPLITUDE[nova.escopoTipo] ?? 9) !== (AMPLITUDE[origem.escopoTipo] ?? 9)) return true;
+  return nova.escopoRef !== origem.escopoRef || (nova.escopoNumero ?? null) !== (origem.escopoNumero ?? null);
+}
+
+function Aprovacao({ d, v1, vigente, proposta, conversas, origem, admin, aoMudar }: {
+  d: DetalheConhecimento; v1?: VersaoConhecimento; vigente?: VersaoConhecimento; proposta: VersaoConhecimento | undefined;
+  conversas: ResumoConversa[]; origem: ResumoConversa | null; admin: boolean; aoMudar: () => void;
+}) {
+  const { api } = useApp();
+  // Pré-selecionado: a abrangência da ORIGEM (v1); classificação e validade da proposta. Ampliar exige escolher de
+  // novo e marcar a confirmação (revisão final do QA). O resumo mostra origem, vigente, proposta e o que será gravado.
+  const [perm, setPerm] = useState<PermissoesConhecimento>(() => {
+    const p = permissoesDe(proposta);
+    return v1 ? { ...p, escopoTipo: v1.escopoTipo, escopoRef: v1.escopoRef, escopoNumero: v1.escopoNumero } : p;
+  });
+  const [confirmaAmpliacao, setConfirmaAmpliacao] = useState(false);
+  const aprovar = useAcao(useCallback(() => api.aprovar(d.item.id, d.item.ultimaVersao, perm), [api, d.item.id, d.item.ultimaVersao, perm]), aoMudar);
+  const ampliacao = ehAmpliacao(v1 ? permissoesDe(v1) : undefined, perm);
+  const linha = (rotulo: string, p: PermissoesConhecimento | undefined) => (
+    <tr><th>{rotulo}</th>
+      <td>{p ? <TextoExterno texto={abrangenciaTexto(p.escopoTipo, p.escopoRef, p.escopoNumero, conversas)} /> : '—'}</td>
+      <td>{p ? p.classificacoes.map((c) => NOME_CLASSIFICACAO[c] ?? c).join(', ') || '—' : '—'}</td>
+      <td className="mono">{p?.validoAte ? dataHora(p.validoAte) : '—'}</td></tr>
+  );
+  return (
+    <Painel titulo={<>Aprovar <Mono>v{d.item.ultimaVersao}</Mono> (o backend decide pelo papel)</>}>
+      <form className="formulario" onSubmit={(e) => { e.preventDefault(); void aprovar.rodar(); }}>
+        <FormularioPermissoes valor={perm} aoMudar={setPerm} conversas={conversas} origem={origem} />
+        <table className="tabela compacta" aria-label="resumo da aprovação">
+          <thead><tr><th></th><th>abrangência</th><th>classificação</th><th>validade</th></tr></thead>
+          <tbody>
+            {linha('origem (v1)', v1 ? permissoesDe(v1) : undefined)}
+            {linha('em vigor', vigente ? permissoesDe(vigente) : undefined)}
+            {proposta && proposta.versao !== 1 && linha(`proposta (v${proposta.versao})`, permissoesDe(proposta))}
+            {linha('será gravado', perm)}
+          </tbody>
+        </table>
+        {ampliacao && (
+          <>
+            <p className="aviso-recusa">Ampliação ou troca de abrangência em relação à origem: {admin ? 'confira antes de aprovar.' : 'só o administrador aprova (o backend recusa para outros papéis).'}</p>
+            <label className="inline">
+              <input type="checkbox" checked={confirmaAmpliacao} onChange={(e) => setConfirmaAmpliacao(e.target.checked)} />
+              Confirmo a abrangência diferente da origem
+            </label>
+          </>
+        )}
+        <button type="submit" disabled={aprovar.ocupado || (ampliacao && !confirmaAmpliacao)}>Aprovar v{d.item.ultimaVersao}</button>
+        <ResultadoAcao res={aprovar.res} okTexto="aprovado pelo backend" />
+      </form>
+    </Painel>
+  );
+}
+
+function Edicao({ d, base, conversas, origem, aoMudar }: {
+  d: DetalheConhecimento; base: VersaoConhecimento; conversas: ResumoConversa[]; origem: ResumoConversa | null; aoMudar: () => void;
+}) {
+  const { api } = useApp();
+  const [aberta, setAberta] = useState(false);
+  const [conteudo, setConteudo] = useState(base.conteudo);
+  const [perm, setPerm] = useState<PermissoesConhecimento>(() => permissoesDe(base));
+  const editar = useAcao(useCallback(() => api.editar(d.item.id, d.item.ultimaVersao, conteudo, perm), [api, d.item.id, d.item.ultimaVersao, conteudo, perm]), aoMudar);
+  return (
+    <Painel titulo="Editar (nova versão em revisão)">
+      {!aberta ? (
+        <button type="button" className="secundario" onClick={() => setAberta(true)}>Editar conteúdo ou permissões</button>
+      ) : (
+        <form className="formulario" onSubmit={(e) => { e.preventDefault(); void editar.rodar(); }}>
+          <label>Conteúdo<textarea rows={4} value={conteudo} maxLength={4000} onChange={(e) => setConteudo(e.target.value)} /></label>
+          <FormularioPermissoes valor={perm} aoMudar={setPerm} conversas={conversas} origem={origem} />
+          <p className="nota">A versão em vigor continua valendo até a nova ser aprovada. Nada é aprovado automaticamente.</p>
+          <div className="linha-botoes">
+            <button type="submit" disabled={editar.ocupado}>Propor edição</button>
+            <button type="button" className="secundario" onClick={() => setAberta(false)}>Cancelar</button>
+          </div>
+          <ResultadoAcao res={editar.res} okTexto="edição registrada (pendente de aprovação)" />
+        </form>
+      )}
+    </Painel>
+  );
+}
+
+function Encerramento({ d, admin, aoMudar }: { d: DetalheConhecimento; admin: boolean; aoMudar: () => void }) {
+  const { api } = useApp();
+  const [motivo, setMotivo] = useState('');
+  const [ciente, setCiente] = useState(false);
+  const rejeitar = useAcao(useCallback(() => api.rejeitar(d.item.id, motivo), [api, d.item.id, motivo]), aoMudar);
+  const revogar = useAcao(useCallback(() => api.revogar(d.item.id, motivo), [api, d.item.id, motivo]), aoMudar);
+  const podeRejeitar = d.item.status === 'Rev' || d.item.temEdicaoPendente;
+  return (
+    <Painel titulo="Rejeitar ou revogar">
+      <div className="formulario">
+        <label>Motivo (obrigatório, sem dado pessoal)<input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} /></label>
+        <div className="linha-botoes">
+          {podeRejeitar && (
+            <button type="button" className="secundario" disabled={rejeitar.ocupado} onClick={() => void rejeitar.rodar()}>
+              {d.item.status === 'Rev' ? 'Rejeitar sugestão' : 'Rejeitar edição pendente'}
+            </button>
+          )}
+        </div>
+        <ResultadoAcao res={rejeitar.res} okTexto="rejeitado pelo backend" />
+        {d.item.status === 'Aprovado' && (
+          <>
+            <label className="inline">
+              <input type="checkbox" checked={ciente} onChange={(e) => setCiente(e.target.checked)} />
+              Entendo que revogar é final: a configuração sai de uso na hora, inclusive para mensagens já na fila, e fica só no histórico (arquivada).
+            </label>
+            <button type="button" className="secundario" disabled={revogar.ocupado || !ciente} onClick={() => void revogar.rodar()}>Revogar (arquivar)</button>
+            {!admin && <span className="nota">revogar é do administrador; o backend recusa para outros papéis</span>}
+            <ResultadoAcao res={revogar.res} okTexto="revogado pelo backend" />
+          </>
+        )}
+      </div>
+    </Painel>
+  );
+}

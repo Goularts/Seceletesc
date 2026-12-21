@@ -30,6 +30,13 @@ internal static class ComandosPlataforma
             return await ErroAsync("Identificador inválido: use o identificador numérico da Meta.").ConfigureAwait(false);
         }
 
+        // Identificador fictício do laboratório só no banco do laboratório (revisão final da F5, segurança 5).
+        if ((OperacoesPlataforma.IdentificadorDoLaboratorio(waba) || OperacoesPlataforma.IdentificadorDoLaboratorio(numero))
+            && !await ComposicaoApi.ConexaoEhDoLaboratorioAsync(conexao).ConfigureAwait(false))
+        {
+            return await ErroAsync("Identificador lab- só é aceito no banco do laboratório.").ConfigureAwait(false);
+        }
+
         try
         {
             switch (comando)
