@@ -12,7 +12,7 @@ gh pr list --state open
 
 Se divergirem, corrija este arquivo e registre a divergência na seção 8.
 
-**Última atualização:** 2026-12-21, ao resolver as três divergências da seção 8 (P-DIV): portão com `recriar` sob confirmação, desenvolvimento empilhado permitido e título do PR #16. MEL-088 aprovado pelo Victor. Confira o commit com `git log -1`.
+**Última atualização:** 2026-12-21, depois de levar a correção dos testes com data fixa ao PR #16 e propagá-la por merge comum até o #25 (autorizado pelo Victor), com o CI dos dez PRs verde. Confira o commit com `git log -1`.
 
 ## 1. Onde o trabalho está
 
@@ -27,7 +27,7 @@ Se divergirem, corrija este arquivo e registre a divergência na seção 8.
 
 ## 2. PRs
 
-Todos abertos, sem merge e com os três checks do CI verdes (conferido em 2026-12-17 com `gh pr checks <número>`, um por um).
+Todos abertos, sem merge e com os três checks do CI verdes (conferido em 2026-12-21 com `gh pr checks <número>`, um por um, depois da propagação da correção dos testes com data fixa).
 
 | PR | Branch → destino | Conteúdo | Rascunho |
 |---|---|---|---|
@@ -83,7 +83,7 @@ A situação de cada melhoria (`MEL-nnn`) está no índice de `docs/desenvolvime
 - **Limites conhecidos** (lote 05): `qa-lote05-handoff.md`, seção 2.
   - A validade da orientação precisa ser **igual** à do conhecimento. A regra (decisão 81 a) aceita "menor ou igual"; o código é mais restritivo. Não há contradição, mas uma orientação com validade menor seria recusada. Se o Victor quiser a validade menor, é ajuste no código.
 - **Portão × decisão 82:** resolvido em 2026-12-21. `autorizacao.cjs` pede confirmação para `laboratorio.cjs recriar` em qualquer forma; `preparar`, `iniciar` e `situacao` continuam delegados.
-- **Testes com data fixa (encontrado em 2026-12-21):** dois testes de `PosF3Testes` (validade máxima por classificação, decisão 28) calculavam a validade pelo relógio falso parado em 2026-11-25, enquanto o servidor conta o prazo pelo `now()` do banco. A partir de 2026-12-18 passaram a falhar no CI. O produto está correto. Corrigidos **só nesta branch** (PR #25), para usar a hora do banco, com as mesmas asserções. Os PRs #16 a #24 (e a `master`) têm o mesmo teste: o CI deles falha se rodar de novo, e a proteção da `master` exige CI verde no merge. Recomendação: levar o mesmo commit à `feat/f5-laboratorio` (#16) e propagar pela pilha com merge comum antes de pedir o merge do #16.
+- **Testes com data fixa (resolvido em 2026-12-21):** dois testes de `PosF3Testes` (validade máxima por classificação, decisão 28) calculavam a validade pelo relógio falso parado em 2026-11-25, enquanto o servidor conta o prazo pelo `now()` do banco; desde 2026-12-18 falhavam no CI. Só os testes mudaram, para usar a hora do banco, com as mesmas asserções; nenhuma lógica do produto. Com autorização do Victor, a correção entrou no #16 (`889c416`) e subiu por merge comum, sem rebase nem push forçado, até o #25. Os dez PRs ficaram verdes. A `master` ainda tem o teste antigo, e o merge do #16 resolve isso.
 - **Projeto vazio:** `tests/Seceletesc.Adversarial.Testes` não tem testes. Remover ou passar os adversariais para ele é decisão técnica (G3), ainda não tomada. Não está no backlog porque não é melhoria do produto.
 - **Título do PR #16:** resolvido em 2026-12-21 (`gh pr edit 16 --title`), sem outra alteração no PR.
 
