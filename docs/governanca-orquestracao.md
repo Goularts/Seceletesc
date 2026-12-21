@@ -45,6 +45,14 @@ A memória do Ruflo guarda cópias para busca por significado (namespaces `decis
 
 **PR em rascunho** (`gh pr create --draft`) exige só as seções de implementação, para o CI entrar cedo. Ao sair do rascunho (`gh pr ready`), exige a conclusão.
 
+**Desenvolvimento empilhado** (decisão do Victor, 2026-12-21; substitui a regra do MEL-061 "nenhum marco com código antes do merge do #16"): um marco pode começar sobre uma branch ainda sem merge, desde que:
+- a dependência esteja declarada na linha `Base:` do plano e configurada com `git config branch.<branch>.portao-base <base>` (seção 6, "Branches empilhadas");
+- o PR aponte para a branch de baixo, e não para a `master`;
+- a governança do marco, os testes do portão e a revisão sejam cumpridos como em qualquer marco;
+- o CI de cada camada esteja verde antes de pedir o merge.
+
+O merge continua dependendo de autorização explícita do Victor para cada PR, em ordem, de baixo para cima.
+
 | Etapa | O que produz | Quando é conferida |
 |---|---|---|
 | 1. Consulta ao contexto, às decisões e ao backlog de melhorias | seção 1 do plano, com a linha `Melhorias:` | antes de editar `src/` (hook) |
@@ -94,7 +102,7 @@ Esta é a única lista do que precisa de confirmação no desenvolvimento (`qual
 - uso de credenciais reais;
 - revogação de acessos;
 - mudança nas invariantes do projeto;
-- recriar o banco do laboratório durante o QA, contratar ou usar serviço pago, force push, reescrita de histórico e exclusão de branches (decisão 82).
+- recriar o banco do laboratório (sempre, independentemente da D-LAB-1), contratar ou usar serviço pago, force push, reescrita de histórico e exclusão de branches (decisão 82).
 
 Uma autorização vale para a operação pedida, não para as seguintes.
 
@@ -102,9 +110,9 @@ Uma autorização vale para a operação pedida, não para as seguintes.
 
 | Id | Data | Quem executa | O que cobre | Condições (todas, antes de cada operação) | Como é aplicada |
 |---|---|---|---|---|---|
-| D-LAB-1 | 2026-12-03 (decisão 55, Q-F5-0) | só `node ferramentas\laboratorio\laboratorio.cjs` | conectar contas fictícias, registrar credenciais fictícias, autorizar e habilitar números fictícios, ligar o envio geral só no servidor do laboratório, criar, recriar e preparar o banco do laboratório, preparar dados de simulação | ambiente `Laboratorio`; banco `seceletesc_lab`; marcador do banco igual ao da instância registrada em `.local/laboratorio/instancia.json` (contêiner, host de loopback, porta); prefixo `lab-` em números e contas, gerado pela própria ferramenta; credencial fictícia gerada pela ferramenta; servidor do laboratório com transporte sem rede e escuta só em loopback; segredos gerados em `.local/laboratorio` | o portão (`autorizacao.cjs`) reconhece só esse comando, sozinho na linha, como delegado e registra o uso; qualquer outra operação sensível no mesmo comando continua pedindo confirmação. A ferramenta confere as condições antes de cada operação e para na primeira que falhar. Testes positivos e negativos no portão e na ferramenta |
+| D-LAB-1 | 2026-12-03 (decisão 55, Q-F5-0) | só `node ferramentas\laboratorio\laboratorio.cjs` | conectar contas fictícias, registrar credenciais fictícias, autorizar e habilitar números fictícios, ligar o envio geral só no servidor do laboratório, criar e preparar o banco do laboratório, preparar dados de simulação (recriar saiu pela decisão 82) | ambiente `Laboratorio`; banco `seceletesc_lab`; marcador do banco igual ao da instância registrada em `.local/laboratorio/instancia.json` (contêiner, host de loopback, porta); prefixo `lab-` em números e contas, gerado pela própria ferramenta; credencial fictícia gerada pela ferramenta; servidor do laboratório com transporte sem rede e escuta só em loopback; segredos gerados em `.local/laboratorio` | o portão (`autorizacao.cjs`) reconhece só esse comando, sozinho na linha, como delegado e registra o uso; qualquer outra operação sensível no mesmo comando continua pedindo confirmação. A ferramenta confere as condições antes de cada operação e para na primeira que falhar. Testes positivos e negativos no portão e na ferramenta |
 
-Decisão 82 (2026-12-17): durante o QA, `recriar` sai da D-LAB-1 e passa a exigir autorização a cada vez; `preparar` continua delegado.
+Decisão 82 (2026-12-17; ampliada em 2026-12-21): `recriar` sai da D-LAB-1 e exige autorização explícita do Victor a cada vez, independentemente de delegações anteriores; `preparar`, `iniciar` e `situacao` continuam delegados. Desde 2026-12-21 o portão aplica: `autorizacao.cjs` pede confirmação para `laboratorio.cjs recriar` em qualquer forma (sozinho, com caminho absoluto, encadeado, em outra linha), com testes positivos e negativos em `testes-unitarios.cjs`.
 
 Fora do escopo de uma delegação, tudo acima continua valendo. Delegação não se estende por analogia a outros comandos nem a ambientes reais.
 

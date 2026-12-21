@@ -32,7 +32,7 @@ Outros comandos:
 | Comando | O que faz |
 |---|---|
 | `node ferramentas\laboratorio\laboratorio.cjs situacao` | mostra a instância registrada e se as condições da D-LAB-1 estão atendidas |
-| `node ferramentas\laboratorio\laboratorio.cjs recriar` | apaga e recria **só** o banco do laboratório registrado: empresas, números, conversas e chaves novas |
+| `node ferramentas\laboratorio\laboratorio.cjs recriar` | apaga e recria **só** o banco do laboratório registrado: empresas, números, conversas e chaves novas. **Só com autorização explícita do Victor** (decisão 82): o portão pede confirmação e a ferramenta não está mais delegada para isso |
 | `node ferramentas\laboratorio\laboratorio.cjs reconhecer` | **só uma pessoa, no terminal**: reconhece o contêiner do banco depois que o Docker o recriou (ver abaixo) |
 
 ### Se aparecer "contêiner do banco diferente do registrado"

@@ -84,7 +84,7 @@ Lista oficial e numerada em `docs/business-rules/invariants.md`; detalhes em `op
 - credenciais reais;
 - revogação de acessos;
 - mudança nas invariantes;
-- recriar o banco do laboratório (a D-LAB-1 permite tecnicamente, mas a decisão 82 suspende durante o QA);
+- recriar o banco do laboratório (decisão 82: fora da D-LAB-1; o portão pede confirmação);
 - serviço pago;
 - force push, reescrita de histórico ou exclusão de branch.
 

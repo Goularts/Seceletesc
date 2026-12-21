@@ -12,7 +12,7 @@ gh pr list --state open
 
 Se divergirem, corrija este arquivo e registre a divergência na seção 8.
 
-**Última atualização:** 2026-12-17, ao concluir a estrutura de continuidade (MEL-088), depois do teste de transferência. Confira o commit com `git log -1`.
+**Última atualização:** 2026-12-21, ao resolver as três divergências da seção 8 (P-DIV): portão com `recriar` sob confirmação, desenvolvimento empilhado permitido e título do PR #16. MEL-088 aprovado pelo Victor. Confira o commit com `git log -1`.
 
 ## 1. Onde o trabalho está
 
@@ -31,7 +31,7 @@ Todos abertos, sem merge e com os três checks do CI verdes (conferido em 2026-1
 
 | PR | Branch → destino | Conteúdo | Rascunho |
 |---|---|---|---|
-| #16 | `feat/f5-laboratorio` → `master` | F5 Laboratório | não (o título ainda diz "rascunho") |
+| #16 | `feat/f5-laboratorio` → `master` | F5 Laboratório (título corrigido em 2026-12-21: "F5 MVP: Laboratório de Atendimento") | não |
 | #17 | `feat/mvp-secretaria-ia` → #16 | secretária com IA real (Ollama) e tipos de resposta | sim |
 | #18 | `feat/politicas-painel` → #17 | página de Políticas | sim |
 | #19 | `docs/backlog-melhorias` → #18 | backlog, Supervisor de Melhorias, portão com pilha | sim |
@@ -67,7 +67,7 @@ Todos abertos, sem merge e com os três checks do CI verdes (conferido em 2026-1
 | F5 Laboratório, MVP da IA, Políticas (PRs #16 a #18) | sim | não registrada | não |
 | Backlog e portão com pilha (PR #19) | sim | MEL-068 homologado (aceite, decisão 72); os outros não | não |
 | QA Lotes 01 a 05 (PRs #20 a #24) | sim | **não**: todos os MEL ainda "Aguardando homologação" | não |
-| Continuidade entre agentes (este trabalho, MEL-088) | documentos | não | não |
+| Continuidade entre agentes (MEL-088) e resolução das divergências (P-DIV) | documentos e portão (testes do portão 38 de 38) | **sim**, aprovada em 2026-12-21 | não |
 
 A situação de cada melhoria (`MEL-nnn`) está no índice de `docs/desenvolvimento/backlog-melhorias.md`. Em divergência, vale o backlog.
 
@@ -82,9 +82,9 @@ A situação de cada melhoria (`MEL-nnn`) está no índice de `docs/desenvolvime
   - teste de natureza mais forte (MEL-086).
 - **Limites conhecidos** (lote 05): `qa-lote05-handoff.md`, seção 2.
   - A validade da orientação precisa ser **igual** à do conhecimento. A regra (decisão 81 a) aceita "menor ou igual"; o código é mais restritivo. Não há contradição, mas uma orientação com validade menor seria recusada. Se o Victor quiser a validade menor, é ajuste no código.
-- **Portão × decisão 82:** `ferramentas/portao/autorizacao.cjs` ainda trata `laboratorio.cjs recriar` como delegado, sem pedir confirmação. Ajustar o portão é alteração em arquivo protegido; fica proposto ao Victor. Até lá, a regra vale pela decisão 82 e pela disciplina do agente.
+- **Portão × decisão 82:** resolvido em 2026-12-21. `autorizacao.cjs` pede confirmação para `laboratorio.cjs recriar` em qualquer forma; `preparar`, `iniciar` e `situacao` continuam delegados.
 - **Projeto vazio:** `tests/Seceletesc.Adversarial.Testes` não tem testes. Remover ou passar os adversariais para ele é decisão técnica (G3), ainda não tomada. Não está no backlog porque não é melhoria do produto.
-- **Título do PR #16:** diz "(rascunho)", mas o PR não está em rascunho. Corrigir é alteração no GitHub; fica a critério do Victor.
+- **Título do PR #16:** resolvido em 2026-12-21 (`gh pr edit 16 --title`), sem outra alteração no PR.
 
 ## 6. Bloqueios
 
@@ -97,13 +97,14 @@ A situação de cada melhoria (`MEL-nnn`) está no índice de `docs/desenvolvime
 
 ## 7. Próxima ação
 
-1. **MEL-088, continuidade:** os documentos estão prontos e o teste de transferência foi feito (seção 8). Está **concluído** quando o PR em rascunho da branch `docs/continuidade-agentes` tiver CI verde. Depois disso, aguarda a revisão e a homologação do Victor; o merge segue a pilha.
+1. **MEL-088, continuidade:** aprovado pelo Victor em 2026-12-21, com as divergências resolvidas na mesma branch (PR #25). Falta só o merge, que segue a pilha.
 2. **Nenhum lote novo** sem pedido do Victor.
 3. Ao receber o retorno da homologação:
    - corrigir na branch do lote correspondente, ou numa branch nova empilhada;
    - atualizar o backlog (`Homologada` ou de volta a `Em implementação`);
    - atualizar este arquivo.
 4. Com autorização de merge, integrar em ordem (#16 primeiro), retargetar cada PR seguinte para a `master` e conferir o CI a cada passo.
+5. Marcos novos podem ser empilhados sobre a pilha (decisão de 2026-12-21, `governanca-orquestracao.md`, seção 3, "Desenvolvimento empilhado"), com `Base:` no plano e `portao-base` configurado.
 
 ## 8. Divergências encontradas
 
@@ -113,12 +114,12 @@ Verificadas em 2026-12-17, ao criar este arquivo.
 |---|---|---|
 | `docs/setup/estado-do-projeto.md`, que o README chamava de "estado real", parou em 2026-12-14 | `docs/setup/`, `README.md` | o README e o próprio arquivo apontam para cá; o retrato antigo fica como histórico |
 | caminho com TAB no lugar de `\t` (`ferramentas\portao<TAB>estar.cjs`, `<TAB>estes-unitarios.cjs`) | `README.md`, `docs/desenvolvimento/portao.md` | corrigido |
-| PR #16 não é rascunho, mas o título diz "(rascunho)" | GitHub | não alterado: mudar o título é ação no GitHub; fica para o Victor decidir |
+| PR #16 não é rascunho, mas o título diz "(rascunho)" | GitHub | resolvido em 2026-12-21 a pedido do Victor: título "F5 MVP: Laboratório de Atendimento"; nada mais mudou no PR |
 | tarefas do Ruflo dos marcos qa-lote01 a qa-lote04 continuam "pending" | `.swarm/` (local) | limitação conhecida da CLI do Ruflo (governança, seção 7); a conclusão vale pelo plano no Git |
-| o backlog (MEL-061, onda 0) diz "nenhum marco com código antes do merge do #16", mas os lotes 01 a 05 foram empilhados | `backlog-melhorias.md`, seção 8 | cada lote foi pedido explicitamente pelo Victor (P-LOTE01 a P-LOTE05). A regra do backlog não foi alterada; cabe ao Victor confirmar se ela continua |
+| o backlog (MEL-061, onda 0) diz "nenhum marco com código antes do merge do #16", mas os lotes 01 a 05 foram empilhados | `backlog-melhorias.md`, seção 8 | resolvido em 2026-12-21: o Victor permitiu o desenvolvimento empilhado (com dependências, governança, testes e revisão; merge só com autorização). Regra antiga riscada no backlog, nova regra na governança, seção 3 |
 | `tests/Seceletesc.Adversarial.Testes` não tem testes; os adversariais ficam em `Integracao.Testes/Laboratorio/MotorAdversarialTestes.cs` e no domínio | `tests/` | registrado no mapa técnico; sem mudança de código nesta tarefa |
 | informações operacionais (armadilhas do e2e, do build e do Windows) só existiam na memória privada do Claude | memória local do agente | copiadas para `PROTOCOLO-HANDOFF.md`, seção 5 |
-| `recriar` era permitido pela D-LAB-1 e proibido pelas instruções dos pedidos de QA | `governanca-orquestracao.md`, `project-context.md` | resolvido: decisão 82 registra a instrução do Victor e a nota da D-LAB-1 aponta para ela (o portão ainda não aplica; ver seção 5) |
+| `recriar` era permitido pela D-LAB-1 e proibido pelas instruções dos pedidos de QA | `governanca-orquestracao.md`, `project-context.md` | resolvido: decisão 82 (ampliada em 2026-12-21) e o portão aplica desde 2026-12-21 (`autorizacao.cjs`, testes positivos e negativos em `testes-unitarios.cjs`) |
 | o banco do laboratório tem conhecimentos de teste "Teste e2e: …" criados pelos e2e | `seceletesc_lab` | esperado; nada é apagado (decisão de preservar os dados de homologação) |
 
 ## 9. Checkpoint em andamento
@@ -157,6 +158,6 @@ Não alterou nada.
 - validade igual × menor.
 
 **Registradas como pendências na seção 5:**
-- o portão ainda aplica o `recriar` como delegado;
+- o portão ainda aplica o `recriar` como delegado (resolvido em 2026-12-21);
 - projeto `Adversarial.Testes` vazio;
-- título do PR #16.
+- título do PR #16 (resolvido em 2026-12-21).
