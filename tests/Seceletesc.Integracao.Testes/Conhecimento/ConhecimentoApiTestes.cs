@@ -135,6 +135,23 @@ public sealed class ConhecimentoApiTestes(BancoFixture banco)
         Assert.Equal(1, await amb.ConsultarAsync<int>("select max(versao) from politicas_tenant where tenant_id = @tenant"));
     }
 
+    [Fact]
+    [Trait("Regra", "INV-25")]
+    public async Task Piso_da_politica_vem_do_codigo_e_exige_autenticacao()
+    {
+        await using var amb = await AmbientePipeline.CriarAsync(banco);
+        await using var api = amb.Api();
+        var (_, chave) = await amb.CriarUsuarioAsync(PapelSupervisao.Administrador);
+
+        var sem = await api.Cliente(null).GetAsync("/supervisao/politica/piso");
+        Assert.Equal(HttpStatusCode.Unauthorized, sem.StatusCode);
+
+        var piso = await api.Cliente(chave).GetFromJsonAsync<JsonElement>("/supervisao/politica/piso");
+        Assert.Equal(["Interno", "Restrito"], piso.GetProperty("classificacoesNuncaAutomaticas").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(Seceletesc.Dominio.Politicas.PoliticaTenant.TermosCompromissoPadrao,
+            piso.GetProperty("termosCompromissoPadrao").EnumerateArray().Select(e => e.GetString()!).ToList());
+    }
+
     // ------------------------------------------------------------------ fluxo, versões e auditoria
 
     [Fact]

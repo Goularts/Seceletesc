@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
+using Seceletesc.Dominio.Politicas;
 using Seceletesc.Infraestrutura.Supervisao;
 
 namespace Seceletesc.Api.Supervisao;
@@ -151,7 +152,18 @@ public static class EndpointsSupervisao
         g.MapGet("/politica", async (HttpContext h, ServicoSupervisao s, CancellationToken ct) =>
             await s.ObterPoliticaAsync(Usuario(h), ct) is { } p ? Results.Ok(p) : Results.NotFound());
 
-        g.MapPut("/politica", async (HttpContext h, ServicoSupervisao s, PedidoPolitica p, CancellationToken ct) =>
+        // Piso das políticas fundamentais (invariante 25), direto do código: a tela mostra sem copiar a lista.
+        g.MapGet("/politica/piso", (HttpContext h) =>
+        {
+            _ = Usuario(h);
+            return Results.Ok(new
+            {
+                classificacoesNuncaAutomaticas = PoliticaTenant.ClassificacoesNuncaAutomaticas.Select(c => c.ToString()).Order(StringComparer.Ordinal),
+                termosCompromissoPadrao = PoliticaTenant.TermosCompromissoPadrao,
+            });
+        });
+
+        g.MapPut("/politica",async (HttpContext h, ServicoSupervisao s, PedidoPolitica p, CancellationToken ct) =>
             Responder(await s.PublicarPoliticaAsync(Usuario(h), p.VersaoEsperada, p.Conteudo.ValueKind == JsonValueKind.Object ? p.Conteudo.GetRawText() : null, ct)));
     }
 

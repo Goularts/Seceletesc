@@ -21,8 +21,8 @@ describe('aviso de uso pela IA (A6)', () => {
     expect(situacaoDe(c).emUso).toBe(false);
     expect(situacaoDe(c).rotulo).toBe('aprovado · a IA não usa');
     expect(avisosDeUso(c).map((a) => TEXTO_AVISO_USO[a])).toEqual([
-      'o assunto não está entre os que a IA responde sozinha (Políticas)',
-      'a classificação não é liberada para resposta automática (Políticas)',
+      'o assunto não está entre os que a IA responde sozinha',
+      'a classificação não é liberada para resposta automática',
     ]);
   });
 

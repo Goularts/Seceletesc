@@ -3,7 +3,7 @@ import { ehGuid, ehIdExecucao } from '../util/texto';
 import type {
   Ambiente, Cenario, DetalheConhecimento, DetalheConversa, Execucao, Indicadores, LimitesDisparo,
   LinhaDoTempo, MedicoesMotor, SituacaoMotor, MensagemNaoEnviada, ModoMotor, NumeroLab, OcorrenciaWhatsApp, PedidoDisparo, PedidoFalha,
-  PermissoesConhecimento, ResultadoAcao, ResumoConhecimento, ResumoConversa, SessaoCliente, SessaoUsuario,
+  PermissoesConhecimento, PisoPolitica, PoliticaPublicada, ResultadoAcao, ResumoConhecimento, ResumoConversa, SessaoCliente, SessaoUsuario,
 } from './tipos';
 
 
@@ -126,4 +126,13 @@ export class ApiSupervisao {
   }
   rejeitar(id: string, motivo: string) { return this.#conhecimento<ResultadoAcao>(id, '/rejeitar', { metodo: 'POST', corpo: { motivo } }); }
   revogar(id: string, motivo: string) { return this.#conhecimento<ResultadoAcao>(id, '/revogar', { metodo: 'POST', corpo: { motivo } }); }
+
+  // ------------------------------------------------------------------ política (administrador)
+  /** 404 = a empresa ainda não tem política (toda mensagem vai para humano). */
+  politica() { return this.#chamar<PoliticaPublicada>('/supervisao/politica'); }
+  pisoPolitica() { return this.#chamar<PisoPolitica>('/supervisao/politica/piso', { podeNaoExistir: true }); }
+  /** Nova versão sobre a que o administrador viu; 409 com versaoAtual = a política mudou nesse meio-tempo. */
+  publicarPolitica(versaoEsperada: number, conteudo: Record<string, unknown>) {
+    return this.#chamar<ResultadoAcao>('/supervisao/politica', { metodo: 'PUT', corpo: { versaoEsperada, conteudo } });
+  }
 }
